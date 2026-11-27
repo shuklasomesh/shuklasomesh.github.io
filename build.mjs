@@ -72,6 +72,8 @@ const oi = args.indexOf('--out');
 const out = path.resolve(root, oi > -1 ? args[oi + 1] : '_site');
 
 const cfg = read('config.json'), profiles = read('profiles.json'), plan = read('blog-plan.json'), facts = read('facts.json');
+if (process.env.SITE_URL) cfg.url = process.env.SITE_URL;   // for dry runs: SITE_URL=https://example.com node build.mjs --out dry
+cfg.url = cfg.url.replace(/\/$/, '');
 const U = cfg.url;
 
 /* ---------- posts ---------- */
@@ -161,7 +163,7 @@ function homeJsonLd() {
 }
 
 let home = fs.readFileSync(path.join(root, 'src/index.template.html'), 'utf8');
-home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles());
+home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).split('__SITE_URL__').join(U);
 write('index.html', home);
 
 /* ---------- blog ---------- */

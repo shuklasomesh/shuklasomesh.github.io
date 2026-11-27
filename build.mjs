@@ -156,7 +156,7 @@ function homeJsonLd() {
         address: { '@type': 'PostalAddress', addressLocality: 'Indore', addressCountry: 'IN' },
         alumniOf: { '@type': 'CollegeOrUniversity', name: 'Acropolis Institute of Technology and Research' },
         worksFor: { '@type': 'Organization', name: 'Saffroot Technologies LLP' },
-        knowsAbout: ['Java', 'Spring Boot', 'Spring Data JPA', 'Spring AI', 'Microservices', 'Redis', 'Kubernetes', 'PostgreSQL', 'AWS', 'LangChain', 'LangGraph', 'Retrieval-augmented generation', 'AI agents', 'Workflow automation', 'Product ownership', 'SEO', 'Go-to-market'],
+        knowsAbout: ['Java', 'Spring Boot', 'Spring Data JPA', 'Spring AI', 'Microservices', 'Redis', 'Kubernetes', 'PostgreSQL', 'AWS', 'LangChain', 'LangGraph', 'Retrieval-augmented generation', 'AI agents', 'Workflow automation', 'n8n', 'viaSocket', 'Deployment', 'Product ownership', 'SEO', 'Go-to-market'],
         sameAs: liveProfiles.map(p => p.url) }
     ]
   }).replace(/</g, '\\u003c');
@@ -224,6 +224,9 @@ ${facts.availability}
 - [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
 - [Contact](${U}/#contact): a short request builder, or email ${cfg.email}.
 
+## Services
+${facts.menu.map(m => `- ${m.name} (${m.level.toLowerCase()}): ${m.text}`).join('\n')}
+
 ## Work
 ${facts.projects.map(projLine).join('\n')}
 
@@ -242,6 +245,7 @@ const full = [];
 full.push(`# ${cfg.name}\n\n> ${cfg.summary}\n\nLast built: ${today}. Site: ${U}/ . Contact: ${cfg.email}.`);
 full.push(`## Availability and how to hire\n\n${facts.availability}`);
 full.push(`## What he does\n\n${facts.services.map(s => `**${s.lens}.** ${s.text}`).join('\n\n')}`);
+full.push(`## Services\n\nThe first three are his daily work. The rest are offered on request or as extras; the ones marked "on request" have no public case study yet.\n\n${facts.menu.map(m => `- **${m.name}** (${m.level.toLowerCase()}): ${m.text}`).join('\n')}`);
 full.push(`## Projects\n\n` + facts.projects.map(p => `### ${p.name}\n\n- URL: ${p.url}\n- Role: ${p.role}\n- Status: ${p.status}\n- Stack: ${p.stack.join(', ')}\n\n${p.summary}\n${p.details.length ? '\n' + p.details.map(d => '- ' + d).join('\n') : ''}`).join('\n\n'));
 full.push(`## Skills\n\nThree honest levels: used in production, hands-on, and not shipped yet (with what transfers).\n\n` + facts.skills.map(g => `### ${g.group}\n\n${g.items.map(i => '- ' + i).join('\n')}`).join('\n\n'));
 full.push(`## Experience\n\n${facts.experience.map(e => `- **${e.title}**, ${e.org} (${e.when}): ${e.text}`).join('\n')}\n\nEducation: ${facts.education}\n\nCertifications: ${facts.certifications.join('; ')}.`);

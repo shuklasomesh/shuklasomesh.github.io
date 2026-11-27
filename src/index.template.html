@@ -545,6 +545,21 @@ a.mini:hover { border-color: var(--accent); transform: translateY(-3px); }
 .post a:hover b { color: var(--sw); }
 .post a .pill { color: var(--ok); border-color: var(--ok); }
 
+/* ---------- build menu ---------- */
+.menu-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .menu-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dish { display: grid; gap: 12px; align-content: start; padding: 22px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.dish.core { border-color: var(--line-strong); background: linear-gradient(180deg, var(--accent-soft), rgba(0, 0, 0, 0) 60%), var(--surface); }
+.dish h3 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 1.35rem; letter-spacing: -.025em; line-height: 1.1; }
+.dish p { margin: 0; color: var(--ink-2); font-size: .95rem; }
+.dish .dfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.dish .proof { font: .72rem/1.3 var(--f-mono); color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line-strong); padding-bottom: 2px; }
+.dish .proof:hover { color: var(--accent); border-color: var(--accent); }
+.dish .req { font: .68rem/1 var(--f-mono); color: var(--muted); padding: 5px 8px; border: 1px dashed var(--line-strong); border-radius: 6px; }
+.ask { font: 600 .84rem/1 var(--f-body); padding: 10px 14px; border-radius: 10px; cursor: pointer; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); transition: background .2s, color .2s, border-color .2s; }
+.ask:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
 /* ---------- find me online ---------- */
 .pgroups { display: grid; gap: 28px; }
 .pgrid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -952,7 +967,7 @@ h1 em::after {
       <div class="sec-head">
         <div class="route"><span class="m get">GET</span><span class="p" data-type>/live</span><span class="caret" aria-hidden="true"></span></div>
         <h2 id="live-title">Live right now</h2>
-        <p>Five products I've built or worked on, running in production today. Three of them you can use right here on this page.</p>
+        <p>Six products I've built or worked on, running in production today. Four of them you can use right here on this page.</p>
       </div>
       <div class="live-grid">
         <article class="site-card" data-embed="https://saffroot.com">
@@ -991,6 +1006,18 @@ h1 em::after {
             <p>A community hub in Hindi and English: scriptures to explore, dharmsevak registration, a Hanuman Chalisa recital counter and a WhatsApp community. Delivered on a fixed deadline, with 25% lower query latency from indexing and query tuning.</p>
           </div>
         </article>
+        <article class="site-card" data-embed="https://automation-galaxy-by-som-three.vercel.app/">
+          <div class="browser">
+            <div class="bbar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>automation-galaxy-by-som<span class="dot" aria-hidden="true"></span></span>
+              <span class="bact"><button class="bbtn primary" type="button" data-try>Try it here</button><a class="bbtn" href="https://automation-galaxy-by-som-three.vercel.app/" target="_blank" rel="noopener">↗<span class="open-txt"> Open</span></a></span></div>
+            <div class="screen"><img src="img/automation-galaxy.jpg" alt="Automation Galaxy by Som, an AI automation studio: Automate the universe with AI" loading="lazy" width="1440" height="810"></div>
+          </div>
+          <div class="site-info">
+            <div class="top"><h3>Automation Galaxy</h3><span class="role">Built by me · n8n automations</span></div>
+            <p>My AI automation studio: real n8n automations led by a working recruitment engine you can use right now, plus education, e-commerce, AI voice and a study hub, with Gemini for the voice and AI steps.</p>
+          </div>
+        </article>
         <article class="site-card">
           <div class="browser">
             <div class="bbar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -1016,6 +1043,86 @@ h1 em::after {
             <p>School administration for government schools: biometric attendance, WhatsApp alerts to parents and Gemini study tools, in Hindi and English.</p>
             <span class="note">This site doesn't allow embedding, so this is a screenshot of the live page.</span>
           </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MENU ================= -->
+  <section class="section" id="menu" aria-labelledby="menu-title" style="padding-top:20px">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="route"><span class="m get">GET</span><span class="p" data-type>/menu</span><span class="caret" aria-hidden="true"></span></div>
+        <h2 id="menu-title">The build menu</h2>
+        <p>What I build every day, and what I also set up on request. Pick one or mix a few, and I will scope it with you.</p>
+      </div>
+      <p class="label">Every day</p>
+      <div class="menu-grid">
+        <article class="dish core">
+          <h3>AI agents and LLM apps</h3>
+          <p>Agents that use tools on real data, RAG that cites its sources, and evals before anything ships.</p>
+          <div class="chips"><span class="chip">LangGraph</span><span class="chip">LangChain</span><span class="chip">Spring AI</span><span class="chip">RAG</span></div>
+          <div class="dfoot"><a class="proof" href="https://teamvow.embarko.app" target="_blank" rel="noopener">Teamvow, live ↗</a>
+            <button class="ask" type="button" data-ask="AI agent or RAG">Ask for this →</button></div>
+        </article>
+        <article class="dish core">
+          <h3>Backends and APIs</h3>
+          <p>Spring Boot services for payments, bookings and permissions, tested and deployed.</p>
+          <div class="chips"><span class="chip">Java</span><span class="chip">Spring Boot</span><span class="chip">PostgreSQL</span><span class="chip">Redis</span></div>
+          <div class="dfoot"><a class="proof" href="https://acunexa.com" target="_blank" rel="noopener">AcuNexa, live ↗</a>
+            <button class="ask" type="button" data-ask="Backend or API">Ask for this →</button></div>
+        </article>
+        <article class="dish core">
+          <h3>Whole products, end to end</h3>
+          <p>From the first idea to a live product: the build, the launch and the numbers.</p>
+          <div class="chips"><span class="chip">Next.js</span><span class="chip">Spring Boot</span><span class="chip">AWS</span><span class="chip">SEO</span></div>
+          <div class="dfoot"><a class="proof" href="https://shikshasync.in" target="_blank" rel="noopener">ShikshaSync, live ↗</a>
+            <button class="ask" type="button" data-ask="A product, end to end">Ask for this →</button></div>
+        </article>
+      </div>
+      <p class="label" style="margin-top:34px">Also on the menu</p>
+      <div class="menu-grid">
+        <article class="dish">
+          <h3>AI automations</h3>
+          <p>Workflows that connect your apps and run on their own, built with n8n, viaSocket or custom code.</p>
+          <div class="chips"><span class="chip">n8n</span><span class="chip">viaSocket</span><span class="chip">Python</span><span class="chip">Webhooks</span></div>
+          <div class="dfoot"><a class="proof" href="https://automation-galaxy-by-som-three.vercel.app/" target="_blank" rel="noopener">Automation Galaxy, live ↗</a>
+            <button class="ask" type="button" data-ask="Automation">Ask for this →</button></div>
+        </article>
+        <article class="dish">
+          <h3>WhatsApp campaigns</h3>
+          <p>Bulk messages, reminders and alerts sent through the official WhatsApp Business API to people who opted in, with approved templates.</p>
+          <div class="chips"><span class="chip">Business API</span><span class="chip">Templates</span><span class="chip">Opt-in</span></div>
+          <div class="dfoot"><span class="req">On request</span>
+            <button class="ask" type="button" data-ask="Ads and campaigns">Ask for this →</button></div>
+        </article>
+        <article class="dish">
+          <h3>Meta Ads</h3>
+          <p>Campaign setup and tracking for Facebook and Instagram ads.</p>
+          <div class="chips"><span class="chip">Facebook</span><span class="chip">Instagram</span><span class="chip">Tracking</span></div>
+          <div class="dfoot"><span class="req">On request</span>
+            <button class="ask" type="button" data-ask="Ads and campaigns">Ask for this →</button></div>
+        </article>
+        <article class="dish">
+          <h3>OpenAI Ads</h3>
+          <p>Campaign setup and tracking for ads on the OpenAI platform.</p>
+          <div class="chips"><span class="chip">OpenAI</span><span class="chip">Tracking</span></div>
+          <div class="dfoot"><span class="req">On request</span>
+            <button class="ask" type="button" data-ask="Ads and campaigns">Ask for this →</button></div>
+        </article>
+        <article class="dish">
+          <h3>Deployment solutions</h3>
+          <p>Docker, AWS and CI/CD, so what gets built is live, monitored and easy to update.</p>
+          <div class="chips"><span class="chip">Docker</span><span class="chip">AWS</span><span class="chip">Nginx</span><span class="chip">CI/CD</span></div>
+          <div class="dfoot"><span class="req">On request</span>
+            <button class="ask" type="button" data-ask="Deployment">Ask for this →</button></div>
+        </article>
+        <article class="dish">
+          <h3>Something else</h3>
+          <p>Not on the list? Tell me what you need, and I will say honestly whether I can do it.</p>
+          <div class="chips"><span class="chip">Any stack</span><span class="chip">Any size</span></div>
+          <div class="dfoot"><span></span>
+            <a class="ask" href="#contact" style="text-decoration:none;display:inline-block">Describe it →</a></div>
         </article>
       </div>
     </div>
@@ -1419,6 +1526,8 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
               <button class="opt" type="button" aria-pressed="false">AI agent or RAG</button>
               <button class="opt" type="button" aria-pressed="false">Automation</button>
               <button class="opt" type="button" aria-pressed="false">A product, end to end</button>
+              <button class="opt" type="button" aria-pressed="false">Ads and campaigns</button>
+              <button class="opt" type="button" aria-pressed="false">Deployment</button>
             </div>
           </div>
           <div class="field">
@@ -2031,6 +2140,7 @@ review: every Monday, one change per week` }
     ['prompting', 'Prompt engineering', 'ai', 'P', 'System prompts, structured outputs and grounding rules in production agents.', '#build', ['prompt engineering', 'prompting', 'prompts', 'structured output']],
     ['evals', 'Evals and guardrails', 'ai', 'H', 'An evaluation harness with thresholds fixed before results in Photoalbum; refusal tests for RAG.', '#build', ['evals', 'evaluation', 'llm evaluation', 'guardrails', 'hallucination', 'hallucinations', 'ragas', 'deepeval', 'llm testing', 'observability', 'langsmith']],
     ['automation', 'Workflow automation', 'ai', 'P', 'Hermes agents for web scraping, Gmail API workflows and third-party API automation.', '#work', ['automation', 'automations', 'workflow automation', 'automate', 'scraping', 'web scraping', 'gmail api', 'n8n', 'zapier', 'make.com', 'rpa', 'bots', 'bot', 'cron', 'scheduled jobs']],
+    ['n8n', 'n8n and viaSocket automations', 'ai', 'H', 'Automation Galaxy: real n8n automations led by a working recruitment engine, plus viaSocket workflows.', '#live', ['n8n', 'viasocket', 'via socket']],
     ['hermes', 'Hermes Agent', 'ai', 'P', 'Automation agents built and run with Hermes Agent.', '#work', ['hermes', 'hermes agent']],
     ['chatbot', 'Chatbots and assistants', 'ai', 'P', 'WhatsApp messaging and a Gemini doubt solver in ShikshaSync; the assistant on this page.', '#work', ['chatbot', 'chatbots', 'conversational ai', 'whatsapp bot', 'assistant', 'virtual assistant', 'customer support bot']],
     ['ml', 'Machine learning', 'ai', 'H', 'Aegis: XGBoost plus Hugging Face text and vision models; self-hosted ONNX models in Photoalbum.', '#work', ['machine learning', 'ml', 'xgboost', 'hugging face', 'huggingface', 'transformers', 'computer vision', 'nlp', 'scikit-learn', 'onnx']],
@@ -2334,7 +2444,7 @@ review: every Monday, one change per week` }
   }
 
   // cards tilt toward the pointer
-  if (finePointer && !reduce) $$('.browser, .cell, .cluster').forEach(el => {
+  if (finePointer && !reduce) $$('.browser, .cell, .cluster, .dish').forEach(el => {
     el.classList.add('tilt');
     el.addEventListener('pointermove', e => {
       const r = el.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
@@ -2404,6 +2514,7 @@ review: every Monday, one change per week` }
     { t: 'View as AI Engineer', g: 'View', k: 'ai agents rag langgraph', run: () => setLens('ai', { wipe: true }) },
     { t: 'View as Product Owner', g: 'View', k: 'product icp gtm seo', run: () => setLens('product', { wipe: true }) },
     { t: 'Go to live sites', g: 'Go', k: 'live websites acunexa shikshasync saffroot teamvow', run: () => goTo('#live') },
+    { t: 'Go to the build menu (services)', g: 'Go', k: 'menu services offers hire ads automation deployment', run: () => goTo('#menu') },
     { t: 'Match a job description', g: 'Go', k: 'match jd job requirements', run: () => { goTo('#match'); setTimeout(() => jdEl.focus({ preventScroll: true }), 700); } },
     { t: 'Go to selected work', g: 'Go', k: 'work projects case studies', run: () => goTo('#work') },
     { t: 'Go to how I build', g: 'Go', k: 'build code patterns', run: () => goTo('#build') },
@@ -2448,6 +2559,12 @@ review: every Monday, one change per week` }
     else if (e.key === 'Escape' && !cmdk.hidden) { closeCmdk(); }
   });
   updateBoot();
+
+  // menu: "Ask for this" picks the matching option in the contact form and scrolls there
+  $$('[data-ask]').forEach(b => b.addEventListener('click', () => {
+    const want = b.dataset.ask; const opt = $$('[data-group="need"] .opt').find(o => o.textContent.trim() === want);
+    if (opt) opt.click(); goTo('#contact');
+  }));
 
   /* ================= boot ================= */
   const initial = location.hash.slice(1);

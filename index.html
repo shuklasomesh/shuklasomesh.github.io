@@ -290,8 +290,14 @@ h2 { font-family: var(--f-display); font-weight: 800; letter-spacing: -.042em; l
 .chip { font-family: var(--f-mono); font-size: .71rem; padding: 5px 9px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
 
 /* ---------- live sites ---------- */
-.live-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 900px) { .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.live-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+.live-grid > .site-card { flex: 1 1 100%; min-width: 0; }
+@media (min-width: 640px) { .live-grid > .site-card { flex-basis: calc(50% - 10px); max-width: calc(50% - 10px); } }
+@media (min-width: 1100px) {
+  .live-grid > .site-card { flex-basis: calc(33.333% - 14px); max-width: calc(33.333% - 14px); }
+  .live-grid .bbar .lights, .live-grid .open-txt { display: none; }
+  .live-grid .screen.interactive { aspect-ratio: 3 / 4; }
+}
 .site-card { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .browser { border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow); transition: transform .4s var(--ease), border-color .3s; }
 .site-card:hover .browser { border-color: var(--accent); }
@@ -926,7 +932,7 @@ h1 em::after {
       <div class="sec-head">
         <div class="route"><span class="m get">GET</span><span class="p" data-type>/live</span><span class="caret" aria-hidden="true"></span></div>
         <h2 id="live-title">Live right now</h2>
-        <p>Four products I've built or worked on, running in production today. Two of them you can use right here on this page.</p>
+        <p>Five products I've built or worked on, running in production today. Three of them you can use right here on this page.</p>
       </div>
       <div class="live-grid">
         <article class="site-card" data-embed="https://saffroot.com">
@@ -951,6 +957,18 @@ h1 em::after {
           <div class="site-info">
             <div class="top"><h3>Teamvow</h3><span class="role">Designed &amp; built · AI agents</span></div>
             <p>Work visibility with a crew of five AI agents. The landing page, the live demo workspace and the agents are all running: open the demo and ask the crew who's blocked.</p>
+          </div>
+        </article>
+        <article class="site-card" data-embed="https://dharmsetu.org.in">
+          <div class="browser">
+            <div class="bbar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>dharmsetu.org.in<span class="dot" aria-hidden="true"></span></span>
+              <span class="bact"><button class="bbtn primary" type="button" data-try>Try it here</button><a class="bbtn" href="https://dharmsetu.org.in" target="_blank" rel="noopener">↗<span class="open-txt"> Open</span></a></span></div>
+            <div class="screen"><img src="img/dharmsetu.jpg" alt="DharmSetu home page: Connect with Dharma, Unite through Dharma, in Hindi and English" loading="lazy" width="1440" height="810"></div>
+          </div>
+          <div class="site-info">
+            <div class="top"><h3>DharmSetu</h3><span class="role">Freelance backend developer · client project</span></div>
+            <p>A community hub in Hindi and English: scriptures to explore, dharmsevak registration, a Hanuman Chalisa recital counter and a WhatsApp community. Delivered on a fixed deadline, with 25% lower query latency from indexing and query tuning.</p>
           </div>
         </article>
         <article class="site-card">
@@ -1198,7 +1216,7 @@ h1 em::after {
         <!-- Dharmsetu -->
         <article class="case" style="--o-backend:3;--o-ai:5;--o-product:5">
           <div>
-            <div class="case-meta"><span class="path">/work/dharmsetu</span><span>Freelance backend developer</span><span>Delivered</span></div>
+            <div class="case-meta"><span class="path">/work/dharmsetu</span><span>Freelance backend developer</span><span class="live"><span class="dot" aria-hidden="true"></span>Live</span></div>
             <h3>Dharmsetu</h3>
             <p class="sub">A full-stack platform delivered to a client on a fixed deadline.</p>
             <p class="why-lens only-backend"><span class="k">Backend</span><span>Profiling and indexing cut query latency by 25% without slipping the deadline.</span></p>
@@ -1216,6 +1234,7 @@ h1 em::after {
               <div class="decision-row why"><span class="k">Why</span><span>25% lower latency, and the platform still shipped on time.</span></div>
             </div>
             <div class="chips"><span class="chip">Spring Boot</span><span class="chip">Supabase</span><span class="chip">PostgreSQL</span><span class="chip">AWS</span></div>
+            <div class="case-foot"><a class="link-out" href="https://dharmsetu.org.in" target="_blank" rel="noopener">dharmsetu.org.in <span aria-hidden="true">↗</span></a></div>
           </div>
           <div class="viz" id="viz-bars">
             <div class="viz-title"><b>query latency</b><span>relative, same workload</span></div>

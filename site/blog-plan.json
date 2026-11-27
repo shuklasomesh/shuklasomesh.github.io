@@ -1,0 +1,18 @@
+{
+  "backend": [
+    { "slug": "payments-that-never-double-charge-spring-boot", "title": "Payments that never double-charge: idempotency in Spring Boot", "pillar": true },
+    { "slug": "idempotent-razorpay-webhooks-spring-boot", "title": "Idempotent Razorpay webhooks in Spring Boot" },
+    { "slug": "holding-slots-before-payment-booking-state-machine", "title": "Holding slots before payment: a booking state machine" },
+    { "slug": "redis-caching-ranking-endpoints-without-stampedes", "title": "Redis caching for ranking endpoints, without stampedes" }
+  ],
+  "ai": [
+    { "slug": "rag-chatbot-over-my-portfolio-spring-ai-pgvector", "title": "A RAG chatbot over my own portfolio with Spring AI and pgvector", "pillar": true },
+    { "slug": "langgraph-agents-that-check-their-own-work", "title": "LangGraph agents that check their own work" },
+    { "slug": "evals-before-shipping-a-rag-change", "title": "The evals I run before shipping a RAG change" }
+  ],
+  "product": [
+    { "slug": "building-shikshasync-from-zero-to-a-live-government-school", "title": "From zero to a live government school: building ShikshaSync", "pillar": true },
+    { "slug": "why-shikshasync-is-whatsapp-first", "title": "Why ShikshaSync is WhatsApp-first" },
+    { "slug": "pricing-for-the-public-sector-free-for-government-schools", "title": "Pricing for the public sector: free for government schools" }
+  ]
+}

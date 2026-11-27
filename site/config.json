@@ -1,0 +1,16 @@
+{
+  "url": "https://shuklasomesh.github.io",
+  "name": "Somesh Shukla",
+  "email": "someshshukla263@gmail.com",
+  "jobTitle": "Backend and AI Engineer",
+  "location": "Indore, India",
+  "timezone": "IST (UTC+5:30)",
+  "tagline": "Backends that hold up in production, AI agents that do real work, and products taken from idea to customers.",
+  "summary": "Backend engineer, AI agent engineer and product owner based in Indore, India, working remotely. Builds Java and Spring Boot backends (microservices, payments, Redis, Kubernetes), AI agents and RAG systems (LangChain, LangGraph, Spring AI) and takes products from idea to customers. Available for freelance and contract work.",
+  "description": "Somesh Shukla: backend engineer, AI agent engineer and product owner. Spring Boot, microservices, Redis, Kubernetes, Spring AI, LangChain, LangGraph, RAG. Paste a job description to see the match.",
+  "seriesLabels": {
+    "backend": { "tag": "Backend series", "title": "Correctness in Spring Boot", "style": "--sw:var(--lens-backend);--o-backend:1;--o-ai:2;--o-product:3" },
+    "ai": { "tag": "AI series", "title": "Production AI agents and RAG", "style": "--sw:var(--lens-ai);--o-backend:2;--o-ai:1;--o-product:2" },
+    "product": { "tag": "Product series", "title": "Building SaaS for Indian schools", "style": "--sw:var(--lens-product);--o-backend:3;--o-ai:3;--o-product:1" }
+  }
+}

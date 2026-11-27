@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="canonical" href="https://shuklasomesh.github.io/">
+<link rel="alternate" type="application/rss+xml" title="Somesh Shukla: writing" href="/rss.xml">
+<link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">
 <meta property="og:url" content="https://shuklasomesh.github.io/">
 <meta name="theme-color" content="#0A0C11">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%230A0C11%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22monospace%22%20font-size%3D%2224%22%20font-weight%3D%22700%22%20fill%3D%22%237088FF%22%20text-anchor%3D%22middle%22%3Ess_%3C%2Ftext%3E%3C%2Fsvg%3E">
@@ -13,9 +15,7 @@
 <meta property="og:description" content="Backends that hold up in production, AI agents that do real work, and products taken from idea to customers. Paste a job description to see the match.">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">
-{"@context":"https://schema.org","@type":"Person","name":"Somesh Shukla","jobTitle":"Backend and AI Engineer","address":{"@type":"PostalAddress","addressLocality":"Indore","addressCountry":"IN"},"email":"mailto:someshshukla263@gmail.com","alumniOf":"Acropolis Institute of Technology and Research","knowsAbout":["Java","Spring Boot","Spring Data JPA","Spring AI","Microservices","Redis","Kubernetes","PostgreSQL","AWS","LangChain","LangGraph","Retrieval-augmented generation","AI agents","Workflow automation","Product ownership","SEO","Go-to-market"],"sameAs":["https://github.com/shuklasomesh","https://www.linkedin.com/in/somesh-shuklaa","https://www.upwork.com/freelancers/~017a42c79cd738dcf3"]}
-</script>
+<script type="application/ld+json">__JSONLD__</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Schibsted+Grotesk:wght@500..900&family=Noto+Sans+Devanagari:wght@400;500&display=swap">
@@ -541,6 +541,26 @@ a.mini:hover { border-color: var(--accent); transform: translateY(-3px); }
 .post span { font-family: var(--f-mono); font-size: .68rem; color: var(--muted); }
 .post .pill { justify-self: start; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); }
 .post.pillar b::before { content: "Pillar · "; color: var(--sw); font-weight: 500; }
+.post a { display: grid; gap: 4px; text-decoration: none; }
+.post a:hover b { color: var(--sw); }
+.post a .pill { color: var(--ok); border-color: var(--ok); }
+
+/* ---------- find me online ---------- */
+.pgroups { display: grid; gap: 28px; }
+.pgrid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .pgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .pgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.prof { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; transition: border-color .25s, transform .3s var(--ease); min-width: 0; }
+.prof:hover { border-color: var(--accent); transform: translateY(-3px); }
+.prof .mono { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font: 700 1rem/1 var(--f-display); letter-spacing: -.02em; background: var(--accent-soft); color: var(--accent); }
+.prof .pt { display: grid; gap: 2px; min-width: 0; }
+.prof .pt b { font-family: var(--f-display); font-weight: 700; font-size: 1.08rem; letter-spacing: -.015em; }
+.prof .pt small { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.prof .go { color: var(--muted); font-family: var(--f-mono); transition: color .2s, transform .3s var(--ease); }
+.prof:hover .go { color: var(--accent); transform: translate(2px, -2px); }
+.nextup .chips { gap: 8px; }
+.nextup .chip { padding: 7px 11px; font-size: .74rem; color: var(--muted); border-style: dashed; }
+.flinks a { color: var(--ink-2); }
 
 /* ---------- about ---------- */
 .about-grid { display: grid; gap: 40px; }
@@ -765,7 +785,7 @@ h1 em::after {
       <button type="button" data-lens-btn="product" aria-pressed="false">Product</button>
     </div>
     <nav class="nav" aria-label="Sections">
-      <a href="#live">/live</a><a href="#match">/match</a><a href="#work">/work</a><a href="#blog">/blog</a><a href="#contact">/contact</a>
+      <a href="#live">/live</a><a href="#match">/match</a><a href="#work">/work</a><a href="#blog">/blog</a><a href="#find">/find</a><a href="#contact">/contact</a>
     </nav>
     <a class="status" href="#contact"><span class="dot" aria-hidden="true"></span><span>Available<span class="long"> for work</span></span></a>
     <button class="kbd-btn" id="cmdk-open" type="button" aria-label="Open the command menu"><span id="kbd-label">⌘K</span></button>
@@ -1325,35 +1345,19 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
         <h2 id="blog-title">Writing</h2>
         <p>Notes from production, in three series. Posts go live here as they are published.</p>
       </div>
-      <div class="clusters">
-        <article class="cluster" style="--sw:var(--lens-backend);--o-backend:1;--o-ai:2;--o-product:3">
-          <span class="tag">Backend series</span>
-          <h3>Correctness in Spring Boot</h3>
-          <ul class="posts">
-            <li class="post pillar"><b>Payments that never double-charge: idempotency in Spring Boot</b><span class="pill">Coming soon</span></li>
-            <li class="post"><b>Holding slots before payment: a booking state machine</b><span class="pill">Planned</span></li>
-            <li class="post"><b>Redis caching for ranking endpoints, without stampedes</b><span class="pill">Planned</span></li>
-          </ul>
-        </article>
-        <article class="cluster" style="--sw:var(--lens-ai);--o-backend:2;--o-ai:1;--o-product:2">
-          <span class="tag">AI series</span>
-          <h3>Production AI agents and RAG</h3>
-          <ul class="posts">
-            <li class="post pillar"><b>A RAG chatbot over my own portfolio with Spring AI and pgvector</b><span class="pill">Coming soon</span></li>
-            <li class="post"><b>LangGraph agents that check their own work</b><span class="pill">Planned</span></li>
-            <li class="post"><b>The evals I run before shipping a RAG change</b><span class="pill">Planned</span></li>
-          </ul>
-        </article>
-        <article class="cluster" style="--sw:var(--lens-product);--o-backend:3;--o-ai:3;--o-product:1">
-          <span class="tag">Product series</span>
-          <h3>Building SaaS for Indian schools</h3>
-          <ul class="posts">
-            <li class="post pillar"><b>From zero to a live government school: building ShikshaSync</b><span class="pill">Coming soon</span></li>
-            <li class="post"><b>Why ShikshaSync is WhatsApp-first</b><span class="pill">Planned</span></li>
-            <li class="post"><b>Pricing for the public sector: free for government schools</b><span class="pill">Planned</span></li>
-          </ul>
-        </article>
+      <div class="clusters"><!--WRITING--></div>
+    </div>
+  </section>
+
+  <!-- ================= FIND ME ================= -->
+  <section class="section" id="find" aria-labelledby="find-title" style="padding-top:20px">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="route"><span class="m get">GET</span><span class="p" data-type>/find</span><span class="caret" aria-hidden="true"></span></div>
+        <h2 id="find-title">Find me online</h2>
+        <p>Where I share what I build and answer questions: marketplaces to hire me, developer platforms for code and writing, and communities for conversation.</p>
       </div>
+      <!--PROFILES-->
     </div>
   </section>
 
@@ -1462,6 +1466,7 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
     <span>© 2026 Somesh Shukla</span>
     <span>Indore · <span data-clock>IST</span></span>
     <span>Hand-built: HTML, CSS and a little JavaScript</span>
+    <span class="flinks"><a href="/llms.txt">llms.txt</a> · <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></span>
     <a href="#top">Back to top ↑</a>
   </div>
 </footer>
@@ -2404,6 +2409,7 @@ review: every Monday, one change per week` }
     { t: 'Go to how I build', g: 'Go', k: 'build code patterns', run: () => goTo('#build') },
     { t: 'Go to the stack', g: 'Go', k: 'stack skills technologies', run: () => goTo('#stack') },
     { t: 'Go to writing', g: 'Go', k: 'blog writing posts seo', run: () => goTo('#blog') },
+    { t: 'Find me online (profiles)', g: 'Go', k: 'profiles social github linkedin upwork fiverr reddit x twitter indie hackers instagram', run: () => goTo('#find') },
     { t: 'Go to about', g: 'Go', k: 'about timeline education', run: () => goTo('#about') },
     { t: 'Go to contact', g: 'Go', k: 'contact hire email', run: () => goTo('#contact') },
     { t: 'Ask Somesh’s bot', g: 'Bot', k: 'chat assistant question', run: () => openBot() },

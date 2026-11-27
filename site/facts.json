@@ -1,0 +1,139 @@
+{
+  "availability": "Available now for freelance and contract work. Remote, worldwide. Based in Indore, India (IST, UTC+5:30), with comfortable overlap with Europe and the Middle East and flexible hours for US calls. Hourly and fixed-price both work. Contact: someshshukla263@gmail.com.",
+  "services": [
+    { "lens": "Backend Engineer", "text": "Java and Spring Boot backends for systems that have to be right: payments, bookings, permissions and private data. Microservices, Spring Data JPA, Redis, Kubernetes, PostgreSQL and AWS, tested properly and run in production." },
+    { "lens": "AI Engineer", "text": "LLM apps, RAG and multi-agent systems wired into real products. LangChain, LangGraph, Spring AI, tool calling, vector search and automations that keep running without anyone watching." },
+    { "lens": "Product Owner", "text": "End-to-end product ownership: find the ideal customer, shape the product, build it, get it found with SEO, launch it and measure it. Founded ShikshaSync and runs it live at a government school." }
+  ],
+  "projects": [
+    {
+      "name": "AcuNexa",
+      "url": "https://acunexa.com",
+      "role": "Software Engineer at Saffroot Technologies LLP (Aug 2026 to present, full-time, remote)",
+      "status": "Live",
+      "summary": "A three-sided training marketplace: institutions find vetted trainers and AcuNexa runs every deal in between. Also includes the certified-fresher hiring platform.",
+      "details": [
+        "Trainer matching engine: hard constraints first, then weighted scoring across ten dimensions, with versioned and audited rules.",
+        "Razorpay payments with server-side pricing, signature verification and idempotent webhook handling so a retried event can never grant a booking twice.",
+        "Trainer availability model (free, blocked, held, booked) with per-day coverage and holds released by reference.",
+        "Separate public, institution and admin DTOs, verified by automated tests; JWT authentication with roles, email verification and rate-limited OTP checks.",
+        "671 backend tests (JUnit 5, MockMvc, H2) and 97 frontend tests (Vitest).",
+        "Deployed with Docker, Caddy, PostgreSQL and AWS EC2.",
+        "Certified-fresher platform: freshers earn skill certificates, employers search, invite and run AI interviews. Spring Boot 4, Next.js 16, PostgreSQL, with about 80 automated end-to-end checks."
+      ],
+      "stack": ["Java", "Spring Boot", "Spring Data JPA", "PostgreSQL", "Razorpay", "Docker", "AWS EC2", "Next.js"]
+    },
+    {
+      "name": "ShikshaSync AI",
+      "url": "https://shikshasync.in",
+      "role": "Founder and developer (Registered MSME)",
+      "status": "Live",
+      "summary": "School administration for government schools in Hindi and English, used by a government school with 200+ students and 10+ teachers.",
+      "details": [
+        "Spring Boot and PostgreSQL backend with a React and Next.js frontend, on AWS EC2 behind Nginx with SSL and a custom domain.",
+        "Biometric attendance from K30 devices pushed into the API.",
+        "WhatsApp Business API for parent alerts, and Gemini for study material and a doubt solver.",
+        "Timetables, class tests, e-library and UDISE-aligned government report exports. Free for government schools."
+      ],
+      "stack": ["Spring Boot", "PostgreSQL", "WhatsApp Business API", "Gemini", "AWS EC2", "Nginx"]
+    },
+    {
+      "name": "Teamvow",
+      "url": "https://teamvow.embarko.app",
+      "role": "Designed and built",
+      "status": "Live",
+      "summary": "Work visibility for teams, run by a crew of five AI agents that verify real work and chase blockers.",
+      "details": [
+        "Five tool-calling agents over live company data: a chief of staff, a report writer, a verifier, a blocker-chaser and an integrations agent.",
+        "People speak a 30-second daily update; agents turn it into done, blocked and tomorrow, then check it against real commits, tasks and meetings before a lead verifies it in one click.",
+        "Live chat over Server-Sent Events, custom agents, a Slack bot, and Gmail and Calendar triggers. Node.js 22 with SQLite."
+      ],
+      "stack": ["LLM agents", "Tool calling", "Node.js", "SQLite", "Slack API"]
+    },
+    {
+      "name": "DharmSetu",
+      "url": "https://dharmsetu.org.in",
+      "role": "Freelance backend developer",
+      "status": "Live",
+      "summary": "A community hub in Hindi and English with scriptures to explore, dharmsevak registration and a WhatsApp community, delivered to a client on a fixed deadline.",
+      "details": [
+        "Spring Boot backend on Supabase PostgreSQL, deployed on AWS.",
+        "Reduced query latency by 25% through indexing and query tuning."
+      ],
+      "stack": ["Spring Boot", "Supabase", "PostgreSQL", "AWS"]
+    },
+    {
+      "name": "Saffroot Technologies website",
+      "url": "https://saffroot.com",
+      "role": "Website redesign (9 merged pull requests)",
+      "status": "Live",
+      "summary": "Redesigned the company website on a new design system: home page, header and footer, then every inner page.",
+      "details": [
+        "Recruitment-first positioning and tighter copy, Magic UI components, and contact and careers forms wired to the AcuNexa backend.",
+        "An SEO, answer-engine and AI-crawlability audit with a blog SEO plan."
+      ],
+      "stack": ["Next.js", "React", "Design system", "SEO"]
+    },
+    {
+      "name": "Photoalbum",
+      "url": "https://github.com/shuklasomesh/photoalbum",
+      "role": "Open source",
+      "status": "Public repository",
+      "summary": "Event photo albums where guests upload with no app and the album curates and lays itself out.",
+      "details": [
+        "SigLIP 2 image embeddings in PostgreSQL with pgvector (HNSW) for semantic search.",
+        "Automatic curation (near-duplicates, blur and eyes-closed set aside, best picks, chapters) with an evaluation harness whose thresholds were fixed before seeing results.",
+        "AI edits that never touch faces, enforced by a face guard in the worker, with every edit labelled and reversible."
+      ],
+      "stack": ["Spring Boot", "pgvector", "SigLIP 2", "FastAPI", "ONNX", "Next.js"]
+    },
+    {
+      "name": "AI automation agents",
+      "url": "https://github.com/shuklasomesh",
+      "role": "Python and Hermes Agent",
+      "status": "Used in client and personal workflows",
+      "summary": "Agents for web scraping, Gmail API workflows and third-party API automation that run on their own.",
+      "details": [],
+      "stack": ["Python", "Hermes Agent", "Gmail API"]
+    },
+    {
+      "name": "Aegis fraud detector",
+      "url": "https://github.com/shuklasomesh/aegis-fraud-detector",
+      "role": "Open source",
+      "status": "Public repository",
+      "summary": "Flags e-commerce refund fraud with XGBoost plus Hugging Face text and vision models.",
+      "details": [],
+      "stack": ["Python", "XGBoost", "Hugging Face", "Streamlit"]
+    },
+    {
+      "name": "Task Flow Pro",
+      "url": "https://github.com/shuklasomesh/Task-Flow-PRO-APP",
+      "role": "Open source",
+      "status": "Public repository",
+      "summary": "Team management with projects, skill assessments and live session tracking.",
+      "details": [],
+      "stack": ["JavaScript"]
+    }
+  ],
+  "skills": [
+    { "group": "Used in production", "items": ["Java", "Spring Boot", "Spring Data JPA and Hibernate", "Spring Security, JWT and OAuth2", "REST APIs and OpenAPI", "PostgreSQL and SQL", "Docker", "AWS (EC2, S3, IAM)", "Nginx, Caddy and Linux", "Razorpay payments and idempotent webhooks", "Third-party integrations (OAuth2, API keys, webhooks, polling triggers)", "Testing (JUnit 5, Mockito, MockMvc, Vitest, Playwright)", "LLM application development", "AI agents with tool calling", "Prompt engineering", "Workflow automation (Hermes Agent, Gmail API, scraping)", "Chatbots and assistants (WhatsApp, Gemini)", "Product ownership"] },
+    { "group": "Hands-on", "items": ["Redis", "Kubernetes", "Microservices", "Spring AI", "LangChain", "LangGraph", "RAG", "Vector databases (pgvector)", "Evals and guardrails", "Python and FastAPI", "Node.js and TypeScript", "React and Next.js", "Machine learning (XGBoost, Hugging Face, ONNX)", "SEO", "Go-to-market", "ICP and customer discovery", "Product metrics"] },
+    { "group": "Not shipped yet, transferable", "items": ["Go, Kotlin, Scala, C#/.NET, PHP, Ruby", "Kafka, RabbitMQ, GraphQL, gRPC", "MongoDB, DynamoDB, Elasticsearch", "Terraform and other infrastructure as code", "Google Cloud and Azure (AWS in production)", "Model training from scratch", "Native mobile apps"] }
+  ],
+  "experience": [
+    { "when": "Aug 2026 to present", "title": "Software Engineer", "org": "Saffroot Technologies LLP (full-time, remote)", "text": "Builds AcuNexa end to end, from architecture with the product manager to deploys on AWS, and redesigned saffroot.com." },
+    { "when": "Live", "title": "Founder and developer", "org": "ShikshaSync.in (Registered MSME)", "text": "Built and runs the school platform a government school uses every day." },
+    { "when": "Freelance", "title": "Backend and AI developer", "org": "Client projects", "text": "DharmSetu's backend with 25% lower query latency, plus AI agents and automations." }
+  ],
+  "education": "B.Tech in Computer Science and Engineering, Acropolis Institute of Technology and Research, Indore (2026).",
+  "certifications": ["Oracle Cloud Infrastructure 2024 AI Foundations Associate", "Spring Boot (Udemy)", "AWS Cloud Computing and DevOps Workshop"],
+  "faq": [
+    { "q": "What does Somesh do?", "a": "He builds Java and Spring Boot backends, AI agents and RAG systems, and owns products end to end from the first customer conversation to launch and metrics." },
+    { "q": "Is Somesh available for freelance work?", "a": "Yes. He is available now for freelance and contract work, remotely, on IST (UTC+5:30)." },
+    { "q": "What has he shipped to production?", "a": "AcuNexa (a training marketplace with a matching engine and Razorpay payments), ShikshaSync (a live school platform with WhatsApp and Gemini), Teamvow (five AI agents), the DharmSetu backend and the saffroot.com redesign. All have live links." },
+    { "q": "Does he know Redis and Kubernetes?", "a": "Yes, hands-on: Redis caching for expensive ranking endpoints, and Kubernetes deployments with readiness and liveness probes and zero-downtime rolling updates. His production-deployed work uses Docker, Caddy and AWS EC2." },
+    { "q": "Does he build AI agents and RAG systems?", "a": "Yes. Teamvow runs five tool-calling agents in production. He builds RAG with Spring AI and pgvector, LangChain and LangGraph, and gates RAG changes with evals." },
+    { "q": "Which technologies has he not shipped yet?", "a": "Go, Kafka, GraphQL, MongoDB, Terraform and native mobile apps are not things he has shipped. His backend fundamentals carry over, and he says so plainly instead of claiming them." },
+    { "q": "How can he be hired?", "a": "Email someshshukla263@gmail.com, message him on LinkedIn, or hire him on Upwork. The portfolio also has a job-description matcher that shows where he fits." }
+  ]
+}

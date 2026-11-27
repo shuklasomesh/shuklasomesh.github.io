@@ -1,0 +1,257 @@
+#!/usr/bin/env node
+// Builds the whole site into _site/. No dependencies.
+//
+//   node build.mjs                      build (published posts only)
+//   node build.mjs --drafts             build including draft posts (marked noindex)
+//   node build.mjs new "Post title" --series backend|ai|product
+//   node build.mjs --out some/dir       choose the output folder
+//
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { md, esc, slugify } from './src/markdown.mjs';
+import * as T from './src/templates.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'site', f), 'utf8'));
+const today = new Date().toISOString().slice(0, 10);
+
+/* ---------- `new` command ---------- */
+if (args[0] === 'new') {
+  const title = args[1];
+  const si = args.indexOf('--series'); const series = si > -1 ? args[si + 1] : 'backend';
+  if (!title || !['backend', 'ai', 'product'].includes(series)) { console.error('Usage: node build.mjs new "Post title" --series backend|ai|product'); process.exit(1); }
+  const slug = slugify(title);
+  const file = path.join(root, 'site/posts', slug + '.md');
+  if (fs.existsSync(file)) { console.error('Already exists: ' + file); process.exit(1); }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `---
+title: ${title}
+description: One sentence (120-160 characters) that says what the reader will be able to do after reading.
+date: ${today}
+series: ${series}
+tags: spring boot, java
+draft: true
+---
+
+Start with the answer in two or three sentences. Search and AI answer engines quote this part first.
+
+## The problem
+
+Describe a real situation from your work, with a number or a name where you can.
+
+## The solution
+
+Show the code, the diagram and the decision you made. Say what you rejected and why.
+
+\`\`\`java
+// code goes here
+\`\`\`
+
+## What can go wrong
+
+How you would test it, and what fails in production.
+
+## FAQ
+
+### A question people actually search?
+
+A short, complete answer in two or three sentences.
+
+### A second question?
+
+Another short, complete answer.
+`);
+  console.log('Created ' + path.relative(root, file) + '\nSet "draft: false" when you are ready to publish, then push to main.');
+  process.exit(0);
+}
+
+const withDrafts = args.includes('--drafts');
+const oi = args.indexOf('--out');
+const out = path.resolve(root, oi > -1 ? args[oi + 1] : '_site');
+
+const cfg = read('config.json'), profiles = read('profiles.json'), plan = read('blog-plan.json'), facts = read('facts.json');
+const U = cfg.url;
+
+/* ---------- posts ---------- */
+function parsePost(file) {
+  const raw = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  const name = path.basename(file);
+  if (!m) throw new Error(`${name}: missing front matter (--- ... ---) at the top`);
+  const fm = {};
+  for (const line of m[1].split('\n')) { const k = line.match(/^([A-Za-z_]+):\s*(.*)$/); if (k) fm[k[1]] = k[2].trim().replace(/^["']|["']$/g, ''); }
+  for (const key of ['title', 'description', 'date', 'series']) if (!fm[key]) throw new Error(`${name}: front matter is missing "${key}"`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fm.date)) throw new Error(`${name}: date must look like 2026-12-31`);
+  if (!cfg.seriesLabels[fm.series]) throw new Error(`${name}: series must be backend, ai or product`);
+  if (fm.description.length > 175) console.warn(`  warning: ${name}: description is ${fm.description.length} characters; search engines cut it near 160`);
+  const body = md(m[2]);
+  return {
+    slug: fm.slug || path.basename(file, '.md'), title: fm.title, description: fm.description, date: fm.date, updated: fm.updated || '',
+    series: fm.series, tags: (fm.tags || '').split(',').map(t => t.trim()).filter(Boolean), draft: /^true$/i.test(fm.draft || ''),
+    html: body.html, toc: body.toc, faq: body.faq, words: body.words, minutes: Math.max(1, Math.round(body.words / 200)), markdown: m[2].trim()
+  };
+}
+const postsDir = path.join(root, 'site/posts');
+const allPosts = fs.existsSync(postsDir)
+  ? fs.readdirSync(postsDir).filter(f => f.endsWith('.md') && !f.startsWith('_')).map(f => parsePost(path.join(postsDir, f)))
+  : [];
+const posts = allPosts.filter(p => withDrafts || !p.draft).sort((a, b) => (a.date < b.date ? 1 : -1));
+const published = posts.filter(p => !p.draft);
+const slugs = new Set(); for (const p of posts) { if (slugs.has(p.slug)) throw new Error('Duplicate post slug: ' + p.slug); slugs.add(p.slug); }
+
+/* ---------- output helpers ---------- */
+fs.rmSync(out, { recursive: true, force: true });
+const write = (rel, content) => { const f = path.join(out, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, content); };
+const copyDir = (from, to) => { if (!fs.existsSync(from)) return; for (const e of fs.readdirSync(from, { withFileTypes: true })) { const s = path.join(from, e.name), d = path.join(to, e.name); if (e.isDirectory()) { fs.mkdirSync(d, { recursive: true }); copyDir(s, d); } else { fs.mkdirSync(to, { recursive: true }); fs.copyFileSync(s, d); } } };
+const fmtDate = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const liveProfiles = profiles.filter(p => p.url);
+
+/* ---------- home page ---------- */
+function renderWriting() {
+  return ['backend', 'ai', 'product'].map(series => {
+    const lab = cfg.seriesLabels[series];
+    const planned = plan[series] || [];
+    const items = planned.map(it => ({ ...it, post: posts.find(p => p.slug === it.slug) }));
+    for (const p of posts.filter(p => p.series === series && !planned.some(it => it.slug === p.slug))) items.push({ slug: p.slug, title: p.title, post: p });
+    const lis = items.map(it => {
+      const cls = 'post' + (it.pillar ? ' pillar' : '');
+      if (it.post) return `<li class="${cls}"><a href="/blog/${it.slug}/"><b>${esc(it.post.title)}</b><span class="pill">${it.post.draft ? 'Draft' : 'Read · ' + it.post.minutes + ' min'}</span></a></li>`;
+      return `<li class="${cls}"><b>${esc(it.title)}</b><span class="pill">${it.pillar ? 'Coming soon' : 'Planned'}</span></li>`;
+    }).join('\n            ');
+    return `<article class="cluster" style="${lab.style}">
+          <span class="tag">${esc(lab.tag)}</span>
+          <h3>${esc(lab.title)}</h3>
+          <ul class="posts">
+            ${lis}
+          </ul>
+        </article>`;
+  }).join('\n        ') + (published.length ? `\n        <p class="label" style="grid-column:1/-1;margin:6px 0 0"><a class="link-out" href="/blog/">All articles →</a> &nbsp; <a class="link-out" href="/rss.xml">RSS</a></p>` : '');
+}
+
+function renderProfiles() {
+  const groups = [['hire', 'Hire me'], ['developer', 'Code and writing'], ['community', 'Conversation']];
+  const card = (p) => `<a class="prof" href="${esc(p.url)}" target="_blank" rel="me noopener"><span class="mono" aria-hidden="true">${esc(p.mono || p.name.slice(0, 2))}</span><span class="pt"><b>${esc(p.name)}</b><small>${esc(p.note)}</small></span><span class="go" aria-hidden="true">↗</span></a>`;
+  // With only a few live profiles one row reads better; group them once there are enough.
+  const blocks = liveProfiles.length <= 6
+    ? `<div class="pgroup"><div class="pgrid">${liveProfiles.map(card).join('')}</div></div>`
+    : groups.map(([g, label]) => {
+      const live = liveProfiles.filter(p => p.group === g);
+      return live.length ? `<div class="pgroup"><p class="label">${label}</p><div class="pgrid">${live.map(card).join('')}</div></div>` : '';
+    }).join('');
+  const soon = profiles.filter(p => !p.url);
+  const next = soon.length ? `<div class="nextup"><p class="label">Coming next</p><div class="chips">${soon.map(p => `<span class="chip">${esc(p.name)}</span>`).join('')}</div></div>` : '';
+  return `<div class="pgroups">${blocks}${next}</div>`;
+}
+
+function homeJsonLd() {
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', '@id': U + '/#website', url: U + '/', name: cfg.name, description: cfg.description, inLanguage: 'en', publisher: { '@id': U + '/#person' } },
+      { '@type': 'Person', '@id': U + '/#person', name: cfg.name, jobTitle: cfg.jobTitle, url: U + '/', email: 'mailto:' + cfg.email, description: cfg.summary,
+        address: { '@type': 'PostalAddress', addressLocality: 'Indore', addressCountry: 'IN' },
+        alumniOf: { '@type': 'CollegeOrUniversity', name: 'Acropolis Institute of Technology and Research' },
+        worksFor: { '@type': 'Organization', name: 'Saffroot Technologies LLP' },
+        knowsAbout: ['Java', 'Spring Boot', 'Spring Data JPA', 'Spring AI', 'Microservices', 'Redis', 'Kubernetes', 'PostgreSQL', 'AWS', 'LangChain', 'LangGraph', 'Retrieval-augmented generation', 'AI agents', 'Workflow automation', 'Product ownership', 'SEO', 'Go-to-market'],
+        sameAs: liveProfiles.map(p => p.url) }
+    ]
+  }).replace(/</g, '\\u003c');
+}
+
+let home = fs.readFileSync(path.join(root, 'src/index.template.html'), 'utf8');
+home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles());
+write('index.html', home);
+
+/* ---------- blog ---------- */
+for (const p of posts) {
+  const related = posts.filter(x => x.series === p.series && x.slug !== p.slug && !x.draft).slice(0, 3);
+  write(`blog/${p.slug}/index.html`, T.postPage(cfg, p, { related }));
+}
+write('blog/index.html', T.blogIndex(cfg, posts));
+write('404.html', T.notFound(cfg));
+
+/* ---------- feeds and crawler files ---------- */
+const rssDate = (d) => new Date(d + 'T06:00:00Z').toUTCString();
+write('rss.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>${esc(cfg.name)}: writing</title>
+<link>${U}/blog/</link>
+<description>Backend correctness, production AI agents and building SaaS for Indian schools.</description>
+<language>en</language>
+<atom:link href="${U}/rss.xml" rel="self" type="application/rss+xml"/>
+${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.slug}/</link><guid isPermaLink="true">${U}/blog/${p.slug}/</guid><pubDate>${rssDate(p.date)}</pubDate><description>${esc(p.description)}</description></item>`).join('\n')}
+</channel>
+</rss>
+`);
+
+const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }];
+if (published.length) urls.push({ loc: U + '/blog/', lastmod: published[0].updated || published[0].date, priority: '0.8' });
+for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
+write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(u => `<url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod><priority>${u.priority}</priority></url>`).join('\n')}
+</urlset>
+`);
+
+const bots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-Web', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'CCBot'];
+write('robots.txt', `# Everyone is welcome, including AI search and answer engines.
+User-agent: *
+Allow: /
+
+${bots.map(b => `User-agent: ${b}\nAllow: /`).join('\n\n')}
+
+Sitemap: ${U}/sitemap.xml
+`);
+
+/* ---------- llms.txt and llms-full.txt ---------- */
+const postLine = (p) => `- [${p.title}](${U}/blog/${p.slug}/): ${p.description}`;
+const profLine = (p) => `- [${p.name}](${p.url}): ${p.note}`;
+const projLine = (p) => `- [${p.name}](${p.url}): ${p.summary}`;
+
+write('llms.txt', `# ${cfg.name}
+
+> ${cfg.summary}
+
+${facts.availability}
+
+## Start here
+- [Portfolio](${U}/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
+- [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
+- [Contact](${U}/#contact): a short request builder, or email ${cfg.email}.
+
+## Work
+${facts.projects.map(projLine).join('\n')}
+
+## Writing
+${published.length ? published.map(postLine).join('\n') : '- No articles published yet. Planned series: correctness in Spring Boot, production AI agents and RAG, building SaaS for Indian schools.'}
+
+## Find me online
+${liveProfiles.map(profLine).join('\n')}
+
+## Optional
+- [Sitemap](${U}/sitemap.xml)
+- [RSS feed](${U}/rss.xml)
+`);
+
+const full = [];
+full.push(`# ${cfg.name}\n\n> ${cfg.summary}\n\nLast built: ${today}. Site: ${U}/ . Contact: ${cfg.email}.`);
+full.push(`## Availability and how to hire\n\n${facts.availability}`);
+full.push(`## What he does\n\n${facts.services.map(s => `**${s.lens}.** ${s.text}`).join('\n\n')}`);
+full.push(`## Projects\n\n` + facts.projects.map(p => `### ${p.name}\n\n- URL: ${p.url}\n- Role: ${p.role}\n- Status: ${p.status}\n- Stack: ${p.stack.join(', ')}\n\n${p.summary}\n${p.details.length ? '\n' + p.details.map(d => '- ' + d).join('\n') : ''}`).join('\n\n'));
+full.push(`## Skills\n\nThree honest levels: used in production, hands-on, and not shipped yet (with what transfers).\n\n` + facts.skills.map(g => `### ${g.group}\n\n${g.items.map(i => '- ' + i).join('\n')}`).join('\n\n'));
+full.push(`## Experience\n\n${facts.experience.map(e => `- **${e.title}**, ${e.org} (${e.when}): ${e.text}`).join('\n')}\n\nEducation: ${facts.education}\n\nCertifications: ${facts.certifications.join('; ')}.`);
+full.push(`## Frequently asked questions\n\n${facts.faq.map(f => `**${f.q}**\n${f.a}`).join('\n\n')}`);
+full.push(`## Find me online\n\n${liveProfiles.map(profLine).join('\n')}`);
+if (published.length) full.push(`## Articles\n\n` + published.map(p => `### ${p.title}\n\nURL: ${U}/blog/${p.slug}/\nPublished: ${p.date}${p.updated ? ' (updated ' + p.updated + ')' : ''}\nSeries: ${cfg.seriesLabels[p.series].title}\n\n${p.markdown}`).join('\n\n---\n\n'));
+write('llms-full.txt', full.join('\n\n') + '\n');
+
+/* ---------- static files ---------- */
+copyDir(path.join(root, 'site/static'), out);
+
+console.log(`Built ${path.relative(root, out) || '.'}/`);
+console.log(`  home, blog index, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);
+console.log(`  rss.xml, sitemap.xml (${urls.length} urls), robots.txt, llms.txt, llms-full.txt`);
+console.log(`  profiles live: ${liveProfiles.map(p => p.name).join(', ')}; coming: ${profiles.length - liveProfiles.length}`);

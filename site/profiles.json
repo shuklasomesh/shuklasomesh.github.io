@@ -1,0 +1,18 @@
+[
+  { "id": "upwork", "name": "Upwork", "group": "hire", "mono": "Up", "url": "https://www.upwork.com/freelancers/~017a42c79cd738dcf3", "note": "Hire me for backend, AI agent and automation projects." },
+  { "id": "fiverr", "name": "Fiverr", "group": "hire", "mono": "Fi", "url": null, "note": "Fixed-price gigs: Spring Boot APIs and AI agents." },
+  { "id": "contra", "name": "Contra", "group": "hire", "mono": "Co", "url": null, "note": "Commission-free freelance portfolio." },
+  { "id": "arc", "name": "Arc.dev", "group": "hire", "mono": "Ar", "url": null, "note": "Vetted remote developer work." },
+
+  { "id": "github", "name": "GitHub", "group": "developer", "mono": "GH", "url": "https://github.com/shuklasomesh", "note": "Code, open-source projects and overviews of my live products." },
+  { "id": "devto", "name": "DEV", "group": "developer", "mono": "DEV", "url": null, "note": "Cross-posts of my articles." },
+  { "id": "hashnode", "name": "Hashnode", "group": "developer", "mono": "Hn", "url": null, "note": "Cross-posts of my articles." },
+  { "id": "stackoverflow", "name": "Stack Overflow", "group": "developer", "mono": "SO", "url": null, "note": "Answers on Spring Boot and JPA." },
+
+  { "id": "linkedin", "name": "LinkedIn", "group": "community", "mono": "in", "url": "https://www.linkedin.com/in/somesh-shuklaa", "note": "Work updates, and the best place to message me." },
+  { "id": "x", "name": "X", "group": "community", "mono": "X", "url": null, "note": "Short notes while I build." },
+  { "id": "reddit", "name": "Reddit", "group": "community", "mono": "Re", "url": null, "note": "Answers in Spring Boot and AI communities." },
+  { "id": "indiehackers", "name": "Indie Hackers", "group": "community", "mono": "IH", "url": null, "note": "Building ShikshaSync in public." },
+  { "id": "producthunt", "name": "Product Hunt", "group": "community", "mono": "PH", "url": null, "note": "Launches." },
+  { "id": "instagram", "name": "Instagram", "group": "community", "mono": "Ig", "url": null, "note": "Behind the scenes and demos." }
+]

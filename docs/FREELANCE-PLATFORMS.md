@@ -55,11 +55,15 @@ Indie Hackers, X, Reddit (answer first, link later), dev.to and Hashnode (your a
 
 | # | Title | Basic | Standard | Premium |
 |---|---|---|---|---|
-| 1 | I will build a custom AI agent or RAG chatbot for your business | One agent, one data source | Agent with tools and a web or WhatsApp channel | Agent with evals, monitoring and a handover guide |
-| 2 | I will automate your workflows with Python, APIs and webhooks | One automation | Up to 3 connected tools | A full workflow with error handling and alerts |
-| 3 | I will set up WhatsApp Business API notifications and opted-in campaigns | Setup and one template flow | Notifications plus two-way replies | Full flows, opt-in capture and reporting |
-| 4 | I will do a technical SEO audit with structured data and AI-search readiness | Audit report | Audit plus fixes list | Audit, implemented fixes and a 3-month content plan |
-| 5 | I will build a Spring Boot REST API with payments and tests | One resource API | Auth, roles and database | Payments (Razorpay), webhooks and a test suite |
+| 1 | I will be your full stack developer for a web app, API and database | A landing page or small app with a simple backend | A full web app: React or Next.js front end, Spring Boot or Node backend, PostgreSQL | A production-ready app with auth, payments, tests and deployment |
+| 2 | I will build a Spring Boot REST API with payments and tests | One resource API | Auth, roles and database | Payments (Razorpay), webhooks and a test suite |
+| 3 | I will build a custom AI agent or RAG chatbot for your business | One agent, one data source | Agent with tools and a web channel | Agent with evals, monitoring and a handover guide |
+| 4 | I will automate your workflows with n8n, Python, APIs and webhooks | One automation | Up to 3 connected tools | A full workflow with error handling and alerts |
+| 5 | I will do a technical SEO audit with structured data and AI-search readiness | Audit report | Audit plus fixes list | Audit, implemented fixes and a 3-month content plan |
+
+Gig 3 in the old plan (WhatsApp Business API) stays off Fiverr for now; offer it to direct clients from the portfolio.
+
+Fiverr titles must begin with "I will", and the tagline field accepts only letters, numbers, spaces and basic punctuation (no colons). Fiverr limits the About section to 600 characters.
 
 Use the same proof lines everywhere: AcuNexa (671 tests, idempotent webhooks), ShikshaSync (a live school, WhatsApp, 200+ students), Teamvow (five agents), DharmSetu (25% lower latency), Saffroot (redesign and SEO audit).
 

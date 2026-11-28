@@ -672,6 +672,10 @@ a.mini:hover { border-color: var(--accent); transform: translateY(-3px); }
 .bm.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-top-right-radius: 4px; }
 .bm a { color: var(--accent); }
 .bm .src { display: block; margin-top: 6px; font: .66rem/1.3 var(--f-mono); color: var(--muted); }
+.bm .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.bm .acts a, .bm .acts button { font: 600 .76rem/1 var(--f-body); padding: 9px 11px; border-radius: 9px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; text-decoration: none; }
+.bm .acts .primary { background: var(--accent); color: var(--accent-ink); }
+.bm pre.brief { white-space: pre-wrap; font: .76rem/1.5 var(--f-mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 6px 0 0; color: var(--ink-2); }
 .bm.typing { color: var(--muted); font-family: var(--f-mono); font-size: .8rem; }
 .bot-sugg { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px 10px; }
 .bot-sugg button { font: 500 .76rem/1 var(--f-body); padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink-2); cursor: pointer; }
@@ -762,8 +766,15 @@ h1 em::after {
 .cursor::after { content: attr(data-label); }
 @media (pointer: coarse) { .cursor { display: none; } }
 
-/* colour wipe between views */
-.wipe { position: fixed; z-index: 100; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--wc, var(--accent)); pointer-events: none; transform: scale(0); will-change: transform; }
+/* role switch: shutter slats + role stamp */
+.shutter { position: fixed; inset: 0; z-index: 100; display: flex; pointer-events: none; visibility: hidden; }
+.shutter.on { visibility: visible; }
+.shutter i { flex: 1; background: var(--wc, var(--accent)); transform: scaleY(0); transform-origin: top; will-change: transform; margin-right: -1px; }
+.shutter .stamp { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 0 16px; color: #0a0a10; opacity: 0; }
+.shutter .stamp small { font: 600 clamp(.72rem, 1.6vw, .92rem)/1 var(--f-mono); letter-spacing: .14em; text-transform: uppercase; opacity: .72; }
+.shutter .stamp b { font: 800 clamp(2.2rem, 9vw, 6.4rem)/.95 var(--f-display, var(--f-body)); letter-spacing: -.035em; }
+.shutter .stamp code { font: 500 clamp(.75rem, 1.7vw, .95rem)/1 var(--f-mono); opacity: .8; }
+.decoding { font-variant-ligatures: none; }
 
 /* command menu */
 .kbd-btn { display: none; align-items: center; font: 500 .72rem/1 var(--f-mono); padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; white-space: nowrap; transition: border-color .2s, color .2s; }
@@ -780,7 +791,7 @@ h1 em::after {
 .cmdk-foot { border-top: 1px solid var(--line); padding: 10px 16px; font: .68rem/1.3 var(--f-mono); color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .cursor, .wipe, .spin svg { display: none; }
+  .cursor, .shutter, .spin svg { display: none; }
   .hero::before, .hero::after { animation: none; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
@@ -1581,7 +1592,7 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
 </footer>
 
 <div class="cursor" id="cursor" aria-hidden="true"></div>
-<div class="wipe" id="wipe" aria-hidden="true"></div>
+<div class="shutter" id="shutter" aria-hidden="true"></div>
 <div class="cmdk" id="cmdk" hidden>
   <div class="cmdk-box" role="dialog" aria-modal="true" aria-label="Command menu">
     <input id="cmdk-input" type="text" placeholder="Jump to a section, switch view, ask the bot…" autocomplete="off" aria-label="Search commands" aria-controls="cmdk-list">
@@ -1600,10 +1611,10 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
   <div class="bot-sugg" id="bot-sugg"></div>
   <form class="bot-form" id="bot-form">
     <label class="sr" for="bot-input" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Ask a question or paste a job description</label>
-    <textarea id="bot-input" rows="1" placeholder="Ask anything, or paste a job description"></textarea>
+    <textarea id="bot-input" rows="1" placeholder="Ask anything, or type /help"></textarea>
     <button class="bot-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </form>
-  <div class="bot-disc">A profile assistant, not Somesh himself. For anything it can't answer, it hands you to him.</div>
+  <div class="bot-disc">A profile assistant, not Somesh himself. For anything it can't answer, it hands you to him. <a href="https://github.com/shuklasomesh/somesh-bot" target="_blank" rel="noopener">Open source</a>.</div>
 </div>
 
 <script>
@@ -2266,73 +2277,82 @@ review: every Monday, one change per week` }
 
   /* ================= Somesh bot ================= */
   const fab = $('#bot-fab'), bot = $('#bot'), log = $('#bot-log'), input = $('#bot-input'), sugg = $('#bot-sugg');
-  const SUGG = ['What can you build for me?', 'Do you know LangGraph?', 'Redis and Kubernetes?', 'Are you available?', 'How do I hire you?'];
-  let greeted = false;
+  /*__BOT_ENGINE__*/
+  const brain = createSomeshBot({ kb: KB, near: NEAR, facts: __BOT_DATA__ });
+  let bstate = brain.initialState(), greeted = false, hist = [];
+  const STORE = 'somesh-bot-v2';
+  const persist = () => { try { sessionStorage.setItem(STORE, JSON.stringify({ s: bstate, h: hist.slice(-24) })); } catch (e) {} };
   function openBot(extra) {
     bot.hidden = false; fab.hidden = true;
     if (!greeted) {
       greeted = true;
-      say('bot', 'Hi, I’m Somesh’s profile assistant. Ask about his skills, projects or availability, or paste a job description and I’ll match it.');
+      let restored = false;
+      try {
+        const j = JSON.parse(sessionStorage.getItem(STORE) || 'null');
+        if (j && j.h && j.h.length) { bstate = j.s || bstate; j.h.forEach(m => paint(m)); restored = true; renderSugg(brain.defaultChips()); }
+      } catch (e) {}
+      if (!restored) { const g = brain.greeting(); say('bot', g.html); renderSugg(g.chips); }
     }
     if (extra) say('bot', extra);
-    renderSugg(); setTimeout(() => input.focus(), 50);
+    setTimeout(() => input.focus(), 50);
   }
   function closeBot() { bot.hidden = true; fab.hidden = false; fab.focus(); }
   fab.addEventListener('click', () => openBot());
   $('#bot-close').addEventListener('click', closeBot);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !bot.hidden) closeBot(); });
-  function renderSugg() { sugg.innerHTML = SUGG.map(s => '<button type="button">' + esc(s) + '</button>').join(''); $$('button', sugg).forEach(b => b.addEventListener('click', () => ask(b.textContent))); }
-  function say(who, html, src) {
-    const d = document.createElement('div'); d.className = 'bm ' + (who === 'me' ? 'me' : 'bot-m');
-    if (who === 'me') d.textContent = html; else d.innerHTML = html + (src ? '<span class="src">' + esc(src) + '</span>' : '');
-    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  function renderSugg(chips) {
+    sugg.innerHTML = (chips || []).slice(0, 5).map(s => '<button type="button">' + esc(s) + '</button>').join('');
+    $$('button', sugg).forEach(b => b.addEventListener('click', () => ask(b.textContent)));
   }
-  $('#bot-form').addEventListener('submit', e => { e.preventDefault(); const q = input.value.trim(); if (q) { input.value = ''; ask(q); } });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#bot-form').requestSubmit(); } });
-  async function ask(q) {
-    say('me', q.length > 400 ? q.slice(0, 400) + '…' : q);
-    const typing = say('bot', '…'); typing.classList.add('typing');
-    let ans = null;
-    if (BOT_ENDPOINT) {
-      try {
-        const res = await fetch(BOT_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q }) });
-        if (res.ok) { const j = await res.json(); if (j && j.answer) ans = { html: esc(j.answer), src: (j.sources || []).join(', ') }; }
-      } catch (e) {}
-    }
-    if (!ans) { await wait(380 + Math.min(900, q.length * 4)); ans = answer(q); }
-    typing.remove(); say('bot', ans.html, ans.src);
-  }
-  const link = (href, text) => '<a href="' + href + '">' + esc(text) + '</a>';
-  function answer(q) {
-    const t = q.toLowerCase();
-    const looksLikeJD = q.length > 220 || /responsibilit|requirement|we are looking|you will|qualification|must have|nice to have|job description/.test(t);
-    if (looksLikeJD) {
-      const r = analyze(q);
-      if (r.n) {
-        jdEl.value = q; const v = verdictFor(r);
-        const top = r.hitsKB.slice(0, 6).map(s => '• ' + esc(s.name) + ' (' + LV[s.lv][1].toLowerCase() + ')').join('<br>');
-        const gaps = r.near.length ? '<br><br>Transferable: ' + esc(r.near.map(s => s.name).join(', ')) + '.' : '';
-        setTimeout(() => { runMatch(); }, 50);
-        return { html: '<b>' + v[0] + ', ' + r.score + '%.</b> ' + r.hitsKB.length + ' of ' + r.n + ' requirements are direct matches:<br>' + top + gaps + '<br><br>I’ve put the full breakdown in ' + link('#match', 'the match section') + ', with a button to send it to Somesh.', src: 'Source: skills and projects on this page' };
+  function paint(m) {
+    const d = document.createElement('div'); d.className = 'bm ' + (m.who === 'me' ? 'me' : 'bot-m');
+    if (m.who === 'me') d.textContent = m.html;
+    else {
+      d.innerHTML = m.html + (m.src ? '<span class="src">' + esc(m.src) + '</span>' : '');
+      if (m.actions && m.actions.length) {
+        const row = document.createElement('div'); row.className = 'acts';
+        m.actions.forEach((a, i) => {
+          let el;
+          if (a.type === 'mailto' || a.type === 'link') { el = document.createElement('a'); el.href = a.href; if (a.type === 'link') { el.target = '_blank'; el.rel = 'noopener'; } }
+          else { el = document.createElement('button'); el.type = 'button'; }
+          el.textContent = a.label; if (i === 0) el.className = 'primary';
+          if (a.type === 'copy') el.addEventListener('click', () => copyText(a.text, el, 'Copied'));
+          if (a.type === 'match') el.addEventListener('click', () => { jdEl.value = a.text; runMatch(); goTo('#match'); });
+          row.appendChild(el);
+        });
+        d.appendChild(row);
       }
     }
-    if (/^(hi|hey|hello|namaste|hii+|yo)\b/.test(t)) return { html: 'Hi! Ask me about Somesh’s backend, AI or product work, or paste a job description to see the match.' };
-    if (/\b(available|availability|notice period|when can (you|he) start|start date|open to work|bandwidth)\b/.test(t)) return { html: 'Yes, Somesh is available for freelance and contract work now, remote, on IST (UTC+5:30). He overlaps comfortably with Europe and the Middle East, and can shift hours for US calls. ' + link('#contact', 'Start here') + '.', src: 'Source: status on this page' };
-    if (/\b(rates?|pricing|cost|charges?|budget|fees?|per hour|hourly|quote)\b/.test(t)) return { html: 'It depends on scope. Hourly and fixed-price both work. Share what you need in the ' + link('#contact', 'contact section') + ' and Somesh will reply with a quote.', src: 'Somesh sets rates per project' };
-    if (/\b(hire|hiring|contact|e-?mail|reach (you|him|out)|call (you|him|me)|book a call|meeting|talk to (you|him|somesh)|get in touch|linkedin)\b/.test(t)) return { html: 'Email <b>' + EMAIL + '</b>, or use ' + link('#contact', 'the request builder') + '. You can also reach him on ' + '<a href="https://www.linkedin.com/in/somesh-shuklaa" target="_blank" rel="noopener">LinkedIn</a> or <a href="https://www.upwork.com/freelancers/~017a42c79cd738dcf3" target="_blank" rel="noopener">Upwork</a>.' };
-    if (/\b(why (should|would)|what can (you|he)|what do (you|you guys|he) do|help me|build for me|services|what do you offer)\b/.test(t)) return { html: 'Three things: <b>backends</b> that hold up (Spring Boot microservices, payments, Redis, Kubernetes), <b>AI agents and RAG</b> that do real work (LangGraph, LangChain, Spring AI, tool calling, automations), and <b>products end to end</b> (ICP, build, SEO, launch, metrics). Paste a job description and I’ll show exactly where he fits.' };
-    const kb = analyze(q);
-    const skillQ = kb.hitsKB.some(s => s.id !== 'comm') || kb.near.length;
-    if (!skillQ && /\b(where are you|where is he|location|located|based in|time ?zone|which country|which city)\b/.test(t)) return { html: 'Somesh is based in Indore, India, on IST (UTC+5:30), and works remotely with clients worldwide.', src: 'Source: about section' };
-    if (!skillQ && /\b(projects?|portfolio|work samples|case stud(y|ies)|what have you built|examples?)\b/.test(t)) return { html: 'Live work: <b>AcuNexa</b> (training marketplace: matching engine, payments, availability), <b>ShikshaSync</b> (founder: a live government school, WhatsApp, Gemini), <b>Teamvow</b> (five AI agents) and <b>Photoalbum</b> (open source: pgvector search and evals). ' + link('#work', 'See all the work') + '.', src: 'Source: work section' };
-    if (!skillQ && /\b(experience|years|senior|junior|background|education|degree|qualification)\b/.test(t)) return { html: 'Somesh finished a B.Tech in Computer Science in 2026. He builds AcuNexa full-time at Saffroot Technologies, founded and runs ShikshaSync, and has delivered freelance backend and AI work. The best judge is the work itself: ' + link('#work', 'it’s all here') + ', with live links.', src: 'Source: about section' };
-    if (kb.hitsKB.length) {
-      const parts = kb.hitsKB.slice(0, 4).map(s => '<b>' + esc(s.name) + ':</b> ' + (s.lv === 'P' ? 'yes, in production. ' : 'yes, hands-on. ') + esc(s.proof));
-      const near = kb.near.slice(0, 2).map(s => '<b>' + esc(s.name) + ':</b> not shipped yet. ' + esc(s.note));
-      return { html: parts.concat(near).join('<br><br>'), src: 'Source: skills on this page' };
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  function say(who, html, src, actions) {
+    const m = { who, html, src, actions };
+    if (!(who === 'bot' && html === '…')) { hist.push(m); persist(); }
+    return paint(m);
+  }
+  $('#bot-form').addEventListener('submit', e => { e.preventDefault(); const q = input.value.trim(); if (q) { input.value = ''; input.style.height = ''; ask(q); } });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#bot-form').requestSubmit(); } });
+  let asking = false;
+  async function ask(q) {
+    if (asking) return; asking = true;
+    say('me', q.length > 400 ? q.slice(0, 400) + '…' : q);
+    sugg.innerHTML = '';
+    const typing = paint({ who: 'bot', html: '…' }); typing.classList.add('typing');
+    let out = null;
+    if (BOT_ENDPOINT) {
+      try {
+        const res = await fetch(BOT_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, state: bstate }) });
+        if (res.ok) { const j = await res.json(); if (j && j.answer) out = { html: esc(j.answer), src: (j.sources || []).join(', '), chips: brain.defaultChips(), state: bstate }; }
+      } catch (e) {}
     }
-    if (kb.near.length) return { html: kb.near.slice(0, 3).map(s => '<b>' + esc(s.name) + ':</b> not something Somesh has shipped yet. ' + esc(s.note)).join('<br><br>') + '<br><br>If it’s central to the role, ' + link('#contact', 'ask him') + ' how he’d approach it.', src: 'Honest answer from his profile' };
-    return { html: 'I only answer from Somesh’s profile, and that one isn’t covered. Ask him directly at <b>' + EMAIL + '</b> or through ' + link('#contact', 'the contact section') + '.' };
+    if (!out) { await wait(reduce ? 0 : 320 + Math.min(700, q.length * 3)); out = brain.reply(q, bstate); }
+    bstate = out.state || bstate;
+    typing.remove();
+    say('bot', out.html, out.src, out.actions);
+    const m = (out.actions || []).find(a => a.type === 'match');
+    if (m) { jdEl.value = m.text; setTimeout(runMatch, 50); }
+    renderSugg(out.chips);
+    asking = false;
   }
 
   /* ================= contact builder ================= */
@@ -2360,19 +2380,52 @@ review: every Monday, one change per week` }
   /* ================= personality layer ================= */
   const goTo = (h) => { const el = $(h); if (el) el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); };
 
-  // colour wipe when the view changes
+  // role switch: slats close in the new role's colour, the role is stamped, slats lift, the headline decodes
+  const ROLE_CMD = { backend: 'backend-engineer', ai: 'ai-engineer', product: 'product-owner' };
+  const ROLE_HINT = { backend: 'systems that hold up', ai: 'agents that do real work', product: 'idea to customers' };
+  let switching = false;
+  const GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789{}[]<>/=+*#';
+  function decodeHeadline() {
+    if (reduce) return;
+    const leaves = $$('.only-' + lens + ' .line > span').map(s => s.querySelector('em') || s);
+    leaves.forEach((el, k) => {
+      const full = el.dataset.full || (el.dataset.full = el.textContent);
+      const start = performance.now() + k * 90, dur = 520;
+      el.classList.add('decoding');
+      (function frame(now) {
+        const p = Math.min(1, Math.max(0, (now - start) / dur));
+        if (now < start) return requestAnimationFrame(frame);
+        const keep = Math.floor(full.length * p);
+        let out = '';
+        for (let i = 0; i < full.length; i++) out += (i < keep || full[i] === ' ') ? full[i] : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+        el.textContent = out;
+        if (p < 1) requestAnimationFrame(frame); else { el.textContent = full; el.classList.remove('decoding'); }
+      })(performance.now());
+    });
+  }
   function setLens(l, opts = {}) {
-    if (!opts.wipe || reduce || l === lens || !LENSES.includes(l)) return setLensNow(l, opts);
-    const w = $('#wipe'); const x = opts.x ?? innerWidth / 2, y = opts.y ?? innerHeight / 2;
-    w.style.left = x + 'px'; w.style.top = y + 'px';
-    w.style.setProperty('--wc', getComputedStyle(root).getPropertyValue('--lens-' + l).trim());
-    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)); const s = (R * 2.1) / 12;
-    const a = w.animate([{ transform: 'scale(0)', opacity: 1 }, { transform: 'scale(' + s + ')', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.7,0,.25,1)', fill: 'forwards' });
-    a.onfinish = () => {
+    if (!opts.wipe || reduce || l === lens || switching || !LENSES.includes(l)) return setLensNow(l, opts);
+    switching = true;
+    const sh = $('#shutter'); const n = innerWidth < 700 ? 5 : 9;
+    const x = opts.x ?? innerWidth / 2; const mid = Math.min(n - 1, Math.max(0, Math.floor(x / innerWidth * n)));
+    sh.style.setProperty('--wc', getComputedStyle(root).getPropertyValue('--lens-' + l).trim());
+    sh.innerHTML = '<span class="stamp"><small>Switching view</small><b>' + esc(LENS_NAME[l]) + '</b><code>$ somesh --role=' + ROLE_CMD[l] + ' · ' + ROLE_HINT[l] + '</code></span>' + '<i></i>'.repeat(n);
+    sh.classList.add('on');
+    const slats = [...sh.querySelectorAll('i')], stamp = sh.querySelector('.stamp');
+    const step = 34, ease = 'cubic-bezier(.7,0,.2,1)';
+    slats.forEach((s, i) => s.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 340, delay: Math.abs(i - mid) * step, easing: ease, fill: 'forwards' }));
+    const covered = 340 + Math.max(mid, n - 1 - mid) * step;
+    setTimeout(() => {
       setLensNow(l, opts);
-      const b = w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
-      b.onfinish = () => { a.cancel(); b.cancel(); };
-    };
+      stamp.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+      setTimeout(() => {
+        stamp.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+        slats.forEach(s => { s.style.transformOrigin = 'bottom'; });
+        const outs = slats.map((s, i) => s.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }], { duration: 380, delay: 60 + Math.abs(i - mid) * step, easing: ease, fill: 'forwards' }));
+        decodeHeadline();
+        Promise.all(outs.map(a => a.finished.catch(() => {}))).then(() => { sh.classList.remove('on'); sh.innerHTML = ''; switching = false; });
+      }, 420);
+    }, covered);
   }
 
   // typed "boot" line that follows the view

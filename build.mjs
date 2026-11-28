@@ -163,6 +163,10 @@ function homeJsonLd() {
 }
 
 let home = fs.readFileSync(path.join(root, 'src/index.template.html'), 'utf8');
+// the chat assistant: engine source and a slim copy of the facts it answers from
+const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8').replace(/\/\*![\s\S]*?\*\//, '');
+const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
+home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
 home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).split('__SITE_URL__').join(U);
 write('index.html', home);
 

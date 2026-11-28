@@ -51,4 +51,6 @@ node build.mjs          # builds the real site (no drafts)
 node serve.mjs          # preview on http://localhost:4321
 ```
 
-More: [docs/PROFILES-PLAYBOOK.md](docs/PROFILES-PLAYBOOK.md) has bios and a plan for each platform.
+More: [PROFILES-PLAYBOOK](docs/PROFILES-PLAYBOOK.md) (bios per platform), [CLIENT-PLAN-48H](docs/CLIENT-PLAN-48H.md), [PROPOSALS-DRAFT](docs/PROPOSALS-DRAFT.md), [PROFILE-KIT](docs/PROFILE-KIT.md), [VISIBILITY-PLAN](docs/VISIBILITY-PLAN.md).
+
+The chat assistant lives in `src/bot-engine.cjs`, synced from [somesh-bot](https://github.com/shuklasomesh/somesh-bot). Edit the engine there, then copy it here and rebuild.

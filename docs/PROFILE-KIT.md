@@ -15,22 +15,26 @@ Same name, same photo, same portfolio link everywhere. Never claim years of expe
 
 | Platform | Headline |
 |---|---|
-| Upwork / Freelancer / PeoplePerHour | AI agents, automations and Spring Boot backends: live products, tested code |
-| LinkedIn | Full-stack and AI agent developer · Java, Spring Boot, LangGraph, n8n · Building AcuNexa and ShikshaSync |
-| Fiverr | AI agents, automations and backend APIs that ship |
-| Contra | I build AI agents and the backends behind them |
-| Arc / Turing / Toptal | Backend and AI engineer: Java, Spring Boot, RAG, agents |
+| Upwork | Full-Stack Software Developer \| React, Spring Boot, AI Agents |
+| Freelancer.com (50 chars max) | Full-Stack Developer: Web, Backend, DB & AI |
+| PeoplePerHour | Full-Stack Software Developer: Web, Backend & AI |
+| LinkedIn | Full-stack software developer · React, Spring Boot, PostgreSQL, AI agents and automation · Building AcuNexa and ShikshaSync |
+| Fiverr | Full-stack developer: web apps, APIs, AI agents |
+| Contra (60 chars max) | Full-stack developer: frontend, backend, databases and AI |
+| Arc / Turing / Toptal | Full-stack engineer: React, Spring Boot, PostgreSQL, AI agents |
+
+**Positioning rule:** Somesh is a **full-stack software developer first** (frontend, backend, databases, deployment), with AI agents, RAG and automations as one strong layer on top, not the whole identity. Lead with "full-stack", name AI second.
 
 ## Bios
 
 **One line (about 120 characters):**
-Developer of live AI agents, automations and Spring Boot backends, from payments to WhatsApp to RAG.
+Full-stack software developer: React, Spring Boot, PostgreSQL, plus AI agents and automations. Live products, tested code.
 
 **Short (about 350 characters):**
-I build AI agents and the backends behind them. Live work: AcuNexa (a trainer marketplace with Razorpay payments and 671 tests), ShikshaSync (a school platform a government school uses daily) and Teamvow (five AI agents). I ship working demos early and write the code so someone else can maintain it.
+I'm a full-stack software developer. I build the whole product: React and Next.js front ends, Java Spring Boot, Node.js and Python backends, PostgreSQL and Redis, plus AI agents and n8n automations. Live work: AcuNexa (a trainer marketplace with Razorpay payments and 671 tests), ShikshaSync (a school platform used daily by a government school) and Teamvow (five AI agents).
 
 **Medium (about 900 characters):**
-I'm a full-stack and AI agent developer based in Indore, India. My backend work is Java and Spring Boot: payments with idempotent webhooks, bookings, permissions and private data, tested properly. On the AI side I build multi-agent systems and RAG with tool calling, vector search and evals, and I automate workflows with n8n and APIs.
+I'm a full-stack software developer based in Indore, India. I take a product from idea to a live system: the front end (React, Next.js), the backend (Java and Spring Boot, Node.js, Python) with payments, authentication and integrations, the database (PostgreSQL, Redis), deployment (Docker, AWS), and the AI agents, RAG and automations (n8n) that make it smarter.
 
 What I have shipped: **AcuNexa**, a three-sided training marketplace with a matching engine, Razorpay payments and 671 automated tests. **ShikshaSync**, a school management platform I founded, used every day by a government school, with WhatsApp to parents and Gemini AI. **Teamvow**, an app with five AI agents that verify work and chase blockers. **Automation Galaxy**, a live n8n automation studio.
 
@@ -38,7 +42,7 @@ I like small, clear first steps: a one-day prototype or an audit, so you can jud
 
 ## Skills to list (honest, in this order)
 
-Python, Java, Spring Boot, REST APIs, AI agents (LangGraph, LangChain), RAG and vector search, n8n, API integration, PostgreSQL, Redis, Docker, AWS, Razorpay and payment webhooks, Next.js and React.
+Full-stack development, React, Next.js, Java, Spring Boot, Node.js, Python, REST APIs, PostgreSQL, Redis, Docker, AWS, Razorpay and payment webhooks, API integration, AI agents (LangGraph, LangChain), RAG, n8n and automation.
 
 Do **not** list: Terraform, Go, Kotlin, Kafka or anything the portfolio marks as not shipped yet.
 
@@ -55,10 +59,10 @@ Add DharmSetu and the open-source repos (photoalbum, somesh-bot) as extra items 
 
 ## Upwork service lines (use specialized profiles if your account offers them)
 
-1. AI agents and RAG chatbots
-2. Automation and API integrations (n8n, Python, webhooks)
-3. Spring Boot backends and payments
-4. Whole products, end to end
+1. Full-stack web apps and MVPs (React or Next.js with a Spring Boot or Node backend)
+2. Backends, APIs, databases and payments (Spring Boot, PostgreSQL, Razorpay)
+3. AI agents and RAG chatbots
+4. Automation and API integrations (n8n, Python, webhooks)
 
 Keep WhatsApp campaigns, SEO and ads **off** Upwork; they stay on the portfolio's build menu for direct clients.
 

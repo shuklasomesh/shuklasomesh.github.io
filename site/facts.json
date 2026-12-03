@@ -249,8 +249,8 @@
   ],
   "experience": [
     {
-      "when": "Aug 2026 to present",
-      "title": "Software Engineer",
+      "when": "May 2026 to present",
+      "title": "Software Engineer (intern, then full-time)",
       "org": "Saffroot Technologies LLP (full-time, remote)",
       "text": "Builds AcuNexa end to end, from architecture with the product manager to deploys on AWS, and redesigned saffroot.com."
     },
@@ -265,6 +265,12 @@
       "title": "Backend and AI developer",
       "org": "Client projects",
       "text": "DharmSetu's backend with 25% lower query latency, plus AI agents and automations."
+    },
+    {
+      "when": "Jun 2025 to Sep 2025",
+      "title": "Web Developer Intern",
+      "org": "ProtonsHub",
+      "text": "Web application features as part of a development team, including Task Flow Pro, a team task manager."
     }
   ],
   "education": "B.Tech in Computer Science and Engineering, Acropolis Institute of Technology and Research, Indore (2026).",

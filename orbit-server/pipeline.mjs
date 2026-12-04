@@ -6,7 +6,7 @@
 // another in a small in-memory queue; on Cloudflare each one is a durable Workflow step.
 // Every repo call is awaited, so the same code works with node:sqlite (sync) and D1 (async).
 import { readLink, safeFetch, platformOf } from './fetchers.mjs';
-import { claudeJSON, transcribeVideo, NoAI } from './ai.mjs';
+import { claudeJSON, transcribeVideo, NoAI, hasAI } from './ai.mjs';
 import { reviewJob } from './resume.mjs';
 
 const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note', 'pain'];
@@ -83,7 +83,7 @@ export function makeSteps({ repo, cfg }) {
 
   /* 3. let Claude file it, using everything known so far. Returns whether a job review should follow. */
   async function file(uid, id, errors = []) {
-    if (!cfg.anthropicKey) return { review: false, errors: [] };
+    if (!hasAI(cfg)) return { review: false, errors: [] };
     await set(uid, id, { status: 'thinking' });
     const now = await repo.get(uid, id); if (!now) return { review: false, errors: [] };
     const en = now.enrich || {};

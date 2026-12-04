@@ -182,7 +182,7 @@ const WORKING = ['reading', 'transcribing', 'thinking', 'reviewing'];
 const working = (i) => useApi() && i.url && (!i.enrich || WORKING.includes(i.enrich.status)) && Date.now() - Date.parse(i.created_at || 0) < 15 * 60e3;
 const STATUS = { reading: 'reading the link', transcribing: 'watching the video', thinking: 'filing it', reviewing: 'reviewing the job' };
 
-/* Claude's filing goes into the visible fields once, unless you already changed them yourself. */
+/* The AI's filing goes into the visible fields once, unless you already changed them yourself. */
 function applyAI(i) {
   const ai = i.enrich?.ai; if (!ai || i.ai_applied === ai.at) return false;
   if (i.by === 'me') { if (!i.summary) i.summary = ai.summary; }
@@ -294,7 +294,7 @@ function card(i, idx, mode = 'list') {
   const radarBtns = rad ? `<button class="btn small" data-act="blog">Draft blog post</button><button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
     ${i.status === 'inbox' && mode === 'list' ? `<span class="stamp">${esc(i.kind)}</span>` : ''}
-    <div class="meta">${kindSel}<span>${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}<span class="by ${i.by === 'claude' ? 'ai' : ''}">${i.by === 'claude' ? 'claude' : i.by === 'me' ? 'me' : i.by === 'radar' ? 'radar' : 'rules'}</span>${work}</div>
+    <div class="meta">${kindSel}<span>${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}<span class="by ${i.by === 'claude' ? 'ai' : ''}">${i.by === 'claude' ? 'ai' : i.by === 'me' ? 'me' : i.by === 'radar' ? 'radar' : 'rules'}</span>${work}</div>
     <h3>${title}</h3>
     ${verdict}
     ${summary && !rad ? `<p class="summary">${esc(summary)}</p>` : rad ? `<p class="summary">${esc(summary)}</p>` : ''}
@@ -403,7 +403,7 @@ function wireDecisionForm() {
 
 /* ---- radar ---- */
 function radarHead() {
-  if (!aiOn()) return `<div class="radar-head"><p>The radar needs your Orbit server with Claude switched on. It searches Reddit and Hacker News for problems people describe, keeps the ones you could solve, and drafts blog posts that answer them.</p></div>`;
+  if (!aiOn()) return `<div class="radar-head"><p>The radar needs the AI switched on (a Gemini key on the backend). It searches Reddit and Hacker News for problems people describe, keeps the ones you could solve, and drafts blog posts that answer them.</p></div>`;
   return `<div class="radar-head"><p>Finds problems people describe on Reddit and Hacker News that you could solve, with a helpful reply and a blog outline for each. Nothing is posted for you.${server?.reddit ? '' : ' Reddit works best with REDDIT_CLIENT_ID set on the server.'}</p>
     <button class="btn accent" id="scan">Scan now</button></div>
     <details class="sources"><summary>Where to look</summary><form id="rset" style="margin-top:10px">
@@ -540,7 +540,7 @@ function openReview(i) {
     <p class="muted" style="margin:0 0 8px">${esc([rv?.location, rv?.work_mode !== 'unknown' && rv?.work_mode, rv?.seniority].filter(Boolean).join(' · '))}${i.url ? ` · <a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">open the post</a>` : ''}</p>`;
   const verdict = rv ? `<div class="verdict" style="font-size:.85rem"><span class="v v-${rv.verdict}">${esc(rv.verdict)}</span><span>fit ${rv.fit_score}/100</span><span class="fit" style="width:120px"><i style="width:${rv.fit_score}%"></i></span></div>
     <p style="margin:6px 0">${esc(rv.verdict_reason)}</p>${rv.jd_was_complete ? '' : '<p class="problems">The job text was thin. Paste the full description below for a sharper review.</p>'}` : '';
-  const noReview = !rv ? `<p class="muted">${!useApi() ? 'Connect your Orbit server for a review of this job against your resume.' : !server?.ai ? 'Switch on Claude on your server (ANTHROPIC_API_KEY) to get reviews.' : i.enrich && WORKING.includes(i.enrich.status) ? 'The review is being written…' : 'No review yet. Add your resume, then press "Review this job". If the link could not be read, paste the job text below.'}</p>` : '';
+  const noReview = !rv ? `<p class="muted">${!useApi() ? 'Connect your Orbit server for a review of this job against your resume.' : !server?.ai ? 'Add your Gemini key on the backend (GEMINI_API_KEY) to get reviews.' : i.enrich && WORKING.includes(i.enrich.status) ? 'The review is being written…' : 'No review yet. Add your resume, then press "Review this job". If the link could not be read, paste the job text below.'}</p>` : '';
   const body = rv ? `
     <div class="rv-grid">
       <div class="rv-sec"><h3>What to submit</h3><ul>${li(rv.what_to_submit)}</ul></div>
@@ -646,7 +646,7 @@ function checkReminders() {
 /* ================= settings, export, import ================= */
 function openSettings() {
   $('#s-api').value = cfg.api || ''; $('#s-ai').checked = cfg.ai !== false;
-  $('#s-status').textContent = server ? `Server: Claude ${server.ai ? 'on' : 'off'} · transcription ${server.transcribe ? 'on' : 'off'} · Telegram ${server.telegram ? 'on' : 'off'} · Reddit ${server.reddit ? 'signed in' : 'public only'}` : useApi() ? 'The server is not reachable right now.' : '';
+  $('#s-status').textContent = server ? `Server: AI ${server.ai ? 'on' : 'off'} · transcription ${server.transcribe ? 'on' : 'off'} · Telegram ${server.telegram ? 'on' : 'off'} · Reddit ${server.reddit ? 'signed in' : 'public only'}` : useApi() ? 'The server is not reachable right now.' : '';
   $('#bm').href = `javascript:(()=>{location.href='${location.origin}/orbit/?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)})()`;
   $('#settings').showModal();
 }
@@ -709,7 +709,7 @@ async function enter() {
   }
   $('#gate').hidden = true; $('#app').hidden = false;
   $('#mode-pill').textContent = useApi() ? 'server' : 'local'; $('#mode-pill').classList.toggle('on', useApi());
-  $('#ai-pill').textContent = aiOn() ? 'claude' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
+  $('#ai-pill').textContent = aiOn() ? 'ai' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
   $('#ask').hidden = !aiOn();
   if (useApi() && server?.transcribe) $('#cap-hint').textContent = 'Ctrl + Enter to save. The mic writes down what you say (Hindi, English or both).';
   $('#today-line').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · links in, next actions out';

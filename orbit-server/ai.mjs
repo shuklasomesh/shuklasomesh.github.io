@@ -1,19 +1,27 @@
-// AI helpers. Claude does the thinking (triage, job reviews, resume tailoring, search answers, radar).
-// Gemini only turns video and voice into text, because Claude does not take audio or video.
+// AI helpers. With only GEMINI_API_KEY set, Gemini does everything: filing links, job reviews,
+// resume tailoring, Ask, the radar, and turning video and voice into text.
+// If ANTHROPIC_API_KEY is ever set, the thinking parts use Claude instead and Gemini keeps the video and voice.
 
 export class NoAI extends Error { constructor(what) { super(what + ' is not switched on'); this.status = 501; } }
+export const hasAI = (cfg) => !!(cfg.anthropicKey || cfg.geminiKey);
 
 let AnthropicMod = null;
 async function anthropic(cfg) {
-  if (!cfg.anthropicKey) throw new NoAI('The Claude agent (ANTHROPIC_API_KEY)');
   AnthropicMod ??= (await import('@anthropic-ai/sdk')).default;
   cfg._claude ??= new AnthropicMod({ apiKey: cfg.anthropicKey, ...(cfg.anthropicBase ? { baseURL: cfg.anthropicBase } : {}) });
   return cfg._claude;
 }
 
-/* One Claude call that must return JSON matching `schema`. `content` may be a string or content blocks.
-   tier "fast" (filing links, search, radar) uses cfg.fastModel; tier "main" (jobs, resumes, blog posts) uses cfg.model. */
-export async function claudeJSON(cfg, { system, content, schema, effort = 'low', maxTokens = 16000, tier = 'main' }) {
+/* One AI call that must return JSON matching `schema`. `content` may be a string or content blocks (text, PDF).
+   tier "fast" (filing links, Ask, radar) and tier "main" (job reviews, resumes, blog posts).
+   Gemini: fast = newest Flash, main = newest Pro (falls back to Flash if Pro is not available on the key). */
+export async function claudeJSON(cfg, opts) {
+  if (cfg.anthropicKey) return claudeCall(cfg, opts);
+  if (cfg.geminiKey) return geminiThink(cfg, opts);
+  throw new NoAI('AI (add GEMINI_API_KEY)');
+}
+
+async function claudeCall(cfg, { system, content, schema, effort = 'low', maxTokens = 16000, tier = 'main' }) {
   const client = await anthropic(cfg);
   const model = tier === 'fast' ? (cfg.fastModel || cfg.model) : cfg.model;
   const body = { model, max_tokens: maxTokens, system, output_config: { effort, format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content }] };
@@ -40,40 +48,82 @@ export function explainAIError(e) {
 /* ---------------- Gemini ---------------- */
 const G = (cfg) => cfg.geminiBase || 'https://generativelanguage.googleapis.com';
 
-/* The model list changes often, so unless GEMINI_MODEL is set, ask the API for its newest Flash model. */
-export async function geminiModel(cfg) {
-  if (cfg.geminiModel) return cfg.geminiModel;
-  if (cfg._gemModel) return cfg._gemModel;
-  const r = await fetch(`${G(cfg)}/v1beta/models?pageSize=200`, { headers: { 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw Object.assign(new Error('Gemini model list failed: ' + r.status), { status: 502 });
-  const { models = [] } = await r.json();
+/* The model list changes often, so unless GEMINI_MODEL / GEMINI_MAIN_MODEL is set, ask the API for its newest
+   stable Flash (fast work) or Pro (careful work) model. */
+export async function geminiModel(cfg, family = 'flash') {
+  if (family === 'flash' && cfg.geminiModel) return cfg.geminiModel;
+  if (family === 'pro' && cfg.geminiMainModel) return cfg.geminiMainModel;
+  cfg._gemModels ??= {};
+  if (cfg._gemModels[family] !== undefined) return cfg._gemModels[family];
+  if (!cfg._gemList) {
+    const r = await fetch(`${G(cfg)}/v1beta/models?pageSize=200`, { headers: { 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw Object.assign(new Error(r.status === 400 || r.status === 403 ? 'The Gemini API key was rejected' : 'Gemini model list failed: ' + r.status), { status: r.status === 400 || r.status === 403 ? 500 : 502 });
+    cfg._gemList = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, ''));
+  }
   const ver = (n) => (n.match(/\d+(\.\d+)?/) || ['0'])[0].split('.').map(Number);
-  const ok = models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-    .map((m) => m.name.replace(/^models\//, ''))
-    .filter((n) => /flash/.test(n) && !/lite|tts|image|live|audio|embed|thinking-exp|8b/.test(n));
-  ok.sort((a, b) => {
-    const [x, y] = [ver(a), ver(b)];
-    for (let i = 0; i < 2; i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0);
-    return (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0); // stable before preview
-  });
-  if (!ok.length) throw Object.assign(new Error('no Gemini Flash model available'), { status: 502 });
-  cfg._gemModel = ok[0];
-  return ok[0];
+  const ok = cfg._gemList
+    .filter((n) => n.includes(family) && !/lite|tts|image|live|audio|embed|thinking-exp|8b|computer|deep-research/.test(n))
+    .sort((a, b) => {
+      const [x, y] = [ver(a), ver(b)];
+      for (let i = 0; i < 2; i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+      return (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0); // stable before preview
+    });
+  if (!ok.length && family === 'flash') throw Object.assign(new Error('no Gemini Flash model available'), { status: 502 });
+  cfg._gemModels[family] = ok[0] || null;
+  return cfg._gemModels[family];
 }
 
-export async function geminiJSON(cfg, parts, schema) {
-  if (!cfg.geminiKey) throw new NoAI('Transcription (GEMINI_API_KEY)');
-  const model = await geminiModel(cfg);
-  const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema } }),
-    signal: AbortSignal.timeout(180000),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error('Gemini: ' + (j.error?.message || r.status)), { status: 502 });
-  const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  try { return JSON.parse(text); } catch { throw Object.assign(new Error('Gemini did not return valid JSON'), { status: 502 }); }
+export async function geminiJSON(cfg, parts, schema, { system, family = 'flash' } = {}) {
+  if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)');
+  const call = async (model) => {
+    const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
+      body: JSON.stringify({
+        ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+        contents: [{ role: 'user', parts }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: schema },
+      }),
+      signal: AbortSignal.timeout(180000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error('Gemini: ' + (j.error?.message || r.status)), { status: r.status === 429 ? 429 : r.status === 400 || r.status === 403 ? r.status : 502, model });
+    const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    if (!text && j.candidates?.[0]?.finishReason) throw Object.assign(new Error('Gemini stopped: ' + j.candidates[0].finishReason), { status: 422 });
+    try { return JSON.parse(text); } catch { throw Object.assign(new Error('Gemini did not return valid JSON'), { status: 502 }); }
+  };
+  const flash = await geminiModel(cfg, 'flash');
+  if (family === 'pro') {
+    const pro = await geminiModel(cfg, 'pro').catch(() => null);
+    if (pro) {
+      try { return await call(pro); }
+      catch (e) { if (![429, 403, 404, 400].includes(e.status)) throw e; } // Pro not available or out of quota on this key: use Flash
+    }
+  }
+  return call(flash);
+}
+
+/* JSON Schema (the shape the prompts use) -> the schema format Gemini accepts. */
+export function toGeminiSchema(s) {
+  if (!s || typeof s !== 'object') return s;
+  const t = String(s.type || '').toLowerCase();
+  const out = { type: { object: 'OBJECT', array: 'ARRAY', string: 'STRING', integer: 'INTEGER', number: 'NUMBER', boolean: 'BOOLEAN' }[t] || 'STRING' };
+  if (s.description) out.description = s.description;
+  if (s.enum && t === 'string') out.enum = s.enum.map(String);
+  if (t === 'object') {
+    out.properties = Object.fromEntries(Object.entries(s.properties || {}).map(([k, v]) => [k, toGeminiSchema(v)]));
+    if (s.required) out.required = s.required;
+    out.propertyOrdering = Object.keys(s.properties || {});
+  }
+  if (t === 'array') out.items = toGeminiSchema(s.items);
+  return out;
+}
+
+/* The same JSON task as Claude would get, done by Gemini. */
+async function geminiThink(cfg, { system, content, schema, tier = 'main' }) {
+  const parts = typeof content === 'string' ? [{ text: content }]
+    : content.map((b) => b.type === 'document' ? { inline_data: { mime_type: b.source.media_type, data: b.source.data } } : { text: b.text || '' });
+  return geminiJSON(cfg, parts, toGeminiSchema(schema), { system, family: tier === 'fast' ? 'flash' : 'pro' });
 }
 
 const MEDIA_SCHEMA = {

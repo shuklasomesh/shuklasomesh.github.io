@@ -26,7 +26,7 @@ import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
 import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
-import { transcribeVoice, explainAIError } from './ai.mjs';
+import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +56,7 @@ export function createOrbit(opts = {}) {
     fastModel: opts.fastModel ?? env('ORBIT_FAST_MODEL', 'claude-haiku-5-5'),
     geminiKey: opts.geminiKey ?? env('GEMINI_API_KEY', ''),
     geminiModel: opts.geminiModel ?? env('GEMINI_MODEL', ''),
+    geminiMainModel: opts.geminiMainModel ?? env('GEMINI_MAIN_MODEL', ''),
     geminiBase: opts.geminiBase ?? env('GEMINI_BASE_URL', ''),
     telegramToken: opts.telegramToken ?? env('TELEGRAM_BOT_TOKEN', ''),
     telegramOwner: opts.telegramOwner ?? env('TELEGRAM_OWNER_ID', ''),
@@ -158,7 +159,7 @@ export function createOrbit(opts = {}) {
       }
 
       if (p === '/api/health' && M === 'GET') {
-        return send(res, 200, { orbit: true, desk: true, signup: cfg.allowSignup || repo.userCount() === 0, ai: !!cfg.anthropicKey, transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
+        return send(res, 200, { orbit: true, desk: true, signup: cfg.allowSignup || repo.userCount() === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
       }
 
       if ((p === '/api/signup' || p === '/api/login') && M === 'POST') {
@@ -331,7 +332,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log(`Orbit on http://localhost:${port}/orbit/`);
     console.log(`  data: ${c.dataDir}`);
     console.log(`  sign-ups: ${c.allowSignup ? 'open' : 'first account only'}`);
-    console.log(`  Claude: ${c.anthropicKey ? c.fastModel + ' for links, ' + c.model + ' for jobs' : 'off'} · transcription: ${c.geminiKey ? 'Gemini' : 'off'} · Telegram: ${orbit.telegram ? 'on' : 'off'} · Reddit: ${c.redditId ? 'signed in' : 'public pages only'}`);
+    console.log(`  AI: ${c.anthropicKey ? 'Claude (' + c.fastModel + ' / ' + c.model + ') + Gemini for video' : c.geminiKey ? 'Gemini for everything' : 'off'} · transcription: ${c.geminiKey ? 'Gemini' : 'off'} · Telegram: ${orbit.telegram ? 'on' : 'off'} · Reddit: ${c.redditId ? 'signed in' : 'public pages only'}`);
     orbit.start();
   });
 }

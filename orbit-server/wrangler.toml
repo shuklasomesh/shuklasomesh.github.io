@@ -1,9 +1,11 @@
 # Orbit's backend on Cloudflare Workers. The app lives on aicoworkerr.si/orbit/ and calls this.
 # Secrets (never in this file): npx wrangler secret put <NAME>
 #   ORBIT_SECRET        long random string (signs logins and hashes the password)
-#   ANTHROPIC_API_KEY   Claude: filing, job reviews, tailored resumes, Ask, radar
-#   GEMINI_API_KEY      reading reels and voice notes
+#   GEMINI_API_KEY      all the AI: filing links, reels and voice notes, job reviews, resumes, Ask, radar
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID, REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   optional
+#   (ANTHROPIC_API_KEY is optional too: if set, Claude does the thinking and Gemini keeps video and voice)
+# Gemini models are picked automatically (newest Flash for quick work, newest Pro for job reviews and
+# resumes, Flash when Pro is not available). Pin them with GEMINI_MODEL / GEMINI_MAIN_MODEL if needed.
 name = "orbit"
 main = "worker.mjs"
 compatibility_date = "2025-09-01"

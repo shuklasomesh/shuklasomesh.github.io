@@ -8,7 +8,7 @@ export function searchText(d) {
   return [
     d.title, d.text, d.summary, d.url, d.kind, d.next_action, d.notes, (d.tags || []).join(' '),
     e.title, e.author, e.caption, e.description, e.summary, (e.key_points || []).join('\n'), e.on_screen_text, e.transcript,
-    (e.page_text || '').slice(0, 6000), e.ai?.summary, (e.ai?.tags || []).join(' '),
+    (e.page_text || '').slice(0, 6000), e.ai?.title, e.ai?.summary, (e.ai?.tags || []).join(' '), (e.ai?.actions || []).join('\n'),
     r.role, r.company, rad.pain, rad.how_i_would_solve, rad.blog_title,
   ].filter(Boolean).join('\n');
 }

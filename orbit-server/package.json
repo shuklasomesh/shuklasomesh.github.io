@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test/server.test.mjs",
+    "test": "node --test test/server.test.mjs test/gemini-only.test.mjs",
     "test:worker": "node --import ./test/shim/register.mjs --test test/worker.test.mjs",
     "deploy": "wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply orbit --remote"

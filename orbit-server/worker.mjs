@@ -8,7 +8,7 @@ import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
 import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
-import { transcribeVoice, explainAIError } from './ai.mjs';
+import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
@@ -17,7 +17,7 @@ function cfgFrom(env) {
   return {
     anthropicKey: env.ANTHROPIC_API_KEY || '', anthropicBase: env.ANTHROPIC_BASE_URL || '',
     model: env.ORBIT_MODEL || 'claude-opus-5-5', fastModel: env.ORBIT_FAST_MODEL || 'claude-haiku-5-5',
-    geminiKey: env.GEMINI_API_KEY || '', geminiModel: env.GEMINI_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
+    geminiKey: env.GEMINI_API_KEY || '', geminiModel: env.GEMINI_MODEL || '', geminiMainModel: env.GEMINI_MAIN_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
     telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
     redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '',
     portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si',
@@ -121,7 +121,7 @@ export default {
 
       if (p === '/api/health' && M === 'GET') {
         const owner = cfg.owner ? await repo.userByEmail(cfg.owner) : null;
-        return send(200, { orbit: true, signup: cfg.owner ? !owner : (await repo.userCount()) === 0, ai: !!cfg.anthropicKey, transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
+        return send(200, { orbit: true, signup: cfg.owner ? !owner : (await repo.userCount()) === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
       }
 
       /* Telegram calls this; the secret path and header make sure it is Telegram */

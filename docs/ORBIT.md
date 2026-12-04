@@ -42,25 +42,20 @@ The app is served from aicoworkerr.si (GitHub Pages). Its backend is a Cloudflar
 |---|---|
 | `worker.mjs` | The API: sign-in, items, search, Ask, resume, radar, Telegram webhook |
 | D1 database `orbit` | Your data, in SQLite, with full-text search |
-| Workflow `orbit-enrich` | The slow work, one durable step at a time: read the link, transcribe the reel, Claude files it, Claude reviews the job |
+| Workflow `orbit-enrich` | The slow work, one durable step at a time: read the link, transcribe the reel, the AI files it, the AI reviews the job |
 | Cron every 5 minutes | Sends reminders over Telegram |
 
-### Turning on the AI features (your keys, typed by you)
+### Turning on the AI (one key: Gemini)
 
-Run these in a terminal inside `orbit-server`. Each one asks you to paste the key, and the key goes straight to Cloudflare.
-
-```powershell
-npx wrangler secret put ANTHROPIC_API_KEY
-```
+All the AI runs on your Gemini key (free, from aistudio.google.com). Run this in a terminal inside `orbit-server`. It asks you to paste the key, and the key goes straight to Cloudflare.
 
 ```powershell
 npx wrangler secret put GEMINI_API_KEY
 ```
 
-- **ANTHROPIC_API_KEY** (from console.anthropic.com) powers Claude:
-  - Haiku (`ORBIT_FAST_MODEL`) files links and reels, answers Ask and scans the radar.
-  - Opus (`ORBIT_MODEL`) writes job reviews, tailored resumes and blog drafts.
-- **GEMINI_API_KEY** (free, from aistudio.google.com) turns reels and voice notes into text.
+- **Gemini Flash** (the newest one, picked automatically) files links and reels, answers Ask, scans the radar, and turns reels and voice notes into text.
+- **Gemini Pro** writes job reviews, tailored resumes and blog drafts. If your key has no Pro access or runs out of Pro quota, the same request finishes on Flash.
+- Claude is optional: if `ANTHROPIC_API_KEY` is ever set, Claude does the thinking and Gemini keeps video and voice.
 - **Optional:**
   - Telegram (capture from your phone, plus reminders): set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_OWNER_ID`, then press **Connect Telegram** in Settings.
   - Reddit for the radar: set `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`.

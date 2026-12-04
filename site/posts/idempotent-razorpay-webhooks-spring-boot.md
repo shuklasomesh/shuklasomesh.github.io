@@ -4,7 +4,7 @@ description: Payment gateways retry webhooks, so the same event can arrive twice
 date: 2026-11-27
 series: backend
 tags: spring boot, razorpay, webhooks, idempotency, payments
-draft: true
+draft: false
 ---
 
 A webhook handler is idempotent when receiving the same event twice has the same result as receiving it once. For Razorpay in Spring Boot that means three things: verify the signature on the raw body, record the event ID under a unique constraint, and only then change your data. Do these in that order and a retried event can never grant a booking twice.
@@ -54,16 +54,23 @@ create table processed_event (
 ```
 
 ```java
+public interface ProcessedEventRepository extends JpaRepository<ProcessedEvent, String> {
+  @Modifying
+  @Query(value = "insert into processed_event (event_id) values (:id) on conflict do nothing",
+         nativeQuery = true)
+  int insertIfAbsent(@Param("id") String eventId);     // 1 = first time, 0 = seen before
+}
+
 @Transactional
 public void handleOnce(String eventId, String rawBody) {
-  try {
-    processedEvents.saveAndFlush(new ProcessedEvent(eventId));   // violates the key on a repeat
-  } catch (DataIntegrityViolationException duplicate) {
-    return;                                                      // already handled: do nothing
+  if (processedEvents.insertIfAbsent(eventId) == 0) {
+    return;                                            // already handled: do nothing
   }
-  apply(parse(rawBody));                                         // same transaction as the insert
+  apply(parse(rawBody));                               // same transaction as the insert
 }
 ```
+
+Why not insert and catch the duplicate-key exception? On PostgreSQL a failed statement aborts the whole transaction, so you cannot safely carry on, or even commit cleanly, after catching it. `on conflict do nothing` never fails: it simply reports that no row was inserted. If two retries arrive at the same moment, the second waits for the first transaction and then sees the row.
 
 Because the insert and the business change share one transaction, either both happen or neither does. If `apply` throws, the event ID is rolled back too, so Razorpay's next retry gets a fresh attempt.
 

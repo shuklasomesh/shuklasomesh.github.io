@@ -1,0 +1,72 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { triage, parseDue, detectSource, extractUrls } from '../site/static/desk/triage.js';
+
+const NOW = new Date(2026, 11, 4); // Fri 4 Dec 2026
+const one = (s) => triage(s, NOW)[0];
+
+test('job boards become jobs with a decide-today action', () => {
+  for (const u of [
+    'https://www.linkedin.com/jobs/view/4012345678/',
+    'https://www.naukri.com/job-listings-java-developer-123',
+    'https://wellfound.com/jobs/123-backend',
+    'https://jobs.lever.co/acme/abc',
+    'https://boards.greenhouse.io/acme/jobs/1',
+    'https://www.upwork.com/jobs/~01abc',
+    'https://platform.uplers.com/talent/all-opportunities/HR1179603084598064',
+    'https://careers.acme.com/role/42',
+  ]) {
+    const r = one(u);
+    assert.equal(r.kind, 'job', u);
+    assert.equal(r.stage, 'saved');
+    assert.equal(r.priority, 1);
+    assert.equal(r.due, '2026-12-04');
+  }
+});
+
+test('a LinkedIn post about hiring is a lead, a plain one is reading', () => {
+  assert.equal(one("We're hiring a Spring Boot dev, remote https://www.linkedin.com/posts/someone_hiring-123").kind, 'lead');
+  assert.equal(one('https://www.linkedin.com/posts/someone_thoughts-on-rag-123').kind, 'read');
+  assert.equal(one('https://www.linkedin.com/in/someone/').kind, 'person');
+});
+
+test('reels and videos are learning, repos are tools', () => {
+  assert.equal(one('https://www.instagram.com/reel/C9xyz/').kind, 'learn');
+  assert.equal(one('https://youtu.be/dQw4w9WgXcQ').kind, 'learn');
+  assert.equal(one('https://github.com/anthropics/anthropic-sdk-typescript').kind, 'tool');
+  assert.equal(one('https://medium.com/@x/some-post-abc').kind, 'read');
+});
+
+test('plain text: decisions, ideas, tasks, notes', () => {
+  assert.equal(one('Decided: only remote roles with Java or AI').kind, 'decision');
+  assert.equal(one('idea: WhatsApp bot for school fees').kind, 'idea');
+  assert.equal(one('call Rahul about the contract tomorrow').kind, 'task');
+  assert.equal(one('call Rahul about the contract tomorrow').due, '2026-12-05');
+  assert.equal(one('the sky was nice today').kind, 'note');
+});
+
+test('a forwarded message with three links becomes three items', () => {
+  const r = triage('Forwarded\nlook at these\nhttps://youtu.be/a https://github.com/x/y https://www.naukri.com/job-1', NOW);
+  assert.deepEqual(r.map(x => x.kind), ['learn', 'tool', 'job']);
+  assert.ok(r.every(x => x.source === 'whatsapp'));
+});
+
+test('due dates', () => {
+  assert.equal(parseDue('do it by monday', NOW), '2026-12-07');
+  assert.equal(parseDue('in 3 days', NOW), '2026-12-07');
+  assert.equal(parseDue('deadline 20 dec', NOW), '2026-12-20');
+  assert.equal(parseDue('nothing here', NOW), null);
+});
+
+test('helpers', () => {
+  assert.deepEqual(extractUrls('see https://a.com/x, and https://b.com.'), ['https://a.com/x', 'https://b.com']);
+  assert.equal(detectSource('', 'https://www.instagram.com/reel/x'), 'instagram');
+  assert.equal(triage('   ').length, 0);
+});
+
+test('with several links, each link is judged by its own line', () => {
+  const r = triage("Forwarded\nhiring: Java dev, remote https://www.linkedin.com/posts/acme_hiring-1\nhttps://www.instagram.com/reel/C9x/\nhttps://www.naukri.com/job-listings-java-developer-acme-123", NOW);
+  assert.deepEqual(r.map(x => x.kind), ['lead', 'learn', 'job']);
+  assert.match(r[2].title, /naukri\.com: job listings java developer acme/);
+  assert.match(r[0].title, /hiring: Java dev/);
+});

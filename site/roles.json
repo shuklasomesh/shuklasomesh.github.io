@@ -1,0 +1,43 @@
+{
+  "backend": {
+    "title": "The backend problems I keep solving",
+    "intro": "Companies call this work by different names. The problems underneath are the same.",
+    "work": [
+      { "problem": "Money that must move exactly once", "proof": "AcuNexa: Razorpay payments with server-side pricing, signature checks and idempotent webhooks." },
+      { "problem": "Matching people to work", "proof": "AcuNexa's matching engine checks hard constraints first, then scores ten weighted dimensions, with versioned and audited rules." },
+      { "problem": "Bookings that never collide", "proof": "An availability model (free, blocked, held, booked) with holds released by reference." },
+      { "problem": "Talking to every other system", "proof": "Razorpay, WhatsApp Business API, Gmail, Slack, HubSpot, Notion and Zoho, through webhooks, OAuth2 and API keys." },
+      { "problem": "Slow, on a deadline", "proof": "DharmSetu: EXPLAIN first, then indexes and rewritten joins. 25% lower latency, on the agreed date." },
+      { "problem": "From my laptop to production", "proof": "Docker, Nginx and AWS deploys for AcuNexa and ShikshaSync, with 671 backend tests behind AcuNexa." }
+    ],
+    "industries": ["payments", "marketplaces", "EdTech", "GovTech", "HR tech", "work software", "community platforms"],
+    "titles": ["Backend Engineer", "Java / Spring Boot Developer", "Full-Stack Engineer", "API and Integrations Engineer", "Payments Engineer"]
+  },
+  "ai": {
+    "title": "The AI problems I keep solving",
+    "intro": "Not demos. Each of these runs on real data, and most are live.",
+    "work": [
+      { "problem": "Agents that check their own work", "proof": "Teamvow runs five agents. One of them verifies each report against real commits, tasks and meetings." },
+      { "problem": "Speech in, structured data out", "proof": "Teamvow turns a spoken daily update into a written report." },
+      { "problem": "AI for people who never install apps", "proof": "ShikshaSync's Gemini study help, in Hindi and English, for a government school." },
+      { "problem": "Automations nobody has to babysit", "proof": "Automation Galaxy on n8n, plus Python agents for scraping and Gmail workflows." },
+      { "problem": "Answers grounded in real data", "proof": "Semantic search with pgvector in Photoalbum, RAG with Spring AI, and the assistant on this page." },
+      { "problem": "When a classic model beats a prompt", "proof": "Aegis: XGBoost with Hugging Face text and vision signals to catch refund fraud." }
+    ],
+    "industries": ["workplace tools", "education", "recruitment", "voice", "search", "fraud detection"],
+    "titles": ["AI Engineer", "LLM Engineer", "AI Agent Developer", "GenAI Engineer", "AI Automation Engineer"]
+  },
+  "product": {
+    "title": "What owning a product has meant so far",
+    "intro": "ShikshaSync is mine end to end. These are the parts nobody hands you a ticket for.",
+    "work": [
+      { "problem": "Choosing the problem", "proof": "Attendance, notices and government reports done by hand at a government school." },
+      { "problem": "The smallest real version", "proof": "Spring Boot, biometric attendance and WhatsApp alerts to parents, before anything else." },
+      { "problem": "Getting found", "proof": "Bilingual pages that answer what schools actually search for." },
+      { "problem": "Launching it", "proof": "Free for government schools, with demos instead of a sales deck." },
+      { "problem": "Running it", "proof": "A registered MSME that I still support every day." }
+    ],
+    "industries": ["EdTech", "GovTech", "automation", "team productivity"],
+    "titles": ["Product Owner", "Founding Engineer", "Product Engineer"]
+  }
+}

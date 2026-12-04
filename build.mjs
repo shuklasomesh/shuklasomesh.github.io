@@ -71,6 +71,7 @@ const withDrafts = args.includes('--drafts');
 const oi = args.indexOf('--out');
 const out = path.resolve(root, oi > -1 ? args[oi + 1] : '_site');
 
+const roles = read('roles.json');
 const cfg = read('config.json'), profiles = read('profiles.json'), plan = read('blog-plan.json'), facts = read('facts.json');
 if (process.env.SITE_URL) cfg.url = process.env.SITE_URL;   // for dry runs: SITE_URL=https://example.com node build.mjs --out dry
 cfg.url = cfg.url.replace(/\/$/, '');
@@ -162,12 +163,26 @@ function homeJsonLd() {
   }).replace(/</g, '\\u003c');
 }
 
+function renderRoles() {
+  const block = (key) => {
+    const r = roles[key];
+    return `<div class="roles-block only-${key}">
+      <div class="sec-head"><h2 id="roles-${key}">${esc(r.title)}</h2><p>${esc(r.intro)}</p></div>
+      <ol class="work-list">${r.work.map(w => `<li><b>${esc(w.problem)}</b><span>${esc(w.proof)}</span></li>`).join('')}</ol>
+      <p class="industries"><span class="hand">so far:</span> ${r.industries.map(esc).join(' · ')}</p>
+    </div>`;
+  };
+  return `<section class="section" id="roles" aria-label="Problems I solve">
+    <div class="wrap">${['backend', 'ai', 'product'].map(block).join('')}</div>
+  </section>`;
+}
+
 let home = fs.readFileSync(path.join(root, 'src/index.template.html'), 'utf8');
 // the chat assistant: engine source and a slim copy of the facts it answers from
 const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8').replace(/\/\*![\s\S]*?\*\//, '');
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
-home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).split('__SITE_URL__').join(U);
+home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
 write('index.html', home);
 
 /* ---------- blog ---------- */
@@ -203,11 +218,12 @@ ${urls.map(u => `<url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod><priorit
 `);
 
 const bots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-Web', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'CCBot'];
-write('robots.txt', `# Everyone is welcome, including AI search and answer engines.
+write('robots.txt', `# Everyone is welcome, including AI search and answer engines. /desk/ is a private tool.
 User-agent: *
 Allow: /
+Disallow: /desk/
 
-${bots.map(b => `User-agent: ${b}\nAllow: /`).join('\n\n')}
+${bots.map(b => `User-agent: ${b}\nAllow: /\nDisallow: /desk/`).join('\n\n')}
 
 Sitemap: ${U}/sitemap.xml
 `);
@@ -227,6 +243,14 @@ ${facts.availability}
 - [Portfolio](${U}/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
 - [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
 - [Contact](${U}/#contact): a short request builder, or email ${cfg.email}.
+
+## Roles
+
+${Object.values(roles).flatMap(r => r.titles).map(x => '- ' + x).join('\n')}
+
+## Industries
+
+${[...new Set(Object.values(roles).flatMap(r => r.industries))].map(n => '- ' + n).join('\n')}
 
 ## Services
 ${facts.menu.map(m => `- ${m.name} (${m.level.toLowerCase()}): ${m.text}`).join('\n')}

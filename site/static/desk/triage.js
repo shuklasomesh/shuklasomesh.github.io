@@ -1,0 +1,205 @@
+/* Desk triage agent (rule-based). Runs in the browser with zero setup.
+   Input: whatever was pasted or shared (text with or without links).
+   Output: what the thing is, where it goes, and the very next action.
+   The optional Claude edge function returns the same shape and refines it. */
+
+export const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note'];
+
+const URL_RE = /https?:\/\/[^\s<>"')\]]+/gi;
+
+const JOB_HOSTS = /(^|\.)(naukri\.com|indeed\.[a-z.]+|wellfound\.com|angel\.co|uplers\.com|lever\.co|greenhouse\.io|ashbyhq\.com|cutshort\.io|instahyre\.com|foundit\.in|hirist\.(tech|com)|internshala\.com|workable\.com|smartrecruiters\.com|workatastartup\.com|remoteok\.(com|io)|weworkremotely\.com|glassdoor\.[a-z.]+|turing\.com|arc\.dev|toptal\.com|contra\.com|freelancer\.com|peopleperhour\.com|himalayas\.app|otta\.com|jobs\.ashbyhq\.com|recruitee\.com|keka\.com|darwinbox\.in|zohorecruit\.[a-z.]+)$/i;
+const VIDEO_HOSTS = /(^|\.)(instagram\.com|youtube\.com|youtu\.be|tiktok\.com|x\.com|twitter\.com|threads\.net|facebook\.com|fb\.watch|vimeo\.com)$/i;
+const READ_HOSTS = /(^|\.)(medium\.com|dev\.to|hashnode\.(dev|com)|substack\.com|hackernoon\.com|freecodecamp\.org|towardsdatascience\.com|news\.ycombinator\.com|reddit\.com|quora\.com|wikipedia\.org|bytebytego\.com)$/i;
+const TOOL_HOSTS = /(^|\.)(github\.com|gitlab\.com|npmjs\.com|pypi\.org|huggingface\.co|producthunt\.com|vercel\.app|chromewebstore\.google\.com|marketplace\.visualstudio\.com)$/i;
+const DOC_HOSTS = /(^|\.)(docs\.google\.com|drive\.google\.com|notion\.so|notion\.site|figma\.com|canva\.com|dropbox\.com|onedrive\.live\.com)$/i;
+const MEET_HOSTS = /(^|\.)(meet\.google\.com|zoom\.us|calendly\.com|cal\.com|teams\.microsoft\.com|teams\.live\.com)$/i;
+
+const HIRING = /\b(hiring|we'?re hiring|job opening|openings?|vacanc(y|ies)|apply (now|here)|looking for (a|an)|join (our|my) team|referr?al|jd\b|ctc|lpa|notice period|remote role|full[- ]time|contract role|freelance (gig|project)|internship)\b/i;
+const LEARNY = /\b(tutorial|course|how to|guide|tips?|roadmap|interview (prep|questions)|explained|learn|system design|dsa|leetcode|cheat ?sheet|playlist)\b/i;
+
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + n); return iso(d); };
+
+export function extractUrls(text = '') {
+  return [...new Set((text.match(URL_RE) || []).map(u => u.replace(/[.,;:!?]+$/, '')))];
+}
+
+function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } }
+function pathOf(u) { try { return new URL(u).pathname.toLowerCase(); } catch { return ''; } }
+
+export function detectSource(text = '', url = '') {
+  const t = text.toLowerCase();
+  if (/forwarded|whatsapp|wa\.me/.test(t)) return 'whatsapp';
+  const h = hostOf(url);
+  if (/linkedin\.com|lnkd\.in/.test(h) || /linkedin/.test(t)) return 'linkedin';
+  if (/instagram\.com/.test(h)) return 'instagram';
+  if (/youtube\.com|youtu\.be/.test(h)) return 'youtube';
+  if (/x\.com|twitter\.com/.test(h)) return 'x';
+  try { const s = new URL(url).searchParams.get('utm_source'); if (s) return s.toLowerCase().slice(0, 20); } catch {}
+  return 'manual';
+}
+
+/* "today", "tomorrow", "by friday", "in 3 days", "23 dec", "2026-12-20" */
+export function parseDue(text = '', now = new Date()) {
+  const t = text.toLowerCase();
+  if (/\b(today|aaj|tonight|asap|urgent)\b/.test(t)) return iso(now);
+  if (/\b(tomorrow|kal)\b/.test(t)) return addDays(1, now);
+  const inN = t.match(/\bin (\d{1,2}) days?\b/); if (inN) return addDays(+inN[1], now);
+  if (/\bnext week\b/.test(t)) return addDays(7, now);
+  const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const wd = t.match(/\b(?:by|on|this|next)?\s*(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?\b/);
+  if (wd && /\b(by|on|this|next)\b/.test(t)) {
+    const idx = days.findIndex(d => d.startsWith(wd[1].slice(0, 3)));
+    let diff = (idx - now.getDay() + 7) % 7; if (diff === 0) diff = 7;
+    return addDays(diff, now);
+  }
+  const isoM = t.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/); if (isoM) return `${isoM[1]}-${isoM[2]}-${isoM[3]}`;
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const dm = t.match(/\b(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/);
+  if (dm) {
+    const d = new Date(now.getFullYear(), months.indexOf(dm[2]), +dm[1]);
+    if (d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d.setFullYear(d.getFullYear() + 1);
+    return iso(d);
+  }
+  return null;
+}
+
+function niceTitle(url, text) {
+  const firstLine = text.replace(URL_RE, '').split('\n').map(s => s.trim()).find(s => s.length > 3 && !/^forwarded/i.test(s));
+  if (firstLine) return firstLine.slice(0, 110);
+  const h = hostOf(url), p = pathOf(url).split('/').filter(Boolean);
+  const named = { 'instagram.com': p[0] === 'reel' || p[0] === 'reels' ? 'Instagram reel' : 'Instagram post', 'youtube.com': p[0] === 'shorts' ? 'YouTube short' : 'YouTube video', 'youtu.be': 'YouTube video', 'x.com': 'Post on X', 'twitter.com': 'Post on X', 'tiktok.com': 'TikTok video', 'threads.net': 'Threads post' }[h];
+  if (named) return named;
+  if (h === 'github.com' && p.length >= 2) return `GitHub: ${p[0]}/${p[1]}`;
+  const slug = p.reverse().find(s => /[a-z]/.test(s) && s.length > 3 && !/^(reel|p|status|watch|jobs|view|in|posts)$/.test(s));
+  return slug ? `${h}: ${decodeURIComponent(slug).replace(/[-_]+/g, ' ').replace(/\b\d{6,}\b/g, '').trim()}`.slice(0, 110) : h || 'Untitled';
+}
+
+const PLAYBOOK = {
+  job: {
+    next: 'Read the JD and decide: apply or skip, today',
+    actions: ['Score fit against my resume (skills, years, location)', 'Tailor resume keywords for this JD', 'Apply and log the date', 'Find one person there on LinkedIn and message them', 'Follow up in 5 days if no reply'],
+    priority: 1, due: 0, tags: ['job'],
+  },
+  lead: {
+    next: 'Message the poster today with a 3-line pitch and one proof link',
+    actions: ['Check the poster and company', 'Send a short DM: role, one proof, ask', 'Log it in Jobs as applied', 'Follow up in 4 days'],
+    priority: 1, due: 0, tags: ['job', 'lead'],
+  },
+  learn: {
+    next: 'Watch once, write one takeaway, then archive',
+    actions: ['Watch it (block 10 minutes)', 'Write the one thing worth keeping', 'Try it in a project or archive it'],
+    priority: 3, due: 3, tags: ['learn'],
+  },
+  read: {
+    next: 'Read in one sitting and save one note',
+    actions: ['Skim headings first: is it worth 10 minutes?', 'Read and save one note', 'Share it or archive it'],
+    priority: 3, due: 3, tags: ['read'],
+  },
+  tool: {
+    next: 'Try it for 15 minutes, keep it or archive it',
+    actions: ['Read the README', 'Try it on a real problem for 15 minutes', 'Note where it fits, or archive'],
+    priority: 2, due: 7, tags: ['tool'],
+  },
+  person: {
+    next: 'Decide: connect, message, or just follow',
+    actions: ['Check their recent posts', 'Send a connection note that mentions something specific', 'Add a follow-up date'],
+    priority: 2, due: 2, tags: ['network'],
+  },
+  meeting: {
+    next: 'Put it on the calendar and prepare 3 questions',
+    actions: ['Add to calendar', 'Write 3 questions or points', 'After: log the outcome as a decision'],
+    priority: 1, due: 0, tags: ['meeting'],
+  },
+  doc: {
+    next: 'Open it and do the one thing it needs from me',
+    actions: ['Open and skim', 'Do or delegate the action', 'Archive'],
+    priority: 2, due: 1, tags: ['doc'],
+  },
+  task: {
+    next: null, actions: ['Do it, or give it a date'], priority: 2, due: 1, tags: ['task'],
+  },
+  idea: {
+    next: 'Write who it is for and the smallest version, then park it',
+    actions: ['Who has this problem?', 'Smallest version I could ship in a weekend', 'Park it, or move it to a task'],
+    priority: 3, due: null, tags: ['idea'],
+  },
+  decision: {
+    next: 'Write why, and set a date to check if it was right',
+    actions: ['Write the reason in one line', 'Note what would change my mind', 'Revisit on the date'],
+    priority: 2, due: 30, tags: ['decision'],
+  },
+  note: {
+    next: 'Keep as a note, or turn it into a task',
+    actions: ['Tag it', 'Turn into a task or archive'], priority: 3, due: null, tags: ['note'],
+  },
+};
+
+export function playbookFor(kind) { const pb = PLAYBOOK[kind] || PLAYBOOK.note; return { next_action: pb.next, actions: pb.actions, priority: pb.priority, tags: pb.tags }; }
+
+function kindFor(url, text) {
+  const h = hostOf(url), p = pathOf(url), t = text.toLowerCase();
+  if (!url) {
+    if (/^\s*(decided|decision|i decided|final:|choose|chose|going with|ab se|maine decide)/i.test(text)) return 'decision';
+    if (/^\s*(view|opinion|i think|i believe|mera view|mujhe lagta)/i.test(text)) return 'decision';
+    if (/^\s*(idea|what if|build|startup|product idea|app idea|maybe i could)/i.test(text)) return 'idea';
+    if (/^\s*(todo|to do|call|email|send|apply|fix|buy|pay|book|submit|reply|finish|write|update|krna|karna|bhejna|dekhna)\b/i.test(text) || /\b(krna hai|karna hai|by (mon|tue|wed|thu|fri|sat|sun)[a-z]*|before (mon|tue|wed|thu|fri|sat|sun)[a-z]*|need to|have to|must)\b/i.test(t)) return 'task';
+    if (HIRING.test(text)) return 'lead';
+    return 'note';
+  }
+  if (/linkedin\.com$/.test(h)) {
+    if (/^\/(jobs|comm\/jobs)\//.test(p)) return 'job';
+    if (/^\/in\//.test(p)) return 'person';
+    if (/^\/company\//.test(p)) return /\/jobs/.test(p) ? 'job' : 'read';
+    return HIRING.test(text) ? 'lead' : 'read';
+  }
+  if (h === 'lnkd.in') return HIRING.test(text) ? 'lead' : 'read';
+  if (/upwork\.com$/.test(h)) return /\/(jobs|freelance-jobs|nx\/find-work)/.test(p) ? 'job' : 'read';
+  if (JOB_HOSTS.test(h)) return 'job';
+  if (/^(careers|jobs|apply)\./.test(h) || /\/(careers?|jobs?|openings|positions|join-us)(\/|$)/.test(p)) return 'job';
+  if (MEET_HOSTS.test(h)) return 'meeting';
+  if (DOC_HOSTS.test(h)) return 'doc';
+  if (VIDEO_HOSTS.test(h)) return HIRING.test(text) ? 'lead' : 'learn';
+  if (TOOL_HOSTS.test(h)) return 'tool';
+  if (READ_HOSTS.test(h) || /\/(blog|posts?|article|news)\//.test(p)) return 'read';
+  if (HIRING.test(text)) return 'lead';
+  if (LEARNY.test(text)) return 'learn';
+  return 'read';
+}
+
+/* One raw capture -> one or more items (a message with 3 links becomes 3 items). */
+export function triage(raw, now = new Date()) {
+  const text = String(raw || '').trim();
+  if (!text) return [];
+  const urls = extractUrls(text);
+  const targets = urls.length ? urls : [''];
+  const lines = text.split('\n');
+  return targets.map(url => {
+    // with several links, each link is judged by its own line, not the whole message
+    const own = urls.length > 1 ? (lines.find(l => l.includes(url)) || url) : text;
+    const kind = kindFor(url, own);
+    const pb = PLAYBOOK[kind];
+    const due = parseDue(own, now) ?? (pb.due == null ? null : addDays(pb.due, now));
+    const plain = text.replace(URL_RE, '').trim();
+    const title = url ? niceTitle(url, own) : plain.split('\n')[0].slice(0, 110);
+    const next = pb.next || (plain.length <= 140 ? plain : 'Do it, or give it a date');
+    const tags = [...pb.tags];
+    if (LEARNY.test(own) && kind !== 'learn') tags.push('learn');
+    if (/\b(ai|llm|agent|rag|gpt|claude|gemini)\b/i.test(own)) tags.push('ai');
+    if (/\b(java|spring|backend|api|sql|postgres)\b/i.test(own)) tags.push('backend');
+    return {
+      url, text, title, kind,
+      source: detectSource(text, url),
+      next_action: next,
+      actions: pb.actions,
+      priority: pb.priority,
+      due,
+      stage: kind === 'job' || kind === 'lead' ? 'saved' : null,
+      status: kind === 'note' || kind === 'idea' || kind === 'decision' ? 'kept' : 'next',
+      tags: [...new Set(tags)],
+      why: url ? `Matched ${hostOf(url) || 'the link'} as ${kind}` : `Read the text as ${kind}`,
+      by: 'rules',
+    };
+  });
+}

@@ -791,7 +791,14 @@ const isPhone = () => matchMedia('(max-width: 760px)').matches;
 const openCapture = () => { document.body.classList.add('capture-open'); setTimeout(() => $('#cap-text').focus(), 120); };
 const closeCapture = () => document.body.classList.remove('capture-open');
 $('#cap-back').onclick = closeCapture;
-$('#m-ask').onclick = () => { document.body.classList.toggle('ask-open'); if (document.body.classList.contains('ask-open')) setTimeout(() => $('#ask-q').focus(), 60); };
+const closeAsk = () => { document.body.classList.remove('ask-open'); $('#answer').innerHTML = ''; $('#ask-q').value = ''; };
+const openAsk = () => { document.body.classList.add('ask-open'); setTimeout(() => $('#ask-q').focus(), 60); };
+$('#m-ask').onclick = () => (document.body.classList.contains('ask-open') ? closeAsk() : openAsk());
+$('#ask-x').onclick = closeAsk;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('ask-open')) closeAsk();
+  if (e.key === '/' && !e.target.closest('input, textarea, select, [contenteditable]') && !$('#m-ask').hidden && !$('#app').hidden) { e.preventDefault(); openAsk(); }
+});
 $('#m-menu').onclick = () => openSheet(`<h3 class="sheet-title">Orbit</h3>
   <p class="sheet-note">${useApi() ? (server ? `Synced · AI ${server.ai ? 'on' : 'off'}${server.gmail ? ' · Gmail connected' : ''}` : 'Server not reachable') : 'This device only'}</p>
   <div class="sheet-list"><a href="/orbit/resume.html"><span>Resume</span></a>${useApi() && server?.ai !== undefined ? '<button data-m="gmail"><span>Connect Gmail</span></button>' : ''}<button data-m="settings"><span>Settings</span></button><button data-m="export"><span>Export everything</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`,
@@ -836,7 +843,7 @@ $('#ask').onsubmit = async (e) => {
       <div class="hits">${r.items.map((h) => `<button data-jump="${esc(h.id)}">${esc(h.title)}</button>`).join('')}</div>
       <p style="margin:6px 0 0"><button class="linkish" id="ans-x">close</button></p></div>`;
     $$('[data-jump]', out).forEach((b) => (b.onclick = () => jump(b.dataset.jump)));
-    $('#ans-x').onclick = () => (out.innerHTML = '');
+    $('#ans-x').onclick = closeAsk;
   } catch (x) { out.innerHTML = `<div class="answer"><p>${esc(x.message)}</p></div>`; }
 };
 function jump(id) {
@@ -944,9 +951,8 @@ async function enter() {
   $('#gate').hidden = true; $('#app').hidden = false;
   $('#mode-pill').textContent = useApi() ? 'synced' : 'this device'; $('#mode-pill').classList.toggle('on', useApi());
   $('#ai-pill').textContent = aiOn() ? 'ai' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
-  $('#ask').hidden = !aiOn();
-  if (useApi() && server?.transcribe) $('#cap-hint').textContent = 'Ctrl + Enter to save. The mic writes down what you say (Hindi, English or both).';
-  $('#today-line').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · links in, next actions out';
+  $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn();
+  $('#today-line').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   buildTabs(); select(current);
   await drainShared();
   if (items.some(working)) watch();

@@ -49,7 +49,7 @@
       <div class="sub" id="today-line"></div>
     </div>
     <div class="m-top">
-      <button class="icon" id="m-ask" type="button" aria-label="Ask Orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
+      <button class="icon" id="m-ask" type="button" aria-label="Ask Orbit" title="Ask Orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5v-3.5a2 2 0 0 1-1-1.7z"/><path d="M12 7.6l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="currentColor" stroke-width="1"/></svg></button>
       <button class="icon" id="m-menu" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h9"/></svg></button>
     </div>
     <div class="top-actions">
@@ -65,9 +65,9 @@
   <div class="week" id="week"></div>
 
   <form class="capture" id="capture">
-    <textarea id="cap-text" placeholder="Paste a reel, a job link, a LinkedIn post, a WhatsApp forward, or a thought. 'remind me tomorrow 9am to…' sets a reminder." aria-label="Capture"></textarea>
+    <textarea id="cap-text" placeholder="Paste or type…" aria-label="Capture"></textarea>
     <div class="row">
-      <span class="hint" id="cap-hint">Ctrl + Enter to save. On Android, share any link to Orbit.</span>
+      <span class="hint" id="cap-hint"></span>
       <span class="thinking" id="cap-thinking" hidden>listening</span>
       <button class="mic" id="mic" type="button" title="Speak a thought" aria-label="Record a voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button class="btn" type="submit">Save</button>
@@ -75,8 +75,9 @@
   </form>
 
   <form class="ask" id="ask" hidden>
-    <input id="ask-q" placeholder="Ask Orbit: have I saved anything about…" aria-label="Ask your saved items">
-    <button class="btn ghost" type="submit">Ask</button>
+    <input id="ask-q" placeholder="Ask Orbit" aria-label="Ask your saved items" autocomplete="off">
+    <button class="btn" type="submit">Ask</button>
+    <button class="ask-x" id="ask-x" type="button" aria-label="Close">×</button>
   </form>
   <div id="answer"></div>
 

@@ -489,3 +489,27 @@ select.kind { field-sizing: content; width: auto; max-width: max-content; }
 @media (prefers-color-scheme: dark) {
   .btn.accent, .btn.do, .fab, nav.tabs .n { color: #0F1115; }
 }
+
+/* Ask is an icon now: it opens a small panel under the header; the capture box is plain */
+.capture .hint { display: none; }
+.capture .row { justify-content: flex-end; }
+.m-top { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+.m-top .icon { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); cursor: pointer; transition: color .15s, border-color .15s, transform .15s; }
+.m-top .icon:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.m-top .icon:active { transform: scale(.95); }
+.m-top .icon[hidden] { display: none; }
+.m-top svg { width: 19px; height: 19px; }
+body.ask-open #m-ask { color: #fff; background: var(--accent); border-color: var(--accent); }
+@media (min-width: 761px) { #m-menu { display: none; } .m-top { margin-left: auto; margin-right: 10px; } }
+.ask { display: none; }
+body.ask-open .ask:not([hidden]) { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; padding: 6px 6px 6px 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 14px; box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow); animation: card-in .25s var(--ease) both; }
+body.ask-open .ask input { border: 0; box-shadow: none; padding: 8px 0; background: transparent; font-size: 1rem; }
+body.ask-open .ask input:focus { box-shadow: none; }
+.ask .btn { padding: 8px 16px; border-radius: 10px; background: var(--accent); border-color: var(--accent); color: #fff; }
+.ask-x { border: 0; background: none; color: var(--muted); font-size: 1.4rem; line-height: 1; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; }
+.ask-x:hover { background: var(--surface-2); color: var(--ink); }
+body:not(.ask-open) #answer { display: none; }
+@media (prefers-color-scheme: dark) { .ask .btn, body.ask-open #m-ask { color: #0F1115; } }
+body.capture-open .fab { opacity: 0; pointer-events: none; transform: scale(.8); }
+/* let the capture sheet sit above its backdrop (the wrapper must not make its own stacking layer) */
+#app.wrap { z-index: auto; }

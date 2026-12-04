@@ -1049,12 +1049,20 @@ async function openGmail() {
       <li><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Enable the Gmail API</a>.</li>
       <li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> → Get started: app name <b>Orbit</b>, your email, audience <b>External</b>. Then under <b>Audience</b> press <b>Publish app</b> (in "Testing", Google signs you out every 7 days).</li>
       <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a> → Create client → <b>Web application</b>. Authorised redirect URI:<div class="kv"><code>${esc(apiBase)}/api/google/callback</code><button class="pact" id="gm-uri">Copy</button></div></li>
-      <li>In the <code>orbit-server</code> folder run <code>npx wrangler secret put GOOGLE_CLIENT_ID</code>, paste the Client ID; then <code>npx wrangler secret put GOOGLE_CLIENT_SECRET</code>, paste the secret.</li>
+      <li>Google then shows the <b>Client ID</b> and <b>Client secret</b>. Paste them here, or upload the JSON file Google lets you download:</li>
     </ol>
+    <form id="gm-client" class="gm-client">
+      <input id="gm-id" placeholder="Client ID (…apps.googleusercontent.com)" autocomplete="off" spellcheck="false">
+      <input id="gm-secret" placeholder="Client secret" autocomplete="off" spellcheck="false" type="password">
+      <div class="row" style="justify-content:flex-start"><button class="btn" type="submit">Save and continue</button><label class="btn ghost small" style="cursor:pointer">Upload JSON file<input type="file" id="gm-file" accept="application/json,.json" hidden></label></div>
+    </form>
     <details class="more"><summary>No Google Cloud? Use the script way instead</summary><p class="muted">A small script runs in your own Google account instead. <button class="linkish" id="gm-script">Show the script</button></p></details>`;
   if (!$('#gmail').open) $('#gmail').showModal();
   if ($('#gm-go')) $('#gm-go').onclick = async () => { try { const r = await api('/api/google/start', { method: 'POST' }); location.href = r.url; } catch (x) { toast(x.message); } };
   if ($('#gm-uri')) $('#gm-uri').onclick = () => copy(apiBase + '/api/google/callback', 'Redirect URI copied');
+  const saveClient = async (body) => { try { await api('/api/google/client', { method: 'POST', body: JSON.stringify(body) }); toast('Saved. Now: Continue with Google.'); openGmail(); } catch (x) { toast(x.message); } };
+  if ($('#gm-client')) $('#gm-client').onsubmit = (e) => { e.preventDefault(); saveClient({ client_id: $('#gm-id').value.trim(), client_secret: $('#gm-secret').value.trim() }); };
+  if ($('#gm-file')) $('#gm-file').onchange = async (e) => { const f = e.target.files[0]; if (f) saveClient({ json: await f.text() }); };
   if ($('#gm-script')) $('#gm-script').onclick = () => openGmailScript();
   if ($('#gm-sync')) $('#gm-sync').onclick = async () => { try { const r = await api('/api/google/sync', { method: 'POST' }); toast(r.added ? `${r.added} new email${r.added > 1 ? 's' : ''} saved.` : 'Nothing new. Star an email to send it here.'); if (r.added) { items = await store.list(); render(); } openGmail(); } catch (x) { toast(x.message); } };
   if ($('#gm-off')) $('#gm-off').onclick = async () => { if (!confirm('Disconnect Gmail? Orbit stops reading starred emails and writing drafts.')) return; await api('/api/google/disconnect', { method: 'POST' }); server.gmail = false; openGmail(); };
@@ -1123,7 +1131,20 @@ async function openAutopilot() {
       ${s.publish ? tg('blog_autopublish', 'Publish without asking me', 'Off is safer: you read every post before it carries your name.') : ''}
     </div>
     <p class="sheet-note">Notifications: ${s.push_devices ? `on for ${s.push_devices} device${s.push_devices > 1 ? 's' : ''}` : 'off'}.${ios() && !standalone() ? ' On iPhone they work once Orbit is on your Home Screen.' : ''}</p>
-    <div class="row"><button class="btn small" id="ap-push">${s.push_devices ? 'Add this device' : 'Turn on notifications'}</button><button class="btn ghost small" id="ap-brief">Brief me now</button><button class="btn ghost small" id="ap-fu-now">Check follow-ups</button></div>`, (b) => {
+    <div class="row"><button class="btn small" id="ap-push">${s.push_devices ? 'Add this device' : 'Turn on notifications'}</button><button class="btn ghost small" id="ap-brief">Brief me now</button><button class="btn ghost small" id="ap-fu-now">Check follow-ups</button></div>
+    <h4 class="sc-h">Is everything working?</h4><div id="ap-check" class="checks"><p class="sheet-note">Orbit tries every feature on the live server: AI, reading links, radar sources, notifications, Gmail, publishing.</p></div>
+    <div class="row"><button class="btn small" id="ap-run">Check everything</button></div>`, (b) => {
+    const show = (r) => {
+      if (!r?.results?.length) return;
+      const groups = {}; for (const x of r.results) (groups[x.area] ||= []).push(x);
+      const bad = r.results.filter((x) => !x.ok).length;
+      $('#ap-check', b).innerHTML = `<p class="sheet-note">${bad ? `<b>${bad} to fix</b> · ` : '<b>All good</b> · '}checked ${esc(when(r.at))}</p>` + Object.entries(groups).map(([g, xs]) => `<div class="chk-g"><b>${esc(g)}</b>${xs.map((x) => `<div class="chk ${x.ok ? 'ok' : 'bad'}"><span class="chk-i">${x.ok ? '✓' : '!'}</span><span><span class="chk-n">${esc(x.name)}</span> <span class="chk-d">${esc(x.detail)}</span>${x.fix ? `<span class="chk-f">${esc(x.fix)}</span>` : ''}</span></div>`).join('')}</div>`).join('');
+    };
+    api('/api/selfcheck').then(show).catch(() => {});
+    $('#ap-run', b).onclick = async () => {
+      const btn = $('#ap-run', b); btn.disabled = true; btn.innerHTML = '<span class="thinking">Checking</span>';
+      try { show(await api('/api/selfcheck', { method: 'POST' })); } catch (x) { toast(x.message); } finally { btn.disabled = false; btn.textContent = 'Check everything'; }
+    };
     const save = async () => {
       const body = { brief_time: $('#ap-time', b).value || '09:00', followup_days: +$('#ap-fu', b).value, tz_minutes: -new Date().getTimezoneOffset() };
       $$('[data-k]', b).forEach((x) => (body[x.dataset.k] = x.checked));

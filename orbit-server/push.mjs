@@ -34,7 +34,7 @@ export async function vapidKeys(repo, uid) {
 
 async function vapidHeader(v, endpoint, subject) {
   const head = b64u(te.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-  const claims = b64u(te.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject })));
+  const claims = b64u(te.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 55 * 60, sub: subject })));
   const { key_ops, ext, ...jwk } = v.jwk;
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, te.encode(head + '.' + claims));
@@ -73,7 +73,7 @@ export async function sendPush({ repo, cfg }, uid, msg) {
   const v = await vapidKeys(repo, uid);
   const text = JSON.stringify({ title: String(msg.title || 'Orbit').slice(0, 120), body: String(msg.body || '').slice(0, 600), url: msg.url || '/orbit/', tag: msg.tag || undefined });
   const doFetch = cfg.pushFetch || fetch;
-  let sent = 0; const dead = [];
+  let sent = 0; const dead = []; const log = [];
   for (const s of subs) {
     try {
       const r = await doFetch(s.endpoint, {
@@ -81,9 +81,11 @@ export async function sendPush({ repo, cfg }, uid, msg) {
         headers: { authorization: await vapidHeader(v, s.endpoint, cfg.portfolioUrl || 'https://aicoworkerr.si'), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: msg.urgent ? 'high' : 'normal' },
         body: await encryptPayload(s, text),
       });
+      log.push({ host: new URL(s.endpoint).hostname, status: r.status, why: r.ok ? '' : (await r.text().catch(() => '')).slice(0, 160) });
       if (r.status === 404 || r.status === 410) dead.push(s.endpoint); else if (r.ok) sent++;
-    } catch { /* one dead device must not stop the others */ }
+    } catch (e) { log.push({ host: new URL(s.endpoint).hostname, status: 0, why: String(e.message).slice(0, 160) }); }
   }
   if (dead.length) await repo.setSetting(uid, 'push_subs', subs.filter((s) => !dead.includes(s.endpoint)));
+  await repo.setSetting(uid, 'push_log', { at: new Date().toISOString(), title: String(msg.title || '').slice(0, 80), results: log });
   return sent;
 }

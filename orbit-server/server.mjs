@@ -100,7 +100,7 @@ export function createOrbit(opts = {}) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: (q) => ask(cfg, repo, repo.firstUserId(), q), log })
     : null;
-  const agent = { cfg, repo, capture, profileFor, telegram, log, enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd) };
+  const agent = { cfg, repo, capture, profileFor, telegram, log, enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd), plan: (uid, id) => pipeline.runPlan(uid, id, { force: true }) };
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log });
   let agentTimer = null;
 

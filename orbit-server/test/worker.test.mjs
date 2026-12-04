@@ -68,6 +68,12 @@ before(async () => {
     if (u.startsWith('https://cdn.example/v.mp4')) return new Response('reel-video-bytes', { headers: { 'content-type': 'video/mp4' } });
     if (u.startsWith('https://good.example/')) return html('<title>ok</title>');
     if (u.startsWith('https://dead.example/')) return new Response('gone', { status: 404 });
+    if (u === 'https://example.com/') return html('<title>Example Domain</title><main>Example</main>');
+    if (u.startsWith('https://www.youtube.com/oembed')) return new Response(JSON.stringify({ title: 'Me at the zoo', author_name: 'jawed' }), { headers: { 'content-type': 'application/json' } });
+    if (u.startsWith('https://hn.algolia.com/')) return new Response(JSON.stringify({ hits: [{}, {}] }), { headers: { 'content-type': 'application/json' } });
+    if (u.startsWith('https://dev.to/api/')) return new Response(JSON.stringify([{}, {}, {}]), { headers: { 'content-type': 'application/json' } });
+    if (u.startsWith('https://api.stackexchange.com/')) return new Response(JSON.stringify({ error_name: 'throttle_violation' }), { status: 400 });
+    if (u.startsWith('https://www.reddit.com/')) return new Response('blocked', { status: 403 });
     if (u.startsWith('https://fcm.googleapis.com/')) { seen.pushes.push({ url: u, headers: init.headers, body: Buffer.from(init.body) }); return new Response('', { status: u.endsWith('/gone') ? 410 : 201 }); }
     if (u === 'https://oauth2.googleapis.com/token') {
       const p = new URLSearchParams(String(init.body)); google.tokens.push(Object.fromEntries(p));
@@ -404,4 +410,45 @@ test('Gmail by Google sign-in: Connect → Allow → connected; starred mail com
   assert.equal((await call('POST', '/api/google/disconnect')).body.ok, true);
   assert.equal(google.revoked, 1); assert.equal((await call('GET', '/api/google/status')).body.connected, false);
   delete env.GOOGLE_CLIENT_ID; delete env.GOOGLE_CLIENT_SECRET;
+});
+
+test('repair: a stuck "reviewing" clears; a lead with no review gets one; nothing loops', async () => {
+  const old = new Date(Date.now() - 3600e3).toISOString();
+  await call('PUT', '/api/items/stuck-rev-01', { title: 'Stuck lead', kind: 'lead', status: 'next', text: 'We are hiring a backend engineer, Java and Postgres, remote, apply now.', created_at: old });
+  await call('PUT', '/api/items/no-rev-0001', { title: 'Lead without review', kind: 'lead', status: 'next', text: 'We are hiring a backend engineer, Java and Postgres, remote, apply now.', created_at: new Date().toISOString() });
+  await db.prepare("UPDATE items SET data = json_set(data, '$.enrich', json('{\"status\":\"reviewing\",\"at\":\"" + old + "\"}'), '$.review', json('{\"verdict\":\"apply\"}')) WHERE id = 'stuck-rev-01'").run();
+  await db.prepare("UPDATE items SET data = json_set(data, '$.enrich', json('{\"status\":\"done\"}')) WHERE id = 'no-rev-0001'").run();
+  const { repair } = await import('../agent.mjs');
+  const { makeD1Repo } = await import('../d1.mjs');
+  const repo = makeD1Repo(db); const uid = await repo.firstUserId();
+  const reviewed = [];
+  const ctx2 = { repo, cfg: { geminiKey: 'k' }, review: async (u, id) => { reviewed.push(id); await repo.patchServer(u, id, { review: { verdict: 'apply' } }); } };
+  const did = await repair(ctx2, uid);
+  assert.ok(did.includes('unstuck')); assert.equal((await repo.get(uid, 'stuck-rev-01')).enrich.status, 'done');
+  assert.ok(did.includes('reviewed')); assert.ok(reviewed.includes('no-rev-0001'));
+  reviewed.length = 0; await repair(ctx2, uid);
+  assert.ok(!reviewed.includes('no-rev-0001'), 'tried once only');
+});
+
+test('Gmail: the owner can add the Google client inside Orbit (no terminal)', async () => {
+  assert.equal((await call('GET', '/api/google/status')).body.ready, false);
+  assert.equal((await call('POST', '/api/google/client', { client_id: 'nope', client_secret: 'x' })).status, 400);
+  const file = JSON.stringify({ web: { client_id: '123-abc.apps.googleusercontent.com', client_secret: 'GOCSPX-secret_value_123' } });
+  assert.equal((await call('POST', '/api/google/client', { json: file })).status, 200);
+  assert.equal((await call('GET', '/api/google/status')).body.ready, true);
+  const u = new URL((await call('POST', '/api/google/start')).body.url);
+  assert.equal(u.searchParams.get('client_id'), '123-abc.apps.googleusercontent.com');
+});
+
+test('self-check: tries every feature and says what to fix', async () => {
+  const r = await call('POST', '/api/selfcheck');
+  assert.equal(r.status, 200);
+  const by = Object.fromEntries(r.body.results.map((x) => [x.name, x]));
+  assert.equal(by['Web pages'].ok, true); assert.equal(by['YouTube'].ok, true);
+  assert.equal(by['Hacker News'].ok, true); assert.equal(by['DEV'].ok, true);
+  assert.equal(by['Reddit'].ok, false); assert.match(by['Reddit'].fix, /REDDIT_CLIENT_ID/);
+  assert.equal(by['Stack Exchange'].ok, false);
+  assert.equal(by['Master resume'].ok, true, 'an earlier test saved one');
+  assert.equal(by['Fast model answers'].ok, true, by['Fast model answers'].detail);
+  assert.equal((await call('GET', '/api/selfcheck')).body.results.length, r.body.results.length, 'kept for later');
 });

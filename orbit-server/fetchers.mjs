@@ -68,24 +68,42 @@ export function platformOf(url) {
   return 'web';
 }
 
+const unescapeJs = (u) => u.replace(/\\+\//g, '/').replace(/\\+u0026/g, '&').replace(/&amp;/g, '&');
+const stripTags = (h) => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+
+/* Instagram often shows servers a login wall, and which page answers changes from day to day.
+   So: the public page (caption, author, thumbnail), then the two embed pages (caption and the video file).
+   blocked = nothing came back at all; no_video = caption only, so the reel cannot be transcribed. */
 export async function readInstagram(url, opts = {}) {
   const code = new URL(url).pathname.match(/^\/(?:reel|reels|p|tv)\/([\w-]+)/)[1];
   const out = { platform: 'instagram', code, embed: `https://www.instagram.com/reel/${code}/embed/` };
-  const page = await safeFetch(`https://www.instagram.com/reel/${code}/`, { ...opts, ua: PREVIEW_UA });
-  const html = page.text();
-  out.thumb = meta(html, 'og:image');
-  const desc = meta(html, 'og:description');
-  // "848 likes, 64 comments - sayed.developer on March 22, 2026: "caption"."
-  const m = desc.match(/^[\s\S]*? - ([\w.]+) on ([^:]+):\s*"([\s\S]*)"\.?\s*$/);
-  if (m) { out.author = m[1]; out.posted = m[2]; out.caption = m[3].trim(); }
-  else { out.caption = desc; out.author = (meta(html, 'og:title').match(/^(.*?) on Instagram/) || [])[1] || ''; }
+  try {
+    const html = (await safeFetch(`https://www.instagram.com/reel/${code}/`, { ...opts, ua: PREVIEW_UA })).text();
+    out.thumb = meta(html, 'og:image');
+    const desc = meta(html, 'og:description');
+    // "848 likes, 64 comments - sayed.developer on March 22, 2026: "caption"."
+    const m = desc.match(/^[\s\S]*? - ([\w.]+) on ([^:]+):\s*"([\s\S]*)"\.?\s*$/);
+    if (m) { out.author = m[1]; out.posted = m[2]; out.caption = m[3].trim(); }
+    else { out.caption = desc; out.author = (meta(html, 'og:title').match(/^(.*?) on Instagram/) || [])[1] || ''; }
+  } catch { /* try the embed pages */ }
+  // a full browser user agent gets the heavy app page without the video link; a short one gets the light embed page
+  for (const path of ['embed/captioned/', 'embed/']) {
+    if (out.video_url && out.caption) break;
+    try {
+      const em = (await safeFetch(`https://www.instagram.com/reel/${code}/${path}`, { ...opts, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131' })).text();
+      const v = em.match(/video_url\\*"\s*:\s*\\*"(https:[^"]+?)\\*"/) || em.match(/video_versions\\*"\s*:\s*\[\s*\{[^\]]*?\\*"url\\*"\s*:\s*\\*"(https:[^"]+?)\\*"/);
+      if (v && !out.video_url) out.video_url = unescapeJs(v[1]);
+      if (!out.caption) {
+        const c = em.match(/<div class="Caption">([\s\S]*?)<div class="CaptionComments/) || em.match(/<div class="Caption">([\s\S]*?)<\/div>/);
+        if (c) out.caption = stripTags(c[1]).replace(/^\S+\s*/, '').trim(); // the caption starts with the username
+        const who = em.match(/class="UsernameText"[^>]*>([^<]+)</); if (who && !out.author) out.author = who[1].trim();
+      }
+      if (!out.thumb) { const t = em.match(/class="EmbeddedMediaImage"[^>]*src="([^"]+)"/); if (t) out.thumb = t[1].replace(/&amp;/g, '&'); }
+    } catch { /* the next page */ }
+  }
   out.title = out.caption ? out.caption.split('\n')[0].slice(0, 120) : 'Instagram reel';
-  try { // the embed page carries a direct link to the video file, which is what transcription needs
-    // a full browser user agent gets the heavy app page without the video link; a short one gets the light embed page
-    const em = (await safeFetch(`https://www.instagram.com/reel/${code}/embed/captioned/`, { ...opts, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131' })).text();
-    const v = em.match(/video_url\\*"\s*:\s*\\*"(https:[^"]+?)\\*"/);
-    if (v) out.video_url = v[1].replace(/\\+\//g, '/').replace(/\\+u0026/g, '&');
-  } catch { /* no video link: caption only */ }
+  if (!out.caption && !out.video_url) out.blocked = true;
+  else if (!out.video_url && !new URL(url).pathname.startsWith('/p/')) out.no_video = true; // photo posts have no video
   return out;
 }
 

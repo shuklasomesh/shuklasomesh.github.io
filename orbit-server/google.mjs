@@ -12,15 +12,33 @@ const fromB64u = (s) => { s = String(s || '').replace(/-/g, '+').replace(/_/g, '
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 export const googleReady = (cfg) => !!(cfg.googleId && cfg.googleSecret);
+/* The Google client: the server's secrets, or the one the owner saved in Orbit (Menu → Gmail). */
+export async function clientOf(ctx, uid) {
+  if (googleReady(ctx.cfg)) return { id: ctx.cfg.googleId, secret: ctx.cfg.googleSecret };
+  const c = uid != null ? await ctx.repo.getSetting(uid, 'google_client', null) : null;
+  return c?.id && c?.secret ? c : null;
+}
+export async function saveClient(ctx, uid, body = {}) {
+  let id = String(body.client_id || '').trim(), secret = String(body.client_secret || '').trim();
+  if (body.json) {
+    let j; try { j = JSON.parse(String(body.json)); } catch { throw fail(400, 'That is not the JSON file Google gave you.'); }
+    const w = j.web || j.installed || j; id = String(w.client_id || id).trim(); secret = String(w.client_secret || secret).trim();
+  }
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) throw fail(400, 'The Client ID ends with .apps.googleusercontent.com. Copy it again.');
+  if (!/^[\w-]{10,100}$/.test(secret)) throw fail(400, 'The client secret looks wrong. Copy it again.');
+  await ctx.repo.setSetting(uid, 'google_client', { id, secret, at: new Date().toISOString() });
+  return { ok: true };
+}
 const gfetch = (cfg) => cfg.googleFetch || fetch;
 const redirectUri = (origin) => origin + '/api/google/callback';
 
 /* Step 1: where the "Connect Gmail" button sends you. state = uid + expiry, signed with the server secret. */
 export async function googleStart(ctx, uid, origin) {
-  if (!googleReady(ctx.cfg)) throw fail(501, 'Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server first (docs/ORBIT.md, "Gmail").');
+  const c = await clientOf(ctx, uid);
+  if (!c) throw fail(501, 'Add the Google client first (Menu → Gmail).');
   const payload = b64u(te.encode(JSON.stringify({ uid, exp: Date.now() + 15 * 60_000 })));
   const state = payload + '.' + (await ctx.sign('google:' + payload));
-  const q = new URLSearchParams({ client_id: ctx.cfg.googleId, redirect_uri: redirectUri(origin), response_type: 'code', scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
+  const q = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri(origin), response_type: 'code', scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
   return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
 }
 
@@ -32,9 +50,10 @@ export async function googleCallback(ctx, { code, state, error, origin }) {
   if (!payload || !sig || sig !== (await ctx.sign('google:' + payload))) return back + 'failed';
   let st; try { st = JSON.parse(fromB64u(payload)); } catch { return back + 'failed'; }
   if (!(st.exp > Date.now())) return back + 'expired';
+  const c = await clientOf(ctx, st.uid); if (!c) return back + 'failed';
   const r = await gfetch(ctx.cfg)('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ code: String(code || ''), client_id: ctx.cfg.googleId, client_secret: ctx.cfg.googleSecret, redirect_uri: redirectUri(origin), grant_type: 'authorization_code' }),
+    body: new URLSearchParams({ code: String(code || ''), client_id: c.id, client_secret: c.secret, redirect_uri: redirectUri(origin), grant_type: 'authorization_code' }),
   });
   const t = await r.json().catch(() => ({}));
   if (!r.ok || !t.refresh_token) { ctx.log?.('google token: ' + r.status + ' ' + (t.error || '')); return back + 'failed'; }
@@ -50,9 +69,10 @@ async function accessToken(ctx, uid) {
   if (!g?.refresh_token) return null;
   const a = await ctx.repo.getSetting(uid, 'google_access', null);
   if (a?.token && a.exp > Date.now()) return a.token;
+  const c = await clientOf(ctx, uid); if (!c) return null;
   const r = await gfetch(ctx.cfg)('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: ctx.cfg.googleId, client_secret: ctx.cfg.googleSecret, refresh_token: g.refresh_token, grant_type: 'refresh_token' }),
+    body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, refresh_token: g.refresh_token, grant_type: 'refresh_token' }),
   });
   const t = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -72,7 +92,7 @@ const gmailApi = async (ctx, uid, path, init = {}) => {
 
 export async function googleStatus(ctx, uid) {
   const g = await ctx.repo.getSetting(uid, 'google', null);
-  return { ready: googleReady(ctx.cfg), connected: !!g?.refresh_token && !g.broken, email: g?.email || '', problem: g?.broken || '', last_sync: await ctx.repo.getSetting(uid, 'google_sync', null) };
+  return { ready: !!(await clientOf(ctx, uid)), connected: !!g?.refresh_token && !g.broken, email: g?.email || '', problem: g?.broken || '', last_sync: await ctx.repo.getSetting(uid, 'google_sync', null) };
 }
 export async function googleDisconnect(ctx, uid) {
   const g = await ctx.repo.getSetting(uid, 'google', null);
@@ -80,7 +100,7 @@ export async function googleDisconnect(ctx, uid) {
   await ctx.repo.setSetting(uid, 'google', null); await ctx.repo.setSetting(uid, 'google_access', null);
   return { ok: true };
 }
-export async function googleConnected(ctx, uid) { const g = await ctx.repo.getSetting(uid, 'google', null); return !!g?.refresh_token && !g.broken && googleReady(ctx.cfg); }
+export async function googleConnected(ctx, uid) { const g = await ctx.repo.getSetting(uid, 'google', null); return !!g?.refresh_token && !g.broken && !!(await clientOf(ctx, uid)); }
 
 /* The plain-text body of a Gmail message (walks multipart parts). */
 function textOf(part) {

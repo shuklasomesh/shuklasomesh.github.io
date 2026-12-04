@@ -62,9 +62,11 @@ export function makeSteps({ repo, cfg }) {
     if (!item.url) return { errors: [] };
     try {
       const got = await readLink(item.url, net());
-      const { video_url, ...keep } = got;
+      const { video_url, blocked, no_video, ...keep } = got;
       await set(uid, id, { status: 'reading', ...keep });
-      return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, url: item.url, errors: [] };
+      const errors = blocked ? ['Instagram did not let the server read this reel. Orbit tries again over the next hours.']
+        : no_video && cfg.geminiKey ? ['Instagram shared the caption but not the video, so the reel is not transcribed yet. Orbit tries again.'] : [];
+      return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, url: item.url, errors };
     } catch (e) {
       return { platform: platformOf(item.url), url: item.url, errors: ['Could not read the link: ' + e.message] };
     }
@@ -127,9 +129,13 @@ export function makeSteps({ repo, cfg }) {
     const jd = [en.title, en.author && `Company or poster: ${en.author}`, en.location, en.caption, en.page_text, item.text].filter(Boolean).join('\n\n');
     if (jd.trim().length < 40) throw Object.assign(new Error('not enough job text; paste the job description'), { status: 422 });
     const { updated_at, starter, ...cleanResume } = resume;
+    // inside the background run the status moves on by itself; a direct call (Review, Apply kit) puts it back
+    const before = en.status; const direct = ['done', 'partial', undefined].includes(before);
     if (!jdText) await set(uid, id, { status: 'reviewing' });
-    const r = await reviewJob(cfg, { resume: cleanResume, jd, url: item.url, source: en.platform });
-    return (await repo.patchServer(uid, id, { review: r })).review;
+    try {
+      const r = await reviewJob(cfg, { resume: cleanResume, jd, url: item.url, source: en.platform });
+      return (await repo.patchServer(uid, id, { review: r })).review;
+    } finally { if (!jdText && direct) await set(uid, id, { status: before || 'done' }); }
   }
 
   /* 5. a plan of executable steps (links checked, text ready to paste). force = the owner pressed "Do it". */

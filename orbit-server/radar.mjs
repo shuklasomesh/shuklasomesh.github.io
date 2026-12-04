@@ -126,7 +126,7 @@ export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const picked = []; const per = {};
   for (const p of fresh) { if (picked.length >= 60) break; if ((per[p.source] = (per[p.source] || 0) + 1) <= 25) picked.push(p); }
   const errors = results.flatMap((r) => r.errors);
-  if (!picked.length) return { added: [], checked: 0, errors, bySource };
+  if (!picked.length) { await repo.setSetting(uid, 'radar_last', { at: new Date().toISOString(), checked: 0, added: 0, by_source: bySource, errors: errors.slice(0, 12) }); return { added: [], checked: 0, errors, bySource }; }
 
   // read in batches of 20, two at a time
   const batches = []; for (let i = 0; i < picked.length; i += 20) batches.push(picked.slice(i, i + 20));
@@ -154,6 +154,7 @@ Return one result per post, using its index. For irrelevant posts set relevant f
     };
     await repo.insertServer(uid, item); added.push(item);
   }
+  await repo.setSetting(uid, 'radar_last', { at: new Date().toISOString(), checked: picked.length, added: added.length, by_source: bySource, errors: errors.slice(0, 12) });
   return { added, checked: picked.length, errors, bySource };
 }
 

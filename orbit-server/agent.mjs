@@ -5,13 +5,15 @@
 //   - follow-up drafts when an application goes quiet
 //   - the radar scanning on its own, a weekly blog draft, and publishing posts to the portfolio
 // Nothing is ever sent to another person: email goes to Gmail Drafts, posts go to the owner's own site.
-import { claudeJSON, hasAI, transcribeVoice, explainAIError } from './ai.mjs';
+import { claudeJSON, hasAI, transcribeVoice, explainAIError, geminiModel } from './ai.mjs';
+import { readLink } from './fetchers.mjs';
+import { wantsPlan } from './plan.mjs';
 import { draftBlog, scanRadar } from './radar.mjs';
 import { resumeOf } from './pipeline.mjs';
 import { tailorResume, newVersionId } from './resume.mjs';
 import { ingestKey, queueDraft } from './gmail.mjs';
 import { sendPush, saveSubscription, vapidKeys } from './push.mjs';
-import { googleReady, googleStart, googleStatus, googleDisconnect, googleSync, googleDraft, googleConnected } from './google.mjs';
+import { googleStart, googleStatus, googleDisconnect, googleSync, googleDraft, googleConnected, saveClient } from './google.mjs';
 
 const DAY = 864e5;
 const open = (i) => !['done', 'archived'].includes(i.status);
@@ -246,7 +248,15 @@ export async function agentTick(ctx, now = new Date()) {
     await notify(ctx, uid, { title: b.title, body: b.body, url: '/orbit/#today', tag: 'brief' });
     return ['brief'];
   }
-  if (googleReady(cfg) && ago('gmail_at') >= 10 * 60_000 && (await googleConnected(ctx, uid))) {
+  if (await repo.getSetting(uid, 'selfcheck_request', null)) {
+    await repo.setSetting(uid, 'selfcheck_request', null);
+    const r = await selfCheck(ctx, uid); return ['selfcheck:' + r.results.filter((x) => !x.ok).length + ' problems'];
+  }
+  if (ago('repair_at') >= 20 * 60_000) {
+    await mark('repair_at', now.toISOString());
+    const r = await repair(ctx, uid, now); if (r.length) return ['repair:' + r.join(',')];
+  }
+  if (ago('gmail_at') >= 10 * 60_000 && (await googleConnected(ctx, uid))) {
     await mark('gmail_at', now.toISOString());
     const n = await googleSync(ctx, uid, { enqueue: ctx.enqueue });
     if (n) await notify(ctx, uid, { title: `${n} email${n > 1 ? 's' : ''} saved from Gmail`, body: 'Starred or labelled "orbit". Open Orbit to see the next step.', url: '/orbit/#inbox', tag: 'gmail' });
@@ -295,6 +305,12 @@ export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   if (p === '/api/agent/settings' && M === 'PUT') { const s = { ...(await repo.getSetting(uid, 'agent', {})), ...cleanSettings(await json()) }; await repo.setSetting(uid, 'agent', s); return { status: 200, body: { ...AGENT_DEFAULTS, ...s } }; }
   if (p === '/api/brief' && M === 'GET') return { status: 200, body: await buildBrief(ctx, uid) };
   if (p === '/api/google/status' && M === 'GET') return { status: 200, body: await googleStatus(ctx, uid) };
+  if (p === '/api/google/client' && M === 'POST') return run(async () => saveClient(ctx, uid, await json()));
+  if (p === '/api/selfcheck' && M === 'POST') {
+    if (ctx.aiLimited && (await ctx.aiLimited(uid))) return { status: 429, body: { error: 'AI limit reached for this hour' } };
+    return { status: 200, body: await selfCheck(ctx, uid) };
+  }
+  if (p === '/api/selfcheck' && M === 'GET') return { status: 200, body: (await repo.getSetting(uid, 'selfcheck', null)) || { results: [] } };
   if (p === '/api/google/start' && M === 'POST') return run(() => googleStart(ctx, uid, origin));
   if (p === '/api/google/disconnect' && M === 'POST') return { status: 200, body: await googleDisconnect(ctx, uid) };
   if (p === '/api/google/sync' && M === 'POST') return run(async () => ({ added: await googleSync(ctx, uid, { enqueue: ctx.enqueue }) }));
@@ -329,4 +345,111 @@ export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   }
   if (m[2] === 'publish' && M === 'POST') { const b = await json(); return run(() => publishPost(ctx, uid, id, { markdown: b.markdown ? String(b.markdown).slice(0, 60000) : undefined })); }
   return null;
+}
+
+/* ---------------- repair: nothing stays stuck or half-done ---------------- */
+const TRANSIENT = ['reading', 'transcribing', 'thinking', 'reviewing', 'planning'];
+export async function repair(ctx, uid, now = new Date()) {
+  const { repo, cfg } = ctx; const did = [];
+  const items = await repo.list(uid);
+  // runs the server stopped half-way (a limit hit, a deploy): finish or queue them again, at most twice
+  for (const i of items) {
+    const e = i.enrich || {};
+    if (!TRANSIENT.includes(e.status) || now - Date.parse(e.at || i.created_at || 0) < 20 * 60_000) continue;
+    if (e.status === 'reviewing' && i.review) { await repo.patchServer(uid, i.id, { enrich: { status: 'done', at: now.toISOString() } }); did.push('unstuck'); continue; }
+    if (i.url && ctx.enqueue && (e.repairs || 0) < 2) {
+      await repo.patchServer(uid, i.id, { enrich: { status: 'reading', repairs: (e.repairs || 0) + 1, at: now.toISOString() } });
+      await ctx.enqueue(uid, i.id); did.push('requeued'); continue;
+    }
+    await repo.patchServer(uid, i.id, { enrich: { status: 'partial', errors: [...(e.errors || []), 'Orbit could not finish this. Press refresh to try again.'], at: now.toISOString() } });
+    did.push('gave-up');
+  }
+  if (!hasAI(cfg)) return did;
+  // a job or lead without its review, or a tool/task without its plan: one per pass
+  const open7 = (i) => open(i) && now - Date.parse(i.created_at || 0) < 7 * DAY && ['done', 'partial'].includes(i.enrich?.status || 'done');
+  const noReview = items.find((i) => open7(i) && isJob(i) && !i.review && !i.enrich?.review_tried);
+  if (noReview && ctx.review) {
+    await repo.patchServer(uid, noReview.id, { enrich: { review_tried: true } });
+    try { await ctx.review(uid, noReview.id); did.push('reviewed'); } catch (e) { ctx.log?.('repair review: ' + e.message); }
+    return did;
+  }
+  const noPlan = items.find((i) => open7(i) && !i.plan && !i.enrich?.plan_tried && i.enrich?.ai && wantsPlan(i, i.enrich.ai));
+  if (noPlan && ctx.plan) {
+    await repo.patchServer(uid, noPlan.id, { enrich: { plan_tried: true } });
+    try { await ctx.plan(uid, noPlan.id); did.push('planned'); } catch (e) { ctx.log?.('repair plan: ' + e.message); }
+  }
+  return did;
+}
+
+/* ---------------- self-check: every feature, tried for real on this server ---------------- */
+const PING = { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } };
+export async function selfCheck(ctx, uid) {
+  const { cfg, repo } = ctx; const results = [];
+  const net = { fetchImpl: cfg.fetchImpl || fetch, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost };
+  const check = async (area, name, fn, fix = '') => {
+    const t0 = Date.now();
+    try { const r = (await fn()) || {}; results.push({ area, name, ok: r.ok !== false, detail: String(r.detail || '').slice(0, 220), fix: r.ok === false ? r.fix || fix : '', ms: Date.now() - t0 }); }
+    catch (e) { results.push({ area, name, ok: false, detail: String(e.message || e).slice(0, 220), fix, ms: Date.now() - t0 }); }
+  };
+  const items = await repo.list(uid);
+  const latest = (re) => items.find((i) => re.test(i.url || ''));
+
+  await check('AI', 'Gemini key and models', async () => {
+    if (!hasAI(cfg)) return { ok: false, detail: 'No AI key on the server.', fix: 'Add GEMINI_API_KEY with npx wrangler secret put.' };
+    if (!cfg.geminiKey) return { detail: 'Claude key in use' };
+    const [f, p] = await Promise.all([geminiModel(cfg, 'flash'), geminiModel(cfg, 'pro').catch(() => '')]);
+    return { detail: `fast: ${f || '?'} · main: ${p || f || '?'}` };
+  }, 'Check that the Gemini key is valid and has not been revoked.');
+  await check('AI', 'Fast model answers', async () => { await claudeJSON(cfg, { tier: 'fast', system: 'Reply with {"ok": true}.', content: 'ping', schema: PING, effort: 'low', maxTokens: 64 }); return { detail: 'filing, Ask, radar' }; }, 'Gemini may be busy; Orbit retries on its own.');
+  await check('AI', 'Main model answers', async () => { await claudeJSON(cfg, { system: 'Reply with {"ok": true}.', content: 'ping', schema: PING, effort: 'low', maxTokens: 64 }); return { detail: 'job reviews, resumes, blog posts' }; }, 'Gemini may be busy; Orbit falls back to the fast model.');
+
+  await check('Reading links', 'Web pages', async () => { const r = await readLink('https://example.com/', net); return { ok: !!r.title, detail: r.title || 'no title' }; });
+  await check('Reading links', 'YouTube', async () => { const r = await readLink('https://www.youtube.com/watch?v=jNQXAC9IVRw', net); return { ok: !!r.title, detail: r.title ? 'title and transcript by link' : 'no title' }; });
+  const ig = latest(/instagram\.com\/(reel|reels|p|tv)\//);
+  if (ig) await check('Reading links', 'Instagram (your latest reel)', async () => {
+    const r = await readLink(ig.url, net);
+    return r.blocked ? { ok: false, detail: 'Instagram showed the server nothing for this reel just now.', fix: 'Orbit retries blocked reels on its own; if one keeps failing, paste its caption as a note.' }
+      : { ok: !r.no_video, detail: r.no_video ? 'caption read, video not shared, so no transcript' : 'caption and video read', fix: 'Instagram sometimes hides the video from servers; Orbit retries.' };
+  });
+  const li = latest(/linkedin\.com|lnkd\.in/);
+  if (li) await check('Reading links', 'LinkedIn (your latest post)', async () => { const r = await readLink(li.url, net); return { ok: !!(r.page_text || r.description), detail: (r.title || '').slice(0, 80) || 'read' }; });
+
+  const probe = async (url, count, headers = {}) => {
+    const r = await (cfg.fetchImpl || fetch)(url, { headers: { 'user-agent': 'web:orbit-radar:1.0 (personal research tool)', accept: 'application/json', ...headers } });
+    if (!r.ok) return { ok: false, detail: 'HTTP ' + r.status };
+    return { detail: count(await r.json()) + ' posts' };
+  };
+  await check('Radar', 'Hacker News', () => probe('https://hn.algolia.com/api/v1/search_by_date?tags=ask_hn&hitsPerPage=5', (j) => (j.hits || []).length));
+  await check('Radar', 'DEV', () => probe('https://dev.to/api/articles?tag=discuss&per_page=5', (j) => j.length));
+  await check('Radar', 'Stack Exchange', () => probe('https://api.stackexchange.com/2.3/questions?order=desc&sort=activity&site=softwarerecs&pagesize=5', (j) => (j.items || []).length), 'Stack Exchange limits shared servers; it comes back later.');
+  await check('Radar', 'Reddit', () => probe('https://www.reddit.com/r/smallbusiness/new.json?limit=5', (j) => (j.data?.children || []).length), cfg.redditId ? 'Reddit refused even with the app key.' : 'Reddit blocks servers without its free app key (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET).');
+  const rl = await repo.getSetting(uid, 'radar_last', null);
+  if (rl) results.push({ area: 'Radar', name: 'Last scan', ok: true, detail: `${rl.checked} posts read, ${rl.added} kept · ${Object.entries(rl.by_source || {}).map(([k, v]) => k + ' ' + v).join(', ') || 'no sources answered'}`, fix: '', ms: 0 });
+
+  await check('Phone', 'Notifications', async () => {
+    const subs = await repo.getSetting(uid, 'push_subs', []); const log = await repo.getSetting(uid, 'push_log', null);
+    if (!subs.length) return { ok: false, detail: 'No device has notifications on.', fix: 'On your iPhone: open Orbit from the Home Screen → Menu → Autopilot → Turn on notifications.' };
+    const bad = (log?.results || []).filter((x) => !(x.status >= 200 && x.status < 300));
+    return { ok: !bad.length, detail: `${subs.length} device${subs.length > 1 ? 's' : ''}${log ? ' · last: ' + (log.results || []).map((x) => x.host.split('.').slice(-3).join('.') + ' ' + x.status).join(', ') : ''}`, fix: bad.length ? 'Turn notifications off and on again on that device.' : '' };
+  });
+  await check('Phone', 'Save from other apps (key)', async () => ({ ok: !!(await repo.getSetting(uid, 'ingest_key', null)), detail: 'key made', fix: 'Open Menu → Phone shortcuts once to make the key.' }));
+  await check('Gmail', 'Gmail', async () => {
+    const g = await googleStatus(ctx, uid); const seen = await repo.getSetting(uid, 'gmail_seen', null);
+    if (g.connected) return { detail: `connected as ${g.email}${g.last_sync ? ' · checked ' + g.last_sync.slice(11, 16) + ' UTC' : ''}` };
+    if (seen && Date.now() - Date.parse(seen) < 2 * DAY) return { detail: 'connected through the script' };
+    return { ok: false, detail: g.problem || (g.ready ? 'Google client added; not connected yet.' : 'Not set up.'), fix: g.ready ? 'Menu → Gmail → Continue with Google.' : 'Menu → Gmail: add the Google client, then Continue with Google.' };
+  });
+  await check('Blog', 'Publishing to your site', async () => {
+    if (!cfg.githubToken) return { ok: false, detail: 'No GitHub token on the server.', fix: 'Add GITHUB_TOKEN (Contents: read and write, this repository only).' };
+    const r = await (cfg.githubFetch || fetch)(`https://api.github.com/repos/${cfg.githubRepo}`, { headers: { authorization: 'Bearer ' + cfg.githubToken, accept: 'application/vnd.github+json', 'user-agent': 'orbit' } });
+    if (!r.ok) return { ok: false, detail: 'GitHub said ' + r.status, fix: 'Make a new token and add it again.' };
+    const j = await r.json(); return { ok: j.permissions?.push !== false, detail: j.permissions?.push === false ? 'token cannot write' : 'can publish', fix: 'Give the token Contents: read and write.' };
+  });
+  await check('Resume', 'Master resume', async () => { const r = await repo.getResume(uid); return { ok: !!r?.name, detail: r?.name ? 'saved' : 'using the starter resume', fix: 'Open Resume and save your own master resume; every tailored copy starts from it.' }; });
+  const st = await repo.getSetting(uid, 'agent_state', {}); const brief = await repo.getSetting(uid, 'brief', null);
+  results.push({ area: 'Autopilot', name: 'Clock', ok: true, detail: [brief && 'brief ' + brief.day, st.radar_at && 'radar ' + st.radar_at.slice(0, 10), st.blog_at && 'blog ' + st.blog_at.slice(0, 10), st.fu_at && 'follow-ups ' + st.fu_at.slice(11, 16) + ' UTC'].filter(Boolean).join(' · ') || 'not run yet', fix: '', ms: 0 });
+
+  const out = { at: new Date().toISOString(), results };
+  await repo.setSetting(uid, 'selfcheck', out);
+  return out;
 }

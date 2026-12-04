@@ -93,7 +93,8 @@ export function makeD1Repo(DB) {
     async retryable() {
       return (await all(`SELECT id, user_id, json_extract(data, '$.enrich.retries') AS retries FROM items
         WHERE json_extract(data, '$.enrich.status') = 'partial'
-        AND (json_extract(data, '$.enrich.errors') LIKE '%busy%' OR json_extract(data, '$.enrich.errors') LIKE '%demand%' OR json_extract(data, '$.enrich.errors') LIKE '%overloaded%')
+        AND (json_extract(data, '$.enrich.errors') LIKE '%busy%' OR json_extract(data, '$.enrich.errors') LIKE '%demand%' OR json_extract(data, '$.enrich.errors') LIKE '%overloaded%'
+          OR json_extract(data, '$.enrich.errors') LIKE '%tries again%' OR json_extract(data, '$.enrich.errors') LIKE '%Could not read the link%' OR json_extract(data, '$.enrich.errors') LIKE '%Transcription failed%')
         AND COALESCE(json_extract(data, '$.enrich.retries'), 0) < 3
         AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') LIMIT 5`));
     },

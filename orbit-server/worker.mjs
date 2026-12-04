@@ -81,7 +81,7 @@ function setup(env) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
     : null;
-  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, review: (uid, id, jd) => steps.review(uid, id, jd), aiLimited: (uid) => repo.limited('ai:' + uid, 150, 60 * 60_000) };
+  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: (uid) => repo.limited('ai:' + uid, 150, 60 * 60_000) };
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log: console.log });
   return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders, agent };
 }

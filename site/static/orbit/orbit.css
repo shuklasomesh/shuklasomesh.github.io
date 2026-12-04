@@ -586,3 +586,15 @@ body.triage-open { overflow: hidden; }
 .hold-s { color: var(--muted); font-size: .85rem; margin: 0; }
 @keyframes holdpulse { to { box-shadow: 0 0 0 26px transparent; } }
 @media (prefers-color-scheme: dark) { .hold-ring { color: #0F1115; } }
+
+/* Gmail client form, self-check list */
+.gm-client { display: grid; gap: 8px; margin: 6px 0 4px; }
+.gm-client input:not([type="file"]) { padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: 13px var(--f-mono); }
+.checks { display: grid; gap: 10px; margin: 6px 0; }
+.chk-g > b { display: block; font: 600 .7rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 4px 0; }
+.chk { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .88rem; line-height: 1.4; }
+.chk-i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 700 .72rem var(--f-sans); color: #fff; background: var(--good); margin-top: 1px; }
+.chk.bad .chk-i { background: var(--warn); }
+.chk-n { font-weight: 600; }
+.chk-d { color: var(--muted); }
+.chk-f { display: block; color: var(--ink-2); margin-top: 2px; }

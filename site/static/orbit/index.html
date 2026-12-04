@@ -23,19 +23,19 @@
 <!-- ============ sign up / sign in ============ -->
 <section class="gate" id="gate" hidden>
   <div class="gate-card">
-    <div class="mode" id="gate-mode">This browser only</div>
+    <div class="mode" id="gate-mode">Sign in</div>
     <h1>Orbit<em>.</em></h1>
     <p id="gate-lede">Your second brain. Links, reels, jobs and thoughts in; next actions out.</p>
     <form id="gate-form" autocomplete="on">
-      <div class="field" id="f-email" hidden><label for="g-email">Email</label><input id="g-email" type="email" autocomplete="username"></div>
-      <div class="field"><label for="g-pass" id="g-pass-label">Passcode</label><input id="g-pass" type="password" autocomplete="current-password" required minlength="4"></div>
-      <div class="field" id="f-pass2" hidden><label for="g-pass2">Repeat it</label><input id="g-pass2" type="password" autocomplete="new-password"></div>
-      <button class="btn" id="g-submit" type="submit">Unlock</button>
+      <div class="field" id="f-email"><label for="g-email">Email</label><input id="g-email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="g-pass" id="g-pass-label">Password</label><input id="g-pass" type="password" autocomplete="current-password" required minlength="8"></div>
+      <div class="field" id="f-pass2" hidden><label for="g-pass2">Repeat password</label><input id="g-pass2" type="password" autocomplete="new-password"></div>
+      <button class="btn" id="g-submit" type="submit">Sign in</button>
       <p class="err" id="g-err" role="alert"></p>
     </form>
     <p style="margin:10px 0 0; display:flex; gap:14px; flex-wrap:wrap">
-      <button class="linkish" id="g-switch" type="button">Create an account instead</button>
-      <button class="linkish" id="g-settings" type="button">Server settings</button>
+      <button class="linkish" id="g-switch" type="button" hidden>Forgot password?</button>
+      <button class="linkish" id="g-settings" type="button">Connect a server</button>
     </p>
   </div>
 </section>

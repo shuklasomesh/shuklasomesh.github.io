@@ -15,7 +15,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let toastT;
 const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
-async function sha256(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
 const copy = async (text, what = 'Copied') => { try { await navigator.clipboard.writeText(text); toast(what + '.'); } catch { toast('Copy was blocked; select the text and copy it.'); } };
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const localInput = (iso) => { const d = iso ? new Date(iso) : new Date(Date.now() + 3600e3); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -53,48 +52,73 @@ const store = {
 };
 const byId = (id) => items.find((x) => x.id === id);
 
-/* ================= gate: sign up / sign in ================= */
+/* ================= sign in: email + password, owner only ================= */
+// Only the owner's email can sign in. With no server, the password is checked on this device:
+// it is stored only as a PBKDF2 hash in this browser, never in the site's code.
+const OWNER = 'someshshukla263@gmail.com';
+const pbkdf2 = async (pw, salt, iter = 210000) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: iter }, key, 256);
+  return [...new Uint8Array(bits)].map((x) => x.toString(16).padStart(2, '0')).join('');
+};
+const localLock = () => { const l = LS.get('desk.lock', null); return l && l.v === 2 ? l : null; }; // older passcode locks are ignored
 let gateMode = 'in';
 function showGate() {
   $('#app').hidden = true; $('#gate').hidden = false;
-  const remote = useApi(), hasLocal = !!LS.get('desk.lock', null), canSignUp = remote ? !!server?.signup : true;
-  if (!remote && !hasLocal) gateMode = 'up';
+  const remote = useApi(), lock = localLock(), canSignUp = remote ? !!server?.signup : true;
+  if (!remote) gateMode = lock ? 'in' : 'up';
   if (remote && canSignUp && !LS.get('desk.seen', false)) gateMode = 'up';
   if (remote && !canSignUp) gateMode = 'in';
-  $('#gate-mode').textContent = remote ? (server ? 'Your Orbit server' : 'Orbit server not reachable') : 'This browser only';
-  $('#f-email').hidden = !remote; $('#f-pass2').hidden = gateMode !== 'up';
-  $('#g-pass-label').textContent = remote ? 'Password' : 'Passcode';
-  $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Create my account' : 'Create passcode') : (remote ? 'Sign in' : 'Unlock');
-  $('#g-switch').textContent = gateMode === 'up' ? 'I already have one' : (remote ? 'Create an account instead' : 'Reset passcode (keeps data)');
-  $('#g-switch').hidden = remote ? (gateMode === 'in' && !canSignUp) : !hasLocal;
-  $('#gate-lede').textContent = gateMode === 'up'
-    ? (remote ? 'Create your account. Sign-ups close after the first one.' : 'Set a passcode for this browser. It keeps casual eyes out. For a real account, sync and the AI features, connect your Orbit server.')
+  $('#gate-mode').textContent = remote ? (server ? 'Sign in · your Orbit server' : 'Orbit server not reachable') : gateMode === 'up' ? 'First sign-in on this device' : 'Sign in';
+  $('#f-email').hidden = false; $('#f-pass2').hidden = gateMode !== 'up';
+  $('#g-pass-label').textContent = gateMode === 'up' ? 'Choose your password' : 'Password';
+  $('#g-pass').autocomplete = gateMode === 'up' ? 'new-password' : 'current-password';
+  $('#g-pass').minLength = 8;
+  $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Create my account' : 'Set password and sign in') : 'Sign in';
+  $('#g-switch').textContent = gateMode === 'up' ? 'I already have an account' : remote ? 'Create an account instead' : 'Forgot password? Reset it on this device';
+  $('#g-switch').hidden = remote ? (gateMode === 'in' && !canSignUp) : !lock;
+  $('#gate-lede').textContent = gateMode === 'up' && !remote
+    ? 'First time on this device: enter your email and choose a password. Next time, sign in with them.'
     : 'Your second brain. Links, reels, jobs and thoughts in; next actions out.';
   $('#g-err').textContent = '';
-  setTimeout(() => (remote ? $('#g-email') : $('#g-pass')).focus(), 50);
+  if (!$('#g-email').value && !remote) $('#g-email').value = lock?.email || '';
+  setTimeout(() => ($('#g-email').value ? $('#g-pass') : $('#g-email')).focus(), 50);
 }
 $('#g-switch').onclick = () => {
-  if (!useApi() && gateMode === 'in') { if (!confirm('Reset the passcode for this browser? Your items stay.')) return; localStorage.removeItem('desk.lock'); }
+  if (!useApi() && gateMode === 'in') {
+    if (!confirm('Reset the password on this device? Your saved items stay here; you will choose a new password.')) return;
+    localStorage.removeItem('desk.lock'); localStorage.removeItem('desk.open');
+  }
   gateMode = gateMode === 'up' ? 'in' : 'up'; showGate();
 };
 $('#g-settings').onclick = openSettings;
 $('#gate-form').onsubmit = async (e) => {
   e.preventDefault();
-  const pass = $('#g-pass').value, pass2 = $('#g-pass2').value, email = $('#g-email').value.trim();
+  const pass = $('#g-pass').value, pass2 = $('#g-pass2').value, email = $('#g-email').value.trim().toLowerCase();
   const err = (m) => { $('#g-err').textContent = m; $('.gate-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); };
-  if (gateMode === 'up' && pass !== pass2) return err("They don't match.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('Enter your email.');
+  if (email !== OWNER) return err('This Orbit is private. That email cannot sign in.');
+  if (gateMode === 'up' && pass.length < 8) return err('Use at least 8 characters.');
+  if (gateMode === 'up' && pass !== pass2) return err("The passwords don't match.");
   if (!useApi()) {
-    if (gateMode === 'up') { const salt = uid(); LS.set('desk.lock', { salt, hash: await sha256(salt + pass) }); sessionStorage.setItem('desk.open', '1'); return enter(); }
-    const lock = LS.get('desk.lock', null);
-    if (lock && (await sha256(lock.salt + pass)) === lock.hash) { sessionStorage.setItem('desk.open', '1'); return enter(); }
-    return err('Wrong passcode.');
+    const btn = $('#g-submit'); btn.disabled = true;
+    try {
+      if (gateMode === 'up') {
+        const salt = uid();
+        LS.set('desk.lock', { v: 2, email, salt, hash: await pbkdf2(pass, salt) });
+        LS.set('desk.open', true); return enter();
+      }
+      const lock = localLock();
+      if (lock && lock.email === email && (await pbkdf2(pass, lock.salt)) === lock.hash) { LS.set('desk.open', true); return enter(); }
+      return err('Wrong email or password.');
+    } finally { btn.disabled = false; }
   }
   try {
     const r = await api(gateMode === 'up' ? '/api/signup' : '/api/login', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
     localStorage.setItem('desk.token', r.token); LS.set('desk.seen', true); enter();
   } catch (x) { err(x.message === 'Failed to fetch' ? 'Could not reach the Orbit server at ' + (cfg.api || 'this site') + '.' : x.message); }
 };
-$('#b-lock').onclick = () => { localStorage.removeItem('desk.token'); sessionStorage.removeItem('desk.open'); gateMode = 'in'; showGate(); };
+$('#b-lock').onclick = () => { localStorage.removeItem('desk.token'); localStorage.removeItem('desk.open'); sessionStorage.removeItem('desk.open'); gateMode = 'in'; $('#g-pass').value = ''; showGate(); };
 
 /* ================= capture ================= */
 let freshIds = new Set();
@@ -705,6 +729,6 @@ window.addEventListener('resize', moveInk);
     if (token() && server) return enter();
     return showGate();
   }
-  if (sessionStorage.getItem('desk.open') === '1' && LS.get('desk.lock', null)) return enter();
+  if (LS.get('desk.open', false) === true && localLock()) return enter(); // stays signed in until Sign out
   showGate();
 })();

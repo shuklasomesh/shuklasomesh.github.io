@@ -17,46 +17,69 @@ Paste or share anything into it: a reel, a job link, a LinkedIn post, a WhatsApp
 
 Reminders: type "remind me tomorrow 9am to follow up with Acme". The exact time is set, and the reminder shows in Today. While Orbit is open, it also arrives as a notification.
 
-## On the site: no setup, nothing else deployed
+## Signing in
 
-- **Signing in:** the first visit on a device asks you to set a passcode, and later visits ask for it. Use the same one everywhere.
-- **Where data lives:** saved items stay on that device. It is private but not synced. Move items between devices with **Export** and **Settings → Import JSON**.
-- **What works without the server:**
-  - Filing, reminders, the jobs board and tracking, decisions, search, and voice notes (typed out by Chrome's own speech recognition).
-  - The **resume page** (Resume, top right). It holds the locked one-page template: edit it in place and download a PDF.
+Only **someshshukla263@gmail.com** can sign in. The first time, Orbit asks you to choose a password, which creates your one account. After that, sign in with the same email and password on any device, and your data is the same everywhere.
+
+- Your password is never stored in this repository. The backend keeps only a keyed hash of it.
+- Sign-in attempts are rate limited.
 
 ## iPhone and Android
 
 - **iPhone:** open aicoworkerr.si/orbit/ in **Safari**, tap **Share**, then **Add to Home Screen**. Orbit then opens full-screen like an app.
-  - iOS does not let web apps appear in the share sheet. To send links from Instagram or LinkedIn, make a Shortcut instead. In the Shortcuts app: new shortcut, turn on **Show in Share Sheet**, add **Open URLs**, and set it to `https://aicoworkerr.si/orbit/?url=` followed by **Shortcut Input**.
+  - iOS does not let web apps appear in the share sheet. To send links from Instagram or LinkedIn, make a Shortcut instead:
+    1. In the Shortcuts app, create a new shortcut and turn on **Show in Share Sheet**.
+    2. Add **Open URLs**.
+    3. Set it to `https://aicoworkerr.si/orbit/?url=` followed by **Shortcut Input**.
 - **Android (Chrome):** menu, then **Install app**. Orbit then appears in the share sheet of every app.
 - **Desktop:** Settings has a **+ Orbit** bookmarklet.
 
-## The AI features need the Orbit server (optional)
+## The backend: Cloudflare (live)
 
-GitHub Pages only serves files, so the parts that need a computer behind them run in `orbit-server/` (Node + SQLite). Nothing is deployed separately right now. To use these features, run the server and point Orbit's **Settings** at it.
+The app is served from aicoworkerr.si (GitHub Pages). Its backend is a Cloudflare Worker at **https://orbit.orbit-server.workers.dev**, and the app finds it through `site/static/orbit/config.json`. Everything lives in `orbit-server/`:
 
-| Feature | Needs |
+| Part | What it does |
 |---|---|
-| Sign-in with email and password, the same data on every device | the server |
-| Reels and YouTube turned into searchable text (speech, on-screen lists, key points) | the server with `GEMINI_API_KEY` |
-| Claude filing every link, **job reviews** against your resume (fit, what to submit, cover note, DM), **tailored resumes** that keep the layout and refuse invented facts, **Ask** ("have I saved anything about…") | the server with `ANTHROPIC_API_KEY` |
-| Capturing from Telegram, plus reminders on your phone | the server with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` |
-| Radar (Reddit and Hacker News) to blog drafts | the server with `ANTHROPIC_API_KEY` (Reddit works better with `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`) |
+| `worker.mjs` | The API: sign-in, items, search, Ask, resume, radar, Telegram webhook |
+| D1 database `orbit` | Your data, in SQLite, with full-text search |
+| Workflow `orbit-enrich` | The slow work, one durable step at a time: read the link, transcribe the reel, Claude files it, Claude reviews the job |
+| Cron every 5 minutes | Sends reminders over Telegram |
 
-To run it on a laptop (Node 22.13+):
+### Turning on the AI features (your keys, typed by you)
+
+Run these in a terminal inside `orbit-server`. Each one asks you to paste the key, and the key goes straight to Cloudflare.
+
+```powershell
+npx wrangler secret put ANTHROPIC_API_KEY
+```
+
+```powershell
+npx wrangler secret put GEMINI_API_KEY
+```
+
+- **ANTHROPIC_API_KEY** (from console.anthropic.com) powers Claude:
+  - Haiku (`ORBIT_FAST_MODEL`) files links and reels, answers Ask and scans the radar.
+  - Opus (`ORBIT_MODEL`) writes job reviews, tailored resumes and blog drafts.
+- **GEMINI_API_KEY** (free, from aistudio.google.com) turns reels and voice notes into text.
+- **Optional:**
+  - Telegram (capture from your phone, plus reminders): set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_OWNER_ID`, then press **Connect Telegram** in Settings.
+  - Reddit for the radar: set `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`.
+
+Without the keys, sign-in, sync, search, the jobs board, reminders in the app and the resume page all still work.
+
+### Updating the backend
 
 ```powershell
 cd orbit-server
-npm install
-cd ..
-npm run orbit
+npx wrangler deploy
 ```
 
-Then open http://localhost:8787/orbit/. The first account you create is the only one.
-
-- The default model is `claude-opus-5-5`. Set `ORBIT_MODEL=claude-haiku-5-5` to pay much less per link.
-- Tests run without any keys: `npm test` (rules engine) and `npm run test:server` (server, against fake AI services).
+- Cloudflare's free plan gives each request 10 ms of CPU. Orbit is built to stay inside that. If heavy steps start failing, the fix is Cloudflare's Workers Paid plan ($5/month).
+- The Node version (`npm run orbit`, http://localhost:8787/orbit/) still works for running everything on a laptop.
+- Tests need no keys:
+  - `npm test` runs the rules engine.
+  - `npm run test:server` runs the Node server tests.
+  - `npm run test:worker` runs the Cloudflare Worker under Node, against a D1 stand-in.
 
 ## Files
 
@@ -65,6 +88,7 @@ site/static/orbit/index.html, app.js, orbit.css   the app
 site/static/orbit/triage.js                       the rules that file things without AI
 site/static/orbit/resume.html                     the locked resume template and editor
 site/static/orbit/manifest.webmanifest, sw.js     install on phones, offline shell
-orbit-server/                                     the optional server (accounts, SQLite, AI, Telegram, radar)
+orbit-server/worker.mjs, wrangler.toml, migrations/  the live backend on Cloudflare
+orbit-server/server.mjs                           the same backend for Node (laptop)
 test/orbit-triage.test.mjs, orbit-server/test/    tests
 ```

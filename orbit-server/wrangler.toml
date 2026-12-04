@@ -20,7 +20,7 @@ ORBIT_FAST_MODEL = "claude-haiku-5-5"
 [[d1_databases]]
 binding = "DB"
 database_name = "orbit"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "82654404-7a6e-4437-ae17-54515ec449ed"
 migrations_dir = "migrations"
 
 [[workflows]]

@@ -650,7 +650,11 @@ function openSettings() {
   $('#bm').href = `javascript:(()=>{location.href='${location.origin}/orbit/?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)})()`;
   $('#settings').showModal();
 }
-$('#b-settings').onclick = openSettings;
+$('#b-settings').onclick = () => { openSettings(); $('#s-tg').hidden = !(useApi() && server?.telegram && token()); };
+$('#s-tg').onclick = async () => {
+  try { await api('/api/telegram/connect', { method: 'POST' }); toast('Telegram connected. Send your bot a link or a voice note.'); }
+  catch (x) { toast(x.message); }
+};
 $('#s-close').onclick = () => $('#settings').close();
 $('#s-save').onclick = () => {
   const a = $('#s-api').value.trim().replace(/\/+$/, '');

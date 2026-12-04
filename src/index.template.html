@@ -994,6 +994,18 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
   .industries .hand { clip-path: none !important; }
 }
 
+/* contact: plain, human */
+.panel h2 { font-family: var(--f-serif); font-weight: 400; letter-spacing: -.01em; }
+#contact-name { width: 100%; padding: 12px 14px; border-radius: 14px; font: 400 .98rem/1.4 var(--f-body); color: var(--p-fg); background: color-mix(in srgb, var(--p-fg) 7%, var(--p-bg)); border: 1px solid color-mix(in srgb, var(--p-fg) 22%, var(--p-bg)); }
+#contact-name::placeholder { color: color-mix(in srgb, var(--p-fg) 45%, var(--p-bg)); }
+#contact-name:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.req-card pre { font-family: var(--f-body); font-size: .95rem; line-height: 1.65; min-height: 12em; }
+.after { list-style: none; counter-reset: s; margin: 0; padding: 16px 18px 20px; border-top: 1px solid var(--code-line); display: grid; gap: 12px; }
+.after li { counter-increment: s; position: relative; padding-left: 30px; font-size: .92rem; line-height: 1.5; color: var(--code-muted); }
+.after li b { color: var(--code-fg); font-weight: 500; }
+.after li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 .72rem var(--f-mono); border: 1px solid var(--accent); color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .after li { animation: drop-in .6s both; } .after li:nth-child(2) { animation-delay: .1s; } .after li:nth-child(3) { animation-delay: .2s; } }
+
 </style>
 </head>
 <body>
@@ -1867,31 +1879,34 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
     <div class="wrap">
       <div class="panel">
         <div>
-          <div class="route"><span class="m post">POST</span><span class="p">/contact</span></div>
-          <h2 id="contact-title">Have something to build?</h2>
-          <p class="intro">Tell me what you're building and where it's stuck. Pick a couple of options, add a line, and send it.</p>
+          <h2 id="contact-title">Tell me what you're working on.</h2>
+          <p class="intro">Two lines is enough: what you are building and where it is stuck. I read every message myself.</p>
           <div class="field">
-            <span class="field-label" id="need-label">What do you need</span>
+            <span class="field-label" id="need-label">I'm looking for</span>
             <div class="opts" role="group" aria-labelledby="need-label" data-group="need">
-              <button class="opt" type="button" aria-pressed="true">Backend or API</button>
-              <button class="opt" type="button" aria-pressed="false">AI agent or RAG</button>
+              <button class="opt" type="button" aria-pressed="true">Backend or API work</button>
+              <button class="opt" type="button" aria-pressed="false">An AI feature or agent</button>
               <button class="opt" type="button" aria-pressed="false">Automation</button>
-              <button class="opt" type="button" aria-pressed="false">A product, end to end</button>
-              <button class="opt" type="button" aria-pressed="false">Ads and campaigns</button>
-              <button class="opt" type="button" aria-pressed="false">Deployment</button>
+              <button class="opt" type="button" aria-pressed="false">A product built end to end</button>
+              <button class="opt" type="button" aria-pressed="false">Fix or deploy something</button>
+              <button class="opt" type="button" aria-pressed="false">A full-time hire</button>
             </div>
           </div>
           <div class="field">
-            <span class="field-label" id="time-label">Timeline</span>
+            <span class="field-label" id="time-label">Roughly when</span>
             <div class="opts" role="group" aria-labelledby="time-label" data-group="timeline">
               <button class="opt" type="button" aria-pressed="false">This month</button>
-              <button class="opt" type="button" aria-pressed="true">1–3 months</button>
+              <button class="opt" type="button" aria-pressed="true">In 1 to 3 months</button>
               <button class="opt" type="button" aria-pressed="false">Ongoing</button>
             </div>
           </div>
           <div class="field">
-            <label class="field-label" for="project-note">About the project</label>
-            <textarea id="project-note" placeholder="We need an agent that answers customer questions from our docs…"></textarea>
+            <label class="field-label" for="contact-name">Your name and company</label>
+            <input id="contact-name" type="text" autocomplete="name" placeholder="Asha, Brightpath Learning">
+          </div>
+          <div class="field">
+            <label class="field-label" for="project-note">What are you building?</label>
+            <textarea id="project-note" placeholder="We need payments and booking for our tutoring marketplace. The current checkout double-charges sometimes."></textarea>
           </div>
           <div class="direct">
             <div class="email-row"><span class="email" id="email">someshshukla263@gmail.com</span><button class="copy-mini" id="copy-email" type="button">Copy email</button></div>
@@ -1899,22 +1914,23 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
               <a href="https://www.linkedin.com/in/somesh-shuklaa" target="_blank" rel="noopener">LinkedIn ↗</a>
               <a href="https://github.com/shuklasomesh" target="_blank" rel="noopener">GitHub ↗</a>
               <a href="https://www.upwork.com/freelancers/~017a42c79cd738dcf3" target="_blank" rel="noopener">Upwork ↗</a>
+              <a href="https://contra.com/somesh_shukla_vskyecfe" target="_blank" rel="noopener">Contra ↗</a>
             </div>
           </div>
         </div>
         <div class="req-card">
-          <div class="code-head"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="file">your request</span></div>
-<pre id="req-pre">POST /contact
-{
-  "need": "Backend or API",
-  "timeline": "1–3 months",
-  "about": "A short line about your project"
-}</pre>
+          <div class="code-head"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="file">your email, ready to send</span></div>
+<pre id="req-pre">Hi Somesh, ...</pre>
           <div class="req-actions">
-            <button class="btn btn-light" id="copy-msg" type="button">Copy message</button>
-            <a class="btn btn-outline-dark" id="mail-link" href="mailto:someshshukla263@gmail.com">Open in email <span class="arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn-light" id="mail-link" href="mailto:someshshukla263@gmail.com">Open in my email app <span class="arrow" aria-hidden="true">→</span></a>
+            <button class="btn btn-outline-dark" id="copy-msg" type="button">Copy message</button>
           </div>
-          <div class="resp" id="resp" aria-live="polite">Waiting for your request.</div>
+          <div class="resp" id="resp" aria-live="polite">Nothing is sent from this page. It opens your own email with this text filled in.</div>
+          <ol class="after">
+            <li><b>I reply within a day.</b> India time, so mornings in Europe and the Middle East work well.</li>
+            <li><b>We talk for about 20 minutes</b> if it looks like a fit.</li>
+            <li><b>You get a written scope and a price</b> before anything starts, so there are no surprises.</li>
+          </ol>
         </div>
       </div>
     </div>
@@ -2712,23 +2728,21 @@ review: every Monday, one change per week` }
   }
 
   /* ================= contact builder ================= */
-  const state = { need: 'Backend or API', timeline: '1–3 months' };
-  const note = $('#project-note'); const reqPre = $('#req-pre'); const mail = $('#mail-link'); const resp = $('#resp');
+  const state = { need: 'Backend or API work', timeline: 'In 1 to 3 months' };
+  const note = $('#project-note'); const who = $('#contact-name'); const reqPre = $('#req-pre'); const mail = $('#mail-link'); const resp = $('#resp');
   $$('.opts').forEach(group => {
     const key = group.dataset.group;
     $$('.opt', group).forEach(btn => btn.addEventListener('click', () => { $$('.opt', group).forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false')); state[key] = btn.textContent.trim(); renderReq(); }));
   });
-  const message = () => 'Hi Somesh,\n\nI need help with: ' + state.need + '\nTimeline: ' + state.timeline + '\n\n' + (note.value.trim() || '(A line about the project)') + '\n';
+  const message = () => 'Hi Somesh,\n\n' + (who.value.trim() ? 'I am ' + who.value.trim() + '.\n' : '') + 'I am looking for: ' + state.need + '\nTiming: ' + state.timeline + '\n\n' + (note.value.trim() || '(Tell me a bit about the project.)') + '\n';
   function renderReq() {
-    const about = note.value.trim() || 'A short line about your project';
-    const j = s => '<span class="tk-s">' + esc(JSON.stringify(s)) + '</span>';
-    reqPre.innerHTML = '<span class="tk-k">POST</span> /contact\n{\n  <span class="tk-t">"need"</span>: ' + j(state.need) + ',\n  <span class="tk-t">"timeline"</span>: ' + j(state.timeline) + ',\n  <span class="tk-t">"about"</span>: ' + j(about) + '\n}';
-    mail.href = 'mailto:' + EMAIL + '?subject=' + encodeURIComponent('Project: ' + state.need) + '&body=' + encodeURIComponent(message());
+    reqPre.textContent = 'To: ' + EMAIL + '\nSubject: ' + state.need + '\n\n' + message();
+    mail.href = 'mailto:' + EMAIL + '?subject=' + encodeURIComponent(state.need) + '&body=' + encodeURIComponent(message());
   }
-  note.addEventListener('input', renderReq); renderReq();
+  note.addEventListener('input', renderReq); who.addEventListener('input', renderReq); renderReq();
   $('#copy-msg').addEventListener('click', () => {
-    const done = () => { resp.textContent = '201 Created · Message copied. Paste it into an email to ' + EMAIL + '.'; resp.classList.add('ok'); };
-    const fail = () => { const r = document.createRange(); r.selectNodeContents(reqPre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); resp.textContent = 'Copy was blocked here. The request is selected; press Ctrl+C (or ⌘C) and email it to ' + EMAIL + '.'; resp.classList.remove('ok'); };
+    const done = () => { resp.textContent = 'Copied. Paste it into an email to ' + EMAIL + '.'; resp.classList.add('ok'); };
+    const fail = () => { const r = document.createRange(); r.selectNodeContents(reqPre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); resp.textContent = 'Copy was blocked here. The text is selected; press Ctrl+C (or ⌘C) and email it to ' + EMAIL + '.'; resp.classList.remove('ok'); };
     try { navigator.clipboard.writeText(message()).then(done, fail); } catch (e) { fail(); }
   });
   $('#copy-email').addEventListener('click', e => copyText(EMAIL, e.currentTarget, 'Copied'));
@@ -2971,7 +2985,7 @@ review: every Monday, one change per week` }
 
   // menu: "Ask for this" picks the matching option in the contact form and scrolls there
   $$('[data-ask]').forEach(b => b.addEventListener('click', () => {
-    const want = b.dataset.ask; const opt = $$('[data-group="need"] .opt').find(o => o.textContent.trim() === want);
+    const want = (b.dataset.ask || '').toLowerCase(); const map = { 'backend or api': 'backend', 'ai agent or rag': 'ai feature', 'automation': 'automation', 'a product, end to end': 'product', 'deployment': 'deploy', 'ads and campaigns': 'automation' }; const key = map[want] || want; const opt = $$('[data-group="need"] .opt').find(o => o.textContent.toLowerCase().includes(key));
     if (opt) opt.click(); goTo('#contact');
   }));
 

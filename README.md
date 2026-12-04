@@ -54,7 +54,7 @@ npm test                # tests for the Desk triage rules
 
 ## Desk (private)
 
-`/desk/` is my private link-triage tool: paste or share a job link, reel, post or thought, and it files it with a next action. It works offline with no setup; Supabase adds sign-in and sync, and an edge function adds a Claude triage agent. Setup: [DESK](docs/DESK.md).
+`/desk/` is my private link-triage tool: paste or share a job link, reel, post or thought, and it files it with a next action. It works offline with no setup. `npm run desk` starts its own backend (Node + SQLite) for sign-in, sync and an optional Claude triage agent. Setup: [DESK](docs/DESK.md).
 
 More: [PROFILES-PLAYBOOK](docs/PROFILES-PLAYBOOK.md) (bios per platform), [CLIENT-PLAN-48H](docs/CLIENT-PLAN-48H.md), [PROPOSALS-DRAFT](docs/PROPOSALS-DRAFT.md), [PROFILE-KIT](docs/PROFILE-KIT.md), [VISIBILITY-PLAN](docs/VISIBILITY-PLAN.md).
 

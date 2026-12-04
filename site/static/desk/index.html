@@ -227,14 +227,13 @@ small.muted, .muted { color: var(--muted); }
 <!-- ============ settings ============ -->
 <dialog id="settings">
   <h2>Settings</h2>
-  <p class="muted" style="margin-top:0">Without sync, everything stays in this browser. Connect Supabase to sign in from any device and to let the Claude agent read links for you. Setup steps: <code>docs/DESK.md</code> in the repo.</p>
-  <div class="field"><label for="s-url">Supabase project URL</label><input id="s-url" placeholder="https://xxxx.supabase.co"></div>
-  <div class="field"><label for="s-key">Supabase anon (public) key</label><input id="s-key" placeholder="eyJ..."></div>
-  <div class="field"><label><input type="checkbox" id="s-ai"> Use the Claude triage agent (edge function "triage")</label></div>
+  <p class="muted" style="margin-top:0">Without a server, everything stays in this browser. Point Desk at your own Desk server to sign in from any device and to let the Claude agent read links for you. Setup: <code>docs/DESK.md</code> in the repo.</p>
+  <div class="field"><label for="s-api">Desk server address</label><input id="s-api" placeholder="https://desk.yourdomain.com  (empty = this browser only)"></div>
+  <div class="field"><label><input type="checkbox" id="s-ai"> Use the Claude agent when the server has it switched on</label></div>
   <p class="muted" style="font-size:.85rem">Bookmarklet for desktop: drag this to your bookmarks bar, then click it on any page. <a class="bm" id="bm" href="#">+ Desk</a></p>
   <div class="row">
     <button class="btn ghost small" id="s-import" type="button">Import JSON</button>
-    <button class="btn ghost small" id="s-clear" type="button">Disconnect sync</button>
+    <button class="btn ghost small" id="s-clear" type="button">Use this browser only</button>
     <button class="btn ghost small" id="s-close" type="button">Close</button>
     <button class="btn small" id="s-save" type="button">Save</button>
   </div>
@@ -258,33 +257,33 @@ const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?
 async function sha256(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 
 /* ---------------- config + storage ---------------- */
-let cfg = LS.get('desk.cfg', {});
-let sb = null;            // supabase client when sync is on
+let cfg = LS.get('desk.cfg', {});   // { api: 'https://server', ai: true } or {} for this browser only
 let items = [];
-const synced = () => !!(cfg.url && cfg.key);
+let server = null;                  // what the Desk server says about itself: { signup, ai }
+const useApi = () => typeof cfg.api === 'string';   // '' means the page is served by the Desk server itself
+const token = () => localStorage.getItem('desk.token');
+const aiOn = () => useApi() && !!server?.ai && cfg.ai !== false;
 
-async function loadSupabase() {
-  if (!synced()) return null;
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-  return createClient(cfg.url, cfg.key, { auth: { persistSession: true, storageKey: 'desk.auth' } });
+async function api(path, opts = {}) {
+  const r = await fetch(cfg.api + path, { ...opts, headers: { 'content-type': 'application/json', ...(token() ? { authorization: 'Bearer ' + token() } : {}), ...(opts.headers || {}) } });
+  const text = await r.text(); let body = null; try { body = text ? JSON.parse(text) : null; } catch {}
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/signup') { localStorage.removeItem('desk.token'); showGate(); throw new Error('Signed out'); }
+  if (!r.ok) throw new Error(body?.error || 'The server said ' + r.status);
+  return body;
+}
+async function probe(base, ms = 5000) {
+  try { const r = await fetch(base + '/api/health', { signal: AbortSignal.timeout(ms) }); const j = await r.json(); return j && j.desk ? j : null; } catch { return null; }
 }
 
 const store = {
-  async list() {
-    if (sb) {
-      const { data, error } = await sb.from('desk_items').select('id,data').order('created_at', { ascending: false });
-      if (error) throw error;
-      return data.map(r => ({ ...r.data, id: r.id }));
-    }
-    return LS.get('desk.items', []);
-  },
+  async list() { return useApi() ? api('/api/items') : LS.get('desk.items', []); },
   async put(item) {
     item.updated_at = new Date().toISOString();
-    if (sb) { const { error } = await sb.from('desk_items').upsert({ id: item.id, data: item, updated_at: item.updated_at }); if (error) toast('Sync failed: ' + error.message); }
+    if (useApi()) { try { await api('/api/items/' + encodeURIComponent(item.id), { method: 'PUT', body: JSON.stringify(item) }); } catch (e) { if (e.message !== 'Signed out') toast('Not saved: ' + e.message); } }
     else LS.set('desk.items', items);
   },
   async del(id) {
-    if (sb) { const { error } = await sb.from('desk_items').delete().eq('id', id); if (error) toast('Sync failed: ' + error.message); }
+    if (useApi()) { try { await api('/api/items/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { if (e.message !== 'Signed out') toast('Not deleted: ' + e.message); } }
     else LS.set('desk.items', items);
   },
 };
@@ -293,25 +292,28 @@ const store = {
 let gateMode = 'in'; // 'in' | 'up'
 function showGate() {
   $('#app').hidden = true; $('#gate').hidden = false;
-  const local = !synced();
+  const remote = useApi();
   const hasLocal = !!LS.get('desk.lock', null);
-  if (local && !hasLocal) gateMode = 'up';
-  $('#gate-mode').textContent = local ? 'Local mode · this browser only' : 'Synced · Supabase';
-  $('#f-email').hidden = local;
+  const canSignUp = remote ? !!server?.signup : true;
+  if (!remote && !hasLocal) gateMode = 'up';
+  if (remote && canSignUp && !LS.get('desk.seen', false)) gateMode = 'up';
+  if (remote && !canSignUp) gateMode = 'in';
+  $('#gate-mode').textContent = remote ? (server ? 'Your Desk server' : 'Desk server not reachable') : 'This browser only';
+  $('#f-email').hidden = !remote;
   $('#f-pass2').hidden = gateMode !== 'up';
-  $('#g-pass-label').textContent = local ? 'Passcode' : 'Password';
-  $('#g-submit').textContent = gateMode === 'up' ? (local ? 'Create passcode' : 'Create account') : (local ? 'Unlock' : 'Sign in');
-  $('#g-switch').textContent = gateMode === 'up' ? 'I already have one' : (local ? 'Reset passcode (keeps data)' : 'Create an account instead');
-  $('#g-switch').hidden = local && !hasLocal;
+  $('#g-pass-label').textContent = remote ? 'Password' : 'Passcode';
+  $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Create my account' : 'Create passcode') : (remote ? 'Sign in' : 'Unlock');
+  $('#g-switch').textContent = gateMode === 'up' ? 'I already have one' : (remote ? 'Create an account instead' : 'Reset passcode (keeps data)');
+  $('#g-switch').hidden = remote ? (gateMode === 'in' && !canSignUp) : !hasLocal;
   $('#gate-lede').textContent = gateMode === 'up'
-    ? (local ? 'Set a passcode for this browser. It keeps casual eyes out; for real accounts and sync, connect Supabase.' : 'Create your account. After this, turn off public sign-ups in Supabase.')
+    ? (remote ? 'Create your account. Sign-ups close after the first one, unless the server owner opens them.' : 'Set a passcode for this browser. It keeps casual eyes out. For a real account and sync, point Desk at your server.')
     : "Somesh's private desk. Links in, next actions out.";
   $('#g-err').textContent = '';
-  setTimeout(() => (local ? $('#g-pass') : $('#g-email')).focus(), 50);
+  setTimeout(() => (remote ? $('#g-email') : $('#g-pass')).focus(), 50);
 }
 
 $('#g-switch').onclick = () => {
-  if (!synced() && gateMode === 'in') { if (!confirm('Reset the passcode for this browser? Your items stay.')) return; localStorage.removeItem('desk.lock'); }
+  if (!useApi() && gateMode === 'in') { if (!confirm('Reset the passcode for this browser? Your items stay.')) return; localStorage.removeItem('desk.lock'); }
   gateMode = gateMode === 'up' ? 'in' : 'up'; showGate();
 };
 $('#g-settings').onclick = openSettings;
@@ -321,7 +323,7 @@ $('#gate-form').onsubmit = async e => {
   const pass = $('#g-pass').value, pass2 = $('#g-pass2').value, email = $('#g-email').value.trim();
   const err = m => { $('#g-err').textContent = m; $('.gate-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); };
   if (gateMode === 'up' && pass !== pass2) return err("They don't match.");
-  if (!synced()) {
+  if (!useApi()) {
     if (gateMode === 'up') {
       const salt = uid();
       LS.set('desk.lock', { salt, hash: await sha256(salt + pass) });
@@ -333,29 +335,22 @@ $('#gate-form').onsubmit = async e => {
     return err('Wrong passcode.');
   }
   try {
-    sb = sb || await loadSupabase();
-    const fn = gateMode === 'up' ? sb.auth.signUp({ email, password: pass }) : sb.auth.signInWithPassword({ email, password: pass });
-    const { data, error } = await fn;
-    if (error) return err(error.message);
-    if (!data.session) return err('Check your inbox to confirm the email, then sign in.');
+    const r = await api(gateMode === 'up' ? '/api/signup' : '/api/login', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
+    localStorage.setItem('desk.token', r.token); LS.set('desk.seen', true);
     enter();
-  } catch (x) { err('Could not reach Supabase: ' + x.message); }
+  } catch (x) { err(x.message === 'Failed to fetch' ? 'Could not reach the Desk server at ' + (cfg.api || 'this site') + '.' : x.message); }
 };
 
-$('#b-lock').onclick = async () => {
-  if (sb) await sb.auth.signOut();
-  sessionStorage.removeItem('desk.open');
+$('#b-lock').onclick = () => {
+  localStorage.removeItem('desk.token'); sessionStorage.removeItem('desk.open');
   gateMode = 'in'; showGate();
 };
 
 /* ---------------- capture ---------------- */
 async function aiRefine(base) {
-  if (!sb || !cfg.ai) return null;
-  try {
-    const { data, error } = await sb.functions.invoke('triage', { body: { text: base.text, url: base.url, hint: { kind: base.kind, next_action: base.next_action } } });
-    if (error || !data || data.error) return null;
-    return data;
-  } catch { return null; }
+  if (!aiOn()) return null;
+  try { return await api('/api/triage', { method: 'POST', body: JSON.stringify({ text: base.text, url: base.url, hint: { kind: base.kind, next_action: base.next_action } }) }); }
+  catch { return null; }
 }
 
 async function capture(raw) {
@@ -372,7 +367,7 @@ async function capture(raw) {
   $('#capture').classList.remove('flash'); void $('#capture').offsetWidth; $('#capture').classList.add('flash');
   toast(made.length > 1 ? `Filed ${made.length} items` : `Filed as ${made[0].kind}: ${made[0].next_action}`);
 
-  if (sb && cfg.ai) {
+  if (aiOn()) {
     $('#cap-thinking').hidden = false;
     await Promise.all(fresh.map(async id => {
       const it = items.find(i => i.id === id);
@@ -613,20 +608,20 @@ $('#search').addEventListener('input', e => { query = e.target.value; render(); 
 
 /* ---------------- settings, export, import ---------------- */
 function openSettings() {
-  $('#s-url').value = cfg.url || ''; $('#s-key').value = cfg.key || ''; $('#s-ai').checked = !!cfg.ai;
+  $('#s-api').value = cfg.api || ''; $('#s-ai').checked = cfg.ai !== false;
   $('#bm').href = `javascript:(()=>{location.href='${location.origin}/desk/?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)})()`;
   $('#settings').showModal();
 }
 $('#b-settings').onclick = openSettings;
 $('#s-close').onclick = () => $('#settings').close();
 $('#s-save').onclick = () => {
-  const url = $('#s-url').value.trim().replace(/\/$/, ''), key = $('#s-key').value.trim();
-  if ((url || key) && !/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(url)) { toast('That does not look like a Supabase project URL.'); return; }
-  cfg = url && key ? { url, key, ai: $('#s-ai').checked } : {};
-  LS.set('desk.cfg', cfg); $('#settings').close(); toast('Saved. Reloading.');
+  const api = $('#s-api').value.trim().replace(/\/+$/, '');
+  if (api && !/^https?:\/\/[^\s/]+(:\d+)?(\/.*)?$/i.test(api)) { toast('That does not look like a web address.'); return; }
+  cfg = api ? { api, ai: $('#s-ai').checked } : {};
+  LS.set('desk.cfg', cfg); localStorage.removeItem('desk.token'); $('#settings').close(); toast('Saved. Reloading.');
   setTimeout(() => location.reload(), 600);
 };
-$('#s-clear').onclick = () => { if (!confirm('Disconnect sync on this browser? Your synced data stays in Supabase.')) return; LS.set('desk.cfg', {}); localStorage.removeItem('desk.auth'); location.reload(); };
+$('#s-clear').onclick = () => { if (!confirm('Go back to this browser only? Items on your server stay there.')) return; LS.set('desk.cfg', {}); localStorage.removeItem('desk.token'); location.reload(); };
 $('#b-export').onclick = () => {
   const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), items }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `desk-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href);
@@ -661,12 +656,21 @@ async function drainShared() {
 
 /* ---------------- boot ---------------- */
 async function enter() {
+  try { items = await store.list(); } catch (x) { if (x.message === 'Signed out') return; toast('Could not load: ' + x.message); items = []; }
+  if (useApi()) { // first time on a server: bring over what was saved in this browser
+    const local = LS.get('desk.items', []);
+    if (local.length && !LS.get('desk.migrated', false)) {
+      const have = new Set(items.map(i => i.id)); let n = 0;
+      for (const it of local) if (!have.has(it.id)) { items.push(it); n++; await store.put(it); }
+      items.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+      LS.set('desk.migrated', true); if (n) toast('Moved ' + n + ' items from this browser to your server.');
+    }
+  }
   $('#gate').hidden = true; $('#app').hidden = false;
-  $('#mode-pill').textContent = sb ? 'synced' : 'local'; $('#mode-pill').classList.toggle('on', !!sb);
-  $('#ai-pill').textContent = sb && cfg.ai ? 'claude' : 'rules'; $('#ai-pill').classList.toggle('on', !!(sb && cfg.ai));
+  $('#mode-pill').textContent = useApi() ? 'server' : 'local'; $('#mode-pill').classList.toggle('on', useApi());
+  $('#ai-pill').textContent = aiOn() ? 'claude' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
   const d = new Date();
   $('#today-line').textContent = d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · links in, next actions out';
-  try { items = await store.list(); } catch (x) { toast('Could not load: ' + x.message); items = []; }
   buildTabs(); select(current);
   await drainShared();
 }
@@ -675,12 +679,11 @@ takeShared();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/desk/sw.js', { scope: '/desk/' }).catch(() => {});
 window.addEventListener('resize', moveInk);
 (async () => {
-  if (synced()) {
-    try {
-      sb = await loadSupabase();
-      const { data } = await sb.auth.getSession();
-      if (data.session) return enter();
-    } catch { toast('Sync is set but Supabase could not load. Using sign-in screen.'); }
+  if (useApi()) server = await probe(cfg.api);
+  else { const j = await probe('', 1500); if (j) { cfg = { ...cfg, api: '' }; server = j; } } // this page is served by a Desk server
+  if (useApi()) {
+    if (!server) toast('Cannot reach the Desk server right now.');
+    if (token() && server) return enter();
     return showGate();
   }
   if (sessionStorage.getItem('desk.open') === '1' && LS.get('desk.lock', null)) return enter();

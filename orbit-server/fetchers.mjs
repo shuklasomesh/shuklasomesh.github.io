@@ -59,6 +59,7 @@ export const htmlToText = (html) => decode(html.replace(/<(script|style|noscript
 export function platformOf(url) {
   let u; try { u = new URL(url); } catch { return null; }
   const h = u.hostname.replace(/^www\.|^m\./, '');
+  if (h === 'mail.google.com') return 'gmail';
   if (h === 'instagram.com' && /^\/(reel|reels|p|tv)\/[\w-]+/.test(u.pathname)) return 'instagram';
   if (h === 'youtu.be' || (h.endsWith('youtube.com') && /^\/(watch|shorts|live|embed)/.test(u.pathname))) return 'youtube';
   if ((h === 'x.com' || h === 'twitter.com') && /\/status\/\d+/.test(u.pathname)) return 'x';
@@ -157,6 +158,7 @@ export async function readLink(url, opts = {}) {
     case 'x': return readX(url, opts);
     case 'linkedin-post': return readLinkedInPost(url, opts);
     case 'linkedin-job': return readLinkedInJob(url, opts);
+    case 'gmail': return { platform: 'gmail' }; // needs the owner's login; the email text came with the item
     default: return readWeb(url, opts);
   }
 }

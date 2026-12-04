@@ -23,6 +23,12 @@ function claude(b) {
   if (sys.includes('search keywords')) return { terms: ['antigravity', 'extension'] };
   if (sys.includes('answer questions about')) { const ids = [...user.matchAll(/\\"id\\":\\"([\w-]+)\\"/g)].map((m) => m[1]); return { found: true, answer: 'Yes, the Antigravity extensions reel.', item_ids: ids.slice(0, 1) }; }
   if (sys.includes('career coach')) return { role: 'Backend Engineer', company: 'Acme', location: 'Remote', work_mode: 'remote', seniority: 'mid', must_have: ['Java'], nice_to_have: [], fit_score: 77, verdict: 'apply', verdict_reason: 'Java matches.', matched: [{ requirement: 'Java', evidence: 'Saffroot' }], gaps: [], what_to_submit: ['Resume'], resume_changes: [], cover_note: 'Hi', outreach_message: 'Hi', questions_to_expect: [], red_flags: [], jd_was_complete: true };
+  if (sys.includes('executive assistant')) return { goal: 'Profiles live on the right platforms', note: '', steps: [
+    { type: 'open_link', title: 'Sign up on GoodPlatform', detail: 'Use your email', url: 'https://good.example/signup', text: '', to: '', subject: '', body: '', in_days: -1 },
+    { type: 'open_link', title: 'DeadPlatform', detail: '', url: 'https://dead.example/x', text: '', to: '', subject: '', body: '', in_days: -1 },
+    { type: 'copy_text', title: 'Profile bio', detail: '', url: '', text: 'Backend developer, 671 tests.', to: '', subject: '', body: '', in_days: -1 },
+    { type: 'email_draft', title: 'Email the founder', detail: '', url: '', text: '', to: 'founder@acme.example', subject: 'Backend role', body: 'Hi,...', in_days: -1 },
+  ] };
   if (sys.includes('tailor a developer')) return { headline: 'Backend Engineer', summary: 'Backend developer, 671 tests.', skills: [{ label: 'Backend', items: 'Java' }], experience: [{ id: 'e1', bullets: ['Wrote 671 backend tests'] }], project_order: ['p1'], projects: [], notes: ['ok'] };
   return { error: 'unknown' };
 }
@@ -55,6 +61,8 @@ before(async () => {
     if (u.includes('instagram.com/reel/TOOLS9/embed')) return html('<script>{"video_url\\":\\"https:\\\\\\/\\\\\\/cdn.example\\\\\\/v.mp4\\"}</script>');
     if (u.includes('instagram.com/reel/TOOLS9')) return html('<meta property="og:description" content="9 likes, 1 comments - tools.dev on May 1, 2026: &quot;4 extensions&quot;.">');
     if (u.startsWith('https://cdn.example/v.mp4')) return new Response('reel-video-bytes', { headers: { 'content-type': 'video/mp4' } });
+    if (u.startsWith('https://good.example/')) return html('<title>ok</title>');
+    if (u.startsWith('https://dead.example/')) return new Response('gone', { status: 404 });
     if (u.includes('linkedin.com/posts/')) return html('<p class="attributed-text-segment-list__content">We are hiring a backend engineer, Java and Postgres, remote.</p>');
     return realFetch(input, init);
   };
@@ -162,4 +170,45 @@ test('sign-in attempts are rate limited (kept in the database)', async () => {
   let last;
   for (let i = 0; i < 12; i++) last = await call('POST', '/api/login', { email: 'owner@example.com', password: 'nope-' + i + '-nope' }, null, { 'cf-connecting-ip': '9.9.9.9' });
   assert.equal(last.status, 429);
+});
+
+test('a reel that lists things gets a plan automatically; links are checked', async () => {
+  const it = (await call('GET', '/api/items/reel-00001')).body;
+  assert.ok(it.plan, 'plan made in the background');
+  const [good, dead] = it.plan.steps;
+  assert.equal(good.checked, 'ok');
+  assert.equal(dead.checked, 'replaced'); assert.match(dead.url, /^https:\/\/www\.google\.com\/search\?q=DeadPlatform/);
+  assert.equal(it.plan.steps[2].type, 'copy_text');
+});
+
+test('"Do it" makes a plan on demand', async () => {
+  await call('PUT', '/api/items/note-plan-1', { text: 'call the bank', title: 'call the bank', kind: 'task', created_at: new Date().toISOString() });
+  const r = await call('POST', '/api/items/note-plan-1/plan');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.plan.steps.length, 4);
+});
+
+test('Gmail: setup gives a script with a key; starred emails come in once; drafts go out', async () => {
+  const s = await call('GET', '/api/gmail/setup');
+  assert.equal(s.status, 200);
+  const key = s.body.script.match(/const KEY = '(ok_[0-9a-f]+)'/)[1];
+  assert.match(s.body.script, /const ORBIT = 'https:\/\/orbit\.test'/);
+  const send = (p, body, k = key, method = 'POST') => call(method, p, body, null, { 'x-orbit-key': k });
+  assert.equal((await send('/api/gmail/in', { subject: 'x' }, 'ok_' + '0'.repeat(48))).status, 401);
+  const email = { thread_id: 't-1', subject: 'Interview for Backend Engineer', from: 'Asha <asha@acme.example>', date: '2026-12-05T10:00:00Z', body: 'Can we talk Tuesday?', link: 'https://mail.google.com/mail/u/0/#all/t-1' };
+  const a = await send('/api/gmail/in', email);
+  assert.equal(a.status, 201);
+  assert.equal((await send('/api/gmail/in', email)).body.duplicate, true);
+  await settle();
+  const it = (await call('GET', '/api/items/' + a.body.id)).body;
+  assert.equal(it.source, 'gmail'); assert.equal(it.email.from, 'Asha <asha@acme.example>');
+  assert.equal(it.enrich.platform, 'gmail', 'the Gmail page is not fetched');
+  assert.equal((await call('POST', '/api/gmail/draft', { to: 'asha@acme.example', subject: 'Re: Interview', body: 'Tuesday works.' })).status, 201);
+  const pending = await send('/api/gmail/drafts', undefined, key, 'GET');
+  assert.equal(pending.body.length, 1);
+  await send('/api/gmail/drafts/ack', { ids: [pending.body[0].id] });
+  assert.equal((await send('/api/gmail/drafts', undefined, key, 'GET')).body.length, 0);
+  const rotated = await call('POST', '/api/gmail/setup');
+  assert.notEqual(rotated.body.script.match(/const KEY = '(ok_[0-9a-f]+)'/)[1], key);
+  assert.equal((await send('/api/gmail/drafts', undefined, key, 'GET')).status, 401, 'old key stops working');
 });

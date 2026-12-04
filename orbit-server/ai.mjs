@@ -70,8 +70,19 @@ export async function geminiModel(cfg, family = 'flash') {
     });
   if (!ok.length && family === 'flash') throw Object.assign(new Error('no Gemini Flash model available'), { status: 502 });
   cfg._gemModels[family] = ok[0] || null;
+  cfg._gemModels[family + 'All'] = ok;
   return cfg._gemModels[family];
 }
+
+/* Which models to try, best first: for careful work Pro, then Flash, then the next Flash; for quick work the two newest Flash. */
+async function geminiChain(cfg, family) {
+  const flash = await geminiModel(cfg, 'flash');
+  const flashes = cfg.geminiModel ? [cfg.geminiModel] : (cfg._gemModels.flashAll || [flash]);
+  const pro = family === 'pro' ? await geminiModel(cfg, 'pro').catch(() => null) : null;
+  return [...new Set([pro, ...flashes.slice(0, 2)].filter(Boolean))];
+}
+const BUSY = (e) => [429, 500, 502, 503, 504].includes(e.status) || /high demand|overloaded|unavailable|try again/i.test(e.message || '');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function geminiJSON(cfg, parts, schema, { system, family = 'flash' } = {}) {
   if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)');
@@ -87,20 +98,27 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash' 
       signal: AbortSignal.timeout(180000),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error('Gemini: ' + (j.error?.message || r.status)), { status: r.status === 429 ? 429 : r.status === 400 || r.status === 403 ? r.status : 502, model });
+    if (!r.ok) throw Object.assign(new Error('Gemini: ' + (j.error?.message || r.status)), { status: r.status, model });
     const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-    if (!text && j.candidates?.[0]?.finishReason) throw Object.assign(new Error('Gemini stopped: ' + j.candidates[0].finishReason), { status: 422 });
-    try { return JSON.parse(text); } catch { throw Object.assign(new Error('Gemini did not return valid JSON'), { status: 502 }); }
+    if (!text && j.candidates?.[0]?.finishReason) throw Object.assign(new Error('Gemini stopped: ' + j.candidates[0].finishReason), { status: 422, model });
+    try { return JSON.parse(text); } catch { throw Object.assign(new Error('Gemini did not return valid JSON'), { status: 503, model }); }
   };
-  const flash = await geminiModel(cfg, 'flash');
-  if (family === 'pro') {
-    const pro = await geminiModel(cfg, 'pro').catch(() => null);
-    if (pro) {
-      try { return await call(pro); }
-      catch (e) { if (![429, 403, 404, 400].includes(e.status)) throw e; } // Pro not available or out of quota on this key: use Flash
+  // Busy or out of quota: retry the same model with a short backoff, then move to the next model in the chain.
+  const chain = await geminiChain(cfg, family);
+  let last;
+  for (const model of chain) {
+    for (let attempt = 0; attempt < (cfg.geminiRetries ?? 3); attempt++) {
+      try { return await call(model); }
+      catch (e) {
+        last = e;
+        if (e.status === 400 && !/model/i.test(e.message)) throw Object.assign(e, { status: 502 }); // our request is wrong: retrying will not help
+        if ([401, 403, 404, 429].includes(e.status) || (e.status === 400 && /model/i.test(e.message))) break; // not available or out of quota on this model: next one
+        if (!BUSY(e)) throw e;
+        if (attempt < (cfg.geminiRetries ?? 3) - 1) await wait((cfg.geminiBackoff ?? 1200) * (attempt + 1));
+      }
     }
   }
-  return call(flash);
+  throw Object.assign(last || new Error('Gemini is busy'), { status: last?.status === 429 ? 429 : 503, message: 'Gemini is busy right now; Orbit retried and will try again later. (' + (last?.message || '') + ')' });
 }
 
 /* JSON Schema (the shape the prompts use) -> the schema format Gemini accepts. */

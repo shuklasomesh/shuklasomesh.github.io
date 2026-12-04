@@ -190,7 +190,7 @@ async function capture(raw) {
   if (made.some((m) => m.remind_at)) askNotify();
   if (useApi() && made.some((m) => m.url)) watch();
 }
-$('#capture').onsubmit = (e) => { e.preventDefault(); const v = $('#cap-text').value; if (!v.trim()) return; $('#cap-text').value = ''; capture(v); };
+$('#capture').onsubmit = (e) => { e.preventDefault(); const v = $('#cap-text').value; if (!v.trim()) return; $('#cap-text').value = ''; closeCapture(); capture(v); };
 $('#cap-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#capture').requestSubmit(); } });
 
 /* ---- voice: server transcription (best for Hinglish), else the browser's own speech recognition ---- */
@@ -286,14 +286,22 @@ if (current === 'learn') current = 'library';
 if (!FILTERS[current]) current = 'today';
 let query = '', serverHits = null;
 
+const ICON = {"today":"<path d=\"M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>","inbox":"<path d=\"M4 13l2.5-7h11L20 13v5H4z\"/><path d=\"M4 13h4.5l1 2h5l1-2H20\"/>","jobs":"<rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/>","library":"<path d=\"M5 5h4v14H5zM10 5h4v14h-4z\"/><path d=\"M15.5 5.5l3.4-.8 2.6 13.6-3.4.8z\"/>","more":"<circle cx=\"6\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"18\" cy=\"12\" r=\"1.3\"/>"};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
+const SHORT = { today: 'Today', inbox: 'Inbox', jobs: 'Jobs', library: 'Library' };
 function buildTabs() {
   const nav = $('#tabs'); $$('button', nav).forEach((b) => b.remove());
-  TABS.forEach(([k, label]) => {
+  [...TABS, ['more', 'More']].forEach(([k, label]) => {
     const b = document.createElement('button');
     b.role = 'tab'; b.dataset.k = k; b.setAttribute('aria-selected', String(k === current));
-    b.innerHTML = `${label}<span class="n"></span>`; b.onclick = () => select(k);
+    b.innerHTML = `<i class="ti">${svg(k)}</i><span class="tl">${SHORT[k] || label}</span><span class="n"></span>`;
+    b.onclick = () => (k === 'more' ? openMore() : select(k));
     nav.insertBefore(b, $('#ink-bar'));
   });
+}
+function openMore() {
+  openSheet(`<h3 class="sheet-title">More</h3><div class="sheet-list">${TABS.filter(([k]) => !SHORT[k]).map(([k, l]) => `<button data-go="${k}"><span>${l}</span><b>${items.filter(FILTERS[k]).length || ''}</b></button>`).join('')}</div>`,
+    (body) => $$('[data-go]', body).forEach((b) => (b.onclick = () => { closeSheet(); select(b.dataset.go); })));
 }
 function moveInk() {
   const b = $(`#tabs button[data-k="${current}"]`); if (!b) return;
@@ -302,7 +310,7 @@ function moveInk() {
 }
 function select(k) {
   current = k; history.replaceState(null, '', '#' + k);
-  $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k)));
+  $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k || (b.dataset.k === 'more' && !SHORT[k]))));
   $('#search-wrap').hidden = !['all', 'library'].includes(k);
   $('#search').placeholder = k === 'library' ? 'Search reels, videos, articles and tools (words in the video count too)' : 'Search everything you saved';
   render(); moveInk();
@@ -323,6 +331,26 @@ function mediaBlock(i) {
     <button class="play" data-act="play" aria-label="Play here"></button></div>`;
 }
 
+/* "Do it": the plan Orbit made, as steps you tap to carry out */
+function planBlock(i) {
+  const p = i.plan; if (!p?.steps?.length) return '';
+  const done = new Set(i.plan_done || []);
+  const act = (s, n) => {
+    if (s.type === 'open_link' && s.url) return `<a class="pact" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" data-act="pstep-open" data-i="${n}">Open<span aria-hidden="true">↗</span></a>${s.checked === 'replaced' ? '<em class="pwarn">link was dead: searching instead</em>' : ''}`;
+    if (s.type === 'copy_text' && s.text) return `<button class="pact" data-act="pcopy" data-i="${n}">Copy text</button><blockquote class="ptext">${esc(s.text)}</blockquote>`;
+    if (s.type === 'email_draft') return `<button class="pact" data-act="pdraft" data-i="${n}">${server?.gmail ? 'Put in Gmail drafts' : 'Open as email'}</button><blockquote class="ptext">${s.to ? `<b>To:</b> ${esc(s.to)}<br>` : ''}<b>${esc(s.subject)}</b><br>${esc(s.body).replace(/\n/g, '<br>')}</blockquote>`;
+    if (s.type === 'reminder') return `<button class="pact" data-act="premind" data-i="${n}">Remind me ${s.in_days > 0 ? 'in ' + s.in_days + ' day' + (s.in_days > 1 ? 's' : '') : 'today'}</button>`;
+    return '';
+  };
+  return `<section class="plan">
+    <header><span class="plabel">Plan</span><span class="pgoal">${esc(p.goal)}</span><span class="pcount">${done.size}/${p.steps.length}</span></header>
+    <ol>${p.steps.map((s, n) => `<li class="${done.has(n) ? 'done' : ''}">
+      <label class="pcheck"><input type="checkbox" data-act="pdone" data-i="${n}" ${done.has(n) ? 'checked' : ''}><span></span></label>
+      <div class="pbody"><div class="ptitle">${esc(s.title)}</div>${s.detail ? `<div class="pdetail">${esc(s.detail)}</div>` : ''}<div class="pacts">${act(s, n)}</div></div></li>`).join('')}</ol>
+    ${p.note ? `<p class="pnote">${esc(p.note)}</p>` : ''}
+  </section>`;
+}
+
 function card(i, idx, mode = 'list') {
   const e = i.enrich || {}; const compact = mode === 'board';
   const kindSel = `<select class="kind" data-act="kind" aria-label="Type" style="--k:var(--k-${i.kind})">${KINDS.map((k) => `<option ${k === i.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
@@ -341,30 +369,38 @@ function card(i, idx, mode = 'list') {
   const summary = i.summary || e.ai?.summary || e.summary || '';
   const work = working(i) ? `<span class="work">${esc(STATUS[i.enrich?.status] || 'reading the link')}</span>` : '';
   const problems = e.status === 'partial' && e.errors?.length && !compact ? `<p class="problems">${esc(e.errors.join(' · '))}</p>` : '';
-  const jobBtns = isJob(i) ? `<button class="btn small ${rv ? '' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
+  const canPlan = aiOn() && i.kind !== 'decision';
+  const doIt = canPlan && !compact ? `<button class="btn small ${i.plan ? 'ghost' : 'do'}" data-act="plan">${i.plan ? 'New plan' : 'Do it'}</button>` : '';
+  const jobBtns = isJob(i) ? `<button class="btn small ${rv ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
   const radarBtns = rad ? `<button class="btn small" data-act="blog">Draft blog post</button><button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
+  const stepsDone = (i.done_steps || []).length;
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
     ${i.status === 'inbox' && mode === 'list' ? `<span class="stamp">${esc(i.kind)}</span>` : ''}
-    <div class="meta">${kindSel}<span>${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}<span class="by ${i.by === 'claude' ? 'ai' : ''}">${i.by === 'claude' ? 'ai' : i.by === 'me' ? 'me' : i.by === 'radar' ? 'radar' : 'rules'}</span>${work}</div>
+    <div class="meta">${kindSel}<span class="src">${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}${work}</div>
     <h3>${title}</h3>
     ${verdict}
-    ${summary && !rad ? `<p class="summary">${esc(summary)}</p>` : rad ? `<p class="summary">${esc(summary)}</p>` : ''}
+    ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
     ${radarBody}
     ${mode !== 'board' ? mediaBlock(i) : ''}
-    ${kp}${more}${problems}
+    ${kp}${compact ? '' : planBlock(i)}${more}${problems}
     <div class="next"><span class="arrow">→</span><span class="txt" contenteditable="true" spellcheck="false" data-act="next">${esc(i.next_action)}</span></div>
-    ${compact || mode === 'lib' ? '' : `<ul class="steps">${steps}</ul>`}
+    ${compact || mode === 'lib' || !steps ? '' : `<details class="checklist"${stepsDone ? ' open' : ''}><summary>${(i.actions || []).length} small steps${stepsDone ? ` · ${stepsDone} done` : ''}</summary><ul class="steps">${steps}</ul></details>`}
     <div class="bar">
-      ${i.status === 'inbox' ? '<button class="btn small ghost" data-act="accept">Keep</button>' : ''}
-      ${jobBtns}${radarBtns}${stageSel}
-      <button class="btn ghost small" data-act="done">${i.kind === 'decision' ? 'Settled' : 'Done'}</button>
-      <button class="btn ghost small" data-act="snooze" title="Push 3 days">+3d</button>
-      <button class="btn ghost small" data-act="remind" title="Remind me">⏰</button>
-      <span class="sp"></span>
-      ${(i.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join(' ')}
-      ${useApi() && i.url ? '<button class="linkish" data-act="enrich" title="Read the link again">refresh</button>' : ''}
-      <button class="linkish" data-act="archive">archive</button>
-      <button class="linkish" data-act="delete">delete</button>
+      <div class="primary">
+        ${i.status === 'inbox' ? '<button class="btn small ghost" data-act="accept">Keep</button>' : ''}
+        ${doIt}${jobBtns}${radarBtns}${stageSel}
+      </div>
+      <div class="secondary">
+        <button class="btn ghost small" data-act="done">${i.kind === 'decision' ? 'Settled' : 'Done'}</button>
+        <button class="btn ghost small" data-act="snooze" title="Push 3 days">+3d</button>
+        <button class="btn ghost small" data-act="remind" title="Remind me">⏰</button>
+        <span class="sp"></span>
+        ${(i.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join(' ')}
+        ${useApi() && i.url ? '<button class="linkish" data-act="enrich" title="Read the link again">refresh</button>' : ''}
+        <button class="linkish" data-act="archive">archive</button>
+        <button class="linkish" data-act="delete">delete</button>
+      </div>
+      <button class="more-btn" data-act="more" aria-label="More actions">${svg('more')}</button>
     </div>
   </article>`;
 }
@@ -391,7 +427,12 @@ const EMPTY = {
 
 function render() {
   const view = $('#view');
-  $$('#tabs button').forEach((b) => { const n = items.filter(FILTERS[b.dataset.k]).length; b.querySelector('.n').textContent = n || ''; });
+  $$('#tabs button').forEach((b) => {
+    const k = b.dataset.k;
+    // "More" counts what it holds that needs attention: radar finds not yet looked at
+    const n = k === 'more' ? items.filter((i) => i.kind === 'pain' && i.status === 'inbox').length : items.filter(FILTERS[k]).length;
+    b.querySelector('.n').textContent = n || '';
+  });
   weekStrip();
   let list = items.filter(FILTERS[current]);
   if (['all', 'library'].includes(current) && query) {
@@ -402,7 +443,12 @@ function render() {
   if (current === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
 
   if (current === 'library' && libFilter !== 'all') list = list.filter(LIB_FILTERS[libFilter] || ((i) => (i.tags || []).includes(libFilter.slice(4))));
-  if (current === 'jobs') {
+  if (current === 'jobs' && isPhone()) {
+    const inStage = list.filter((i) => (i.stage || 'saved') === jobStage);
+    view.innerHTML = jobStats() + `<div class="chips">${STAGES.map(([k, l]) => `<button class="chip ${k === jobStage ? 'on' : ''}" data-stage-pick="${k}">${l} <b>${list.filter((i) => (i.stage || 'saved') === k).length}</b></button>`).join('')}</div>`
+      + (inStage.length ? `<div class="list">${inStage.map((i, n) => card(i, n, 'list')).join('')}</div>` : `<div class="empty"><span class="note-hand">Nothing here.</span>${EMPTY.jobs[1]}</div>`);
+    $$('[data-stage-pick]', view).forEach((b) => (b.onclick = () => { jobStage = b.dataset.stagePick; render(); }));
+  } else if (current === 'jobs') {
     view.innerHTML = jobStats() + `<div class="board">${STAGES.map(([k, l]) => {
       const col = list.filter((i) => (i.stage || 'saved') === k);
       return `<section class="col" data-stage="${k}"><h4>${l}<span>${col.length}</span></h4><div class="list">${col.map((i, n) => card(i, n, 'board')).join('')}</div></section>`;
@@ -445,6 +491,7 @@ function jobStats() {
 }
 /* ---- Library: filter by kind or tag ---- */
 let libFilter = 'all';
+let jobStage = 'saved';
 const LIB_FILTERS = {
   all: () => true,
   video: (i) => ['instagram', 'youtube', 'x'].includes(i.enrich?.platform) || /instagram\.com|youtu/.test(i.url || ''),
@@ -511,7 +558,8 @@ async function wireRadar() {
     try {
       const r = await api('/api/radar/scan', { method: 'POST' });
       items = await store.list(); render();
-      toast(r.added ? `Found ${r.added} problem${r.added > 1 ? 's' : ''} you could solve (checked ${r.checked} posts).` : `Checked ${r.checked} new posts; nothing worth your time this round.`);
+      const from = Object.entries(r.by_source || {}).map(([k, n]) => `${n} ${({ reddit: 'Reddit', hn: 'HN', stackexchange: 'Stack Exchange', dev: 'DEV' })[k] || k}`).join(', ');
+      toast((r.added ? `Found ${r.added} problem${r.added > 1 ? 's' : ''} you could solve` : 'Nothing worth your time this round') + ` (read ${r.checked}${from ? ': ' + from : ''}).`);
       if (r.errors?.length) setTimeout(() => toast('Some sources failed: ' + r.errors.slice(0, 2).join('; ')), 3000);
     } catch (e) { toast(e.message); } finally { const s = $('#scan'); if (s) { s.disabled = false; s.textContent = 'Scan now'; } }
   };
@@ -551,12 +599,47 @@ $('#view').addEventListener('click', async (e) => {
   if (act === 'remind-clear') { delete i.remind_at; await store.put(i); render(); return toast('Reminder cleared.'); }
   if (act === 'enrich') { try { await api(`/api/items/${i.id}/enrich`, { method: 'POST' }); i.enrich = { ...(i.enrich || {}), status: 'reading' }; i.created_at = i.created_at; i._rewatch = Date.now(); refreshCard(i.id); watchOne(i.id); toast('Reading it again.'); } catch (x) { toast(x.message); } return; }
   if (act === 'open-review') return openReview(i);
+  if (act === 'plan') {
+    el.disabled = true; el.innerHTML = '<span class="thinking">Planning</span>';
+    try { const r = await api(`/api/items/${i.id}/plan`, { method: 'POST' }); i.plan = r.plan; i.plan_done = []; await store.put(i); refreshCard(i.id); toast('Plan ready: ' + (r.plan.goal || r.plan.steps.length + ' steps')); }
+    catch (x) { toast(x.message); el.disabled = false; el.textContent = 'Do it'; }
+    return;
+  }
+  if (act === 'pcopy') { const s = i.plan.steps[+el.dataset.i]; await copy(s.text, 'Copied. Paste it where it goes'); return markStep(i, +el.dataset.i); }
+  if (act === 'pstep-open') { return setTimeout(() => markStep(i, +el.dataset.i), 300); }
+  if (act === 'premind') { const s = i.plan.steps[+el.dataset.i]; const d = new Date(); d.setDate(d.getDate() + Math.max(0, s.in_days)); d.setHours(10, 0, 0, 0); if (d < new Date()) d.setTime(Date.now() + 3600e3); i.remind_at = d.toISOString(); askNotify(); await markStep(i, +el.dataset.i); return toast('Reminder set for ' + when(i.remind_at)); }
+  if (act === 'pdraft') {
+    const s = i.plan.steps[+el.dataset.i];
+    if (server?.gmail) {
+      try { await api('/api/gmail/draft', { method: 'POST', body: JSON.stringify({ to: s.to, subject: s.subject, body: s.body, item_id: i.id }) }); toast('Queued: it appears in your Gmail drafts within 10 minutes.'); await markStep(i, +el.dataset.i); }
+      catch (x) { toast(x.message); }
+    } else { location.href = `mailto:${encodeURIComponent(s.to || '')}?subject=${encodeURIComponent(s.subject || '')}&body=${encodeURIComponent(s.body || '')}`; await markStep(i, +el.dataset.i); }
+    return;
+  }
+  if (act === 'more') return moreSheet(i, c);
   if (act === 'blog') return draftBlog(i, el);
   if (act === 'copy-reply') return copy(i.enrich?.radar?.helpful_reply || '', 'Reply copied; post it in the thread');
 });
+async function markStep(i, n, on = true) {
+  const s = new Set(i.plan_done || []); on ? s.add(n) : s.delete(n); i.plan_done = [...s];
+  if (i.status === 'inbox') i.status = 'next';
+  await store.put(i); refreshCard(i.id);
+}
+/* phones: the secondary actions live in a sheet */
+function moreSheet(i, c) {
+  const acts = [['done', i.kind === 'decision' ? 'Settled' : 'Done'], ['snooze', 'Push 3 days'], ['remind', 'Remind me…'], ...(useApi() && i.url ? [['enrich', 'Read the link again']] : []), ['archive', 'Archive'], ['delete', 'Delete']];
+  openSheet(`<h3 class="sheet-title">${esc(i.title)}</h3>
+    <label class="sheet-field">Type <select id="sh-kind">${KINDS.map((k) => `<option ${k === i.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+    <div class="sheet-list">${acts.map(([a, l]) => `<button data-do="${a}" class="${a === 'delete' ? 'danger' : ''}"><span>${l}</span></button>`).join('')}</div>`, (body) => {
+    $$('[data-do]', body).forEach((b) => (b.onclick = () => { closeSheet(); const t = c.querySelector(`.secondary [data-act="${b.dataset.do}"]`); if (t) t.click(); }));
+    $('#sh-kind', body).onchange = (e) => { closeSheet(); const s = c.querySelector('select[data-act="kind"]'); s.value = e.target.value; s.dispatchEvent(new Event('change', { bubbles: true })); };
+  });
+}
+
 $('#view').addEventListener('change', async (e) => {
   const el = e.target; const c = el.closest('.card'); if (!c) return;
   const i = byId(c.dataset.id); if (!i) return;
+  if (el.dataset.act === 'pdone') return markStep(i, +el.dataset.i, el.checked);
   if (el.dataset.act === 'step') {
     const n = +el.dataset.n; i.done_steps = i.done_steps || [];
     i.done_steps = el.checked ? [...new Set([...i.done_steps, n])] : i.done_steps.filter((x) => x !== n);
@@ -696,6 +779,47 @@ async function draftBlog(i, btn) {
   } catch (x) { toast(x.message); } finally { btn.disabled = false; btn.textContent = 'Draft blog post'; }
 }
 
+/* ================= sheets (phones) ================= */
+function openSheet(html, wire) {
+  const s = $('#sheet'); $('#sheet-body').innerHTML = html; s.hidden = false;
+  requestAnimationFrame(() => s.classList.add('on'));
+  wire?.($('#sheet-body'));
+}
+function closeSheet() { const s = $('#sheet'); s.classList.remove('on'); setTimeout(() => (s.hidden = true), 250); }
+$('#sheet').addEventListener('click', (e) => { if (e.target.closest('[data-close-sheet]')) closeSheet(); });
+const isPhone = () => matchMedia('(max-width: 760px)').matches;
+const openCapture = () => { document.body.classList.add('capture-open'); setTimeout(() => $('#cap-text').focus(), 120); };
+const closeCapture = () => document.body.classList.remove('capture-open');
+$('#cap-back').onclick = closeCapture;
+$('#m-ask').onclick = () => { document.body.classList.toggle('ask-open'); if (document.body.classList.contains('ask-open')) setTimeout(() => $('#ask-q').focus(), 60); };
+$('#m-menu').onclick = () => openSheet(`<h3 class="sheet-title">Orbit</h3>
+  <p class="sheet-note">${useApi() ? (server ? `Synced · AI ${server.ai ? 'on' : 'off'}${server.gmail ? ' · Gmail connected' : ''}` : 'Server not reachable') : 'This device only'}</p>
+  <div class="sheet-list"><a href="/orbit/resume.html"><span>Resume</span></a>${useApi() && server?.ai !== undefined ? '<button data-m="gmail"><span>Connect Gmail</span></button>' : ''}<button data-m="settings"><span>Settings</span></button><button data-m="export"><span>Export everything</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`,
+  (body) => $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ gmail: openGmail, settings: openSettings, export: () => $('#b-export').click(), lock: () => $('#b-lock').click() })[b.dataset.m](); })));
+
+/* swipe a card right for Done, left for Archive (phones) */
+(function swipe() {
+  let el = null, x0 = 0, y0 = 0, dx = 0, locked = null;
+  const view = $('#view');
+  view.addEventListener('touchstart', (e) => {
+    const c = e.target.closest('.list > .card'); if (!c || e.target.closest('a, button, input, select, textarea, [contenteditable], .media, details')) return;
+    el = c; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; locked = null;
+  }, { passive: true });
+  view.addEventListener('touchmove', (e) => {
+    if (!el) return;
+    const x = e.touches[0].clientX - x0, y = e.touches[0].clientY - y0;
+    if (locked === null && (Math.abs(x) > 10 || Math.abs(y) > 10)) locked = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
+    if (locked !== 'x') return;
+    dx = x; el.style.transition = 'none'; el.style.transform = `translateX(${dx}px) rotate(${dx / 60}deg)`;
+    el.dataset.swipe = dx > 40 ? 'done' : dx < -40 ? 'archive' : '';
+  }, { passive: true });
+  view.addEventListener('touchend', () => {
+    if (!el) return; const c = el; el = null;
+    c.style.transition = ''; c.style.transform = ''; const what = c.dataset.swipe; c.dataset.swipe = '';
+    if (locked === 'x' && Math.abs(dx) > 90 && what) { const b = c.querySelector(`.secondary [data-act="${what}"]`); if (b) b.click(); }
+  });
+})();
+
 /* ================= search and ask ================= */
 let searchT;
 $('#search').addEventListener('input', (e) => {
@@ -736,13 +860,30 @@ function checkReminders() {
   if (changed) { LS.set('desk.notified', seen); render(); }
 }
 
+/* ================= Gmail ================= */
+async function openGmail(rotate = false) {
+  if (!useApi()) return toast('Gmail needs your Orbit server.');
+  let s; try { s = await api('/api/gmail/setup', { method: rotate ? 'POST' : 'GET' }); } catch (x) { return toast(x.message); }
+  $('#gmail-body').innerHTML = `<h2>Connect Gmail</h2>
+    <p class="muted" style="margin-top:0">A small script runs inside your own Google account. Star an email (or label it <b>orbit</b>) and it lands in Orbit within 10 minutes. Email drafts from Orbit's plans appear in your Gmail Drafts. Nothing is ever sent for you.</p>
+    <ol class="howto"><li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → New project</a>.</li><li>Delete what is there, paste the script below, press <b>Save</b>.</li><li>Pick <b>install</b> in the function menu, press <b>Run</b>, and allow access with your Google account.</li></ol>
+    <div class="copybox"><textarea id="gm-script" readonly style="min-height:220px;font:12px/1.5 var(--f-mono)">${esc(s.script)}</textarea></div>
+    <p class="muted" style="font-size:.85rem">${s.last_seen ? 'Connected: last check ' + esc(when(s.last_seen)) : 'Not connected yet.'}${s.waiting_drafts ? ` · ${s.waiting_drafts} draft(s) waiting` : ''}</p>
+    <div class="row"><button class="btn ghost" id="gm-rotate">New key (old script stops)</button><button class="btn" id="gm-copy">Copy script</button></div>`;
+  if (!$('#gmail').open) $('#gmail').showModal();
+  $('#gm-copy').onclick = () => copy($('#gm-script').value, 'Script copied');
+  $('#gm-rotate').onclick = () => { if (confirm('Make a new key? The script you installed stops working until you paste the new one.')) openGmail(true); };
+}
+
 /* ================= settings, export, import ================= */
 function openSettings() {
+  $('#s-gmail').hidden = !(useApi() && token());
   $('#s-api').value = cfg.api || ''; $('#s-ai').checked = cfg.ai !== false;
   $('#s-status').textContent = server ? `Server: AI ${server.ai ? 'on' : 'off'} · transcription ${server.transcribe ? 'on' : 'off'} · Telegram ${server.telegram ? 'on' : 'off'} · Reddit ${server.reddit ? 'signed in' : 'public only'}` : useApi() ? 'The server is not reachable right now.' : '';
   $('#bm').href = `javascript:(()=>{location.href='${location.origin}/orbit/?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)})()`;
   $('#settings').showModal();
 }
+$('#s-gmail').onclick = () => { $('#settings').close(); openGmail(); };
 $('#b-settings').onclick = () => { openSettings(); $('#s-tg').hidden = !(useApi() && server?.telegram && token()); };
 $('#s-tg').onclick = async () => {
   try { await api('/api/telegram/connect', { method: 'POST' }); toast('Telegram connected. Send your bot a link or a voice note.'); }
@@ -809,10 +950,12 @@ async function enter() {
   buildTabs(); select(current);
   await drainShared();
   if (items.some(working)) watch();
+  // is the Gmail script connected? (it checks in every 10 minutes)
+  if (useApi() && server) api('/api/gmail/setup').then((s) => { server.gmail = !!s.last_seen && Date.now() - Date.parse(s.last_seen) < 864e5; }).catch(() => {});
   checkReminders(); setInterval(checkReminders, 30000);
   syncPill(); flushOutbox(); setInterval(flushOutbox, 30000);
   $('#fab').hidden = false;
-  $('#fab').onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => $('#cap-text').focus(), 250); };
+  $('#fab').onclick = () => (isPhone() ? openCapture() : (scrollTo({ top: 0, behavior: 'smooth' }), setTimeout(() => $('#cap-text').focus(), 250)));
   // iPhone: Safari has no install button, so say how once
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && !navigator.standalone && !LS.get('desk.iosTip', false)) { LS.set('desk.iosTip', true); setTimeout(() => toast('Install Orbit: tap Share, then "Add to Home Screen".'), 1500); }

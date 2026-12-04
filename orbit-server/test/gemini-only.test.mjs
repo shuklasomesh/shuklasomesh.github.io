@@ -8,7 +8,7 @@ import http from 'node:http';
 import { createOrbit } from '../server.mjs';
 import { toGeminiSchema } from '../ai.mjs';
 
-const calls = []; let proFailsNext = false;
+const calls = []; let proFailsNext = false; let busyNext = 0;
 const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${srv.address().port}`)));
 const reply = (res, obj, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
@@ -34,12 +34,13 @@ before(async () => {
         const system = b.systemInstruction?.parts?.[0]?.text || ''; const user = b.contents[0].parts.map((p) => p.text || '').join('\n');
         calls.push({ model, system, schema: b.generationConfig.responseSchema });
         if (model.includes('pro') && proFailsNext) { proFailsNext = false; return reply(res, { error: { message: 'quota' } }, 429); }
+        if (model.includes('pro') && busyNext > 0) { busyNext--; return reply(res, { error: { message: 'This model is currently experiencing high demand.' } }, 503); }
         return reply(res, { candidates: [{ content: { parts: [{ text: JSON.stringify(answer(system, user)) }] } }] });
       }
       reply(res, {}, 404);
     });
   });
-  const fb = await listen(fake);
+  const fb = await listen(fake); process.env.__GEM_BASE = fb;
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-gem-'));
   const page = (s) => new Response(s, { headers: { 'content-type': 'text/html' } });
   orbit = createOrbit({
@@ -101,4 +102,30 @@ test('Ask works on Gemini', async () => {
 test('schema conversion keeps what Gemini understands', () => {
   const g = toGeminiSchema({ type: 'object', additionalProperties: false, required: ['a', 'b'], properties: { a: { type: 'string', enum: ['x', 'y'] }, b: { type: 'integer', enum: [1, 2] }, c: { type: 'array', items: { type: 'boolean' } } } });
   assert.deepEqual(g, { type: 'OBJECT', properties: { a: { type: 'STRING', enum: ['x', 'y'] }, b: { type: 'INTEGER' }, c: { type: 'ARRAY', items: { type: 'BOOLEAN' } } }, required: ['a', 'b'], propertyOrdering: ['a', 'b', 'c'] });
+});
+
+test('a busy model (503) is retried, then the next model takes over', async () => {
+  orbit.cfg.geminiBackoff = 10;
+  busyNext = 2; const before = calls.length;
+  const r = await call('POST', '/api/items/job-000001/review', {});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const mine = calls.slice(before).filter((c) => c.system.includes('career coach')).map((c) => c.model);
+  assert.deepEqual(mine, ['gemini-9.1-pro', 'gemini-9.1-pro', 'gemini-9.1-pro'], 'two busy answers, third try works');
+  busyNext = 9; const b2 = calls.length;
+  const r2 = await call('POST', '/api/items/job-000001/review', {});
+  assert.equal(r2.status, 200, JSON.stringify(r2.body));
+  const mine2 = calls.slice(b2).filter((c) => c.system.includes('career coach')).map((c) => c.model);
+  assert.deepEqual(mine2, ['gemini-9.1-pro', 'gemini-9.1-pro', 'gemini-9.1-pro', 'gemini-9.1-flash'], 'Pro stays busy: Flash finishes it');
+  busyNext = 0;
+});
+
+test('tailoring works before a resume is saved (starter resume)', async () => {
+  const d = createOrbit({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-gem2-')), log: () => {}, anthropicKey: '', geminiKey: 'g', geminiBase: process.env.__GEM_BASE, allowSignup: true });
+  const b = await listen(d.server);
+  const tk = (await (await fetch(b + '/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'x@example.com', password: 'long password 2' }) })).json()).token;
+  const r = await fetch(b + '/api/resume/versions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tk }, body: JSON.stringify({ jd_text: 'Backend engineer, Java, Spring Boot, remote' }) });
+  const v = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(v));
+  assert.equal(v.data.name, 'Somesh Shukla');
+  await d.close();
 });

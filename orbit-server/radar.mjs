@@ -1,12 +1,15 @@
-// Pain-point radar: find problems people describe on Reddit and Hacker News that the owner can solve,
-// then turn one into a blog post draft. Nothing is ever posted automatically.
+// Pain-point radar: find problems people describe online that the owner can solve, then turn one into a blog post draft.
+// Sources: Reddit, Hacker News, Stack Exchange (Software Recommendations, Web Apps, Super User) and DEV Community.
+// Nothing is ever posted automatically. Sized for Cloudflare's free plan (about 50 outside requests per scan).
 import crypto from 'node:crypto';
 import { claudeJSON } from './ai.mjs';
 
 export const DEFAULT_RADAR = {
-  subreddits: ['SaaS', 'smallbusiness', 'Entrepreneur', 'startups', 'indiehackers', 'nocode', 'automation', 'webdev'],
-  queries: ['looking for a developer', 'how do I automate', 'is there a tool', 'need help building', 'anyone built', 'spreadsheet hell', 'WhatsApp automation', 'AI agent for'],
+  subreddits: ['smallbusiness', 'Entrepreneur', 'SaaS', 'startups', 'ecommerce', 'shopify', 'Bookkeeping', 'sweatystartup', 'nocode', 'automation', 'IndianStartups', 'freelance'],
+  queries: ['looking for a developer', 'how do I automate', 'is there a tool', 'need help building', 'anyone built', 'spreadsheet', 'WhatsApp', 'AI agent for', 'manually every', 'wasting hours'],
   hn_queries: ['Ask HN how do you', 'Ask HN tool for', 'looking for a developer'],
+  stack_sites: ['softwarerecs', 'webapps', 'superuser'],
+  dev_tags: ['discuss', 'help'],
   days: 7,
 };
 
@@ -59,6 +62,41 @@ async function fromHN(cfg, s) {
   return { posts, errors };
 }
 
+/* Stack Exchange: Software Recommendations is people describing exactly the tool they wish existed. */
+async function fromStackExchange(cfg, s) {
+  const since = Math.floor(Date.now() / 1000) - s.days * 86400;
+  const posts = [], errors = [];
+  for (const site of (s.stack_sites || []).slice(0, 4)) {
+    const q = site === 'softwarerecs' ? '' : '&q=' + encodeURIComponent('automate');
+    try {
+      const r = await fetch(`${cfg.stackBase || 'https://api.stackexchange.com'}/2.3/search/advanced?order=desc&sort=creation&site=${encodeURIComponent(site)}&fromdate=${since}&pagesize=20&filter=withbody${q}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) { errors.push(`Stack Exchange ${site}: ${r.status}`); continue; }
+      for (const it of (await r.json()).items || []) {
+        posts.push({ source: 'stackexchange', where: site + '.stackexchange', url: it.link, title: decodeEntities(it.title), text: String(it.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 1500), score: it.score, comments: it.answer_count, created: new Date(it.creation_date * 1000).toISOString() });
+      }
+    } catch (e) { errors.push(`Stack Exchange ${site}: ${e.message}`); }
+  }
+  return { posts, errors };
+}
+
+/* DEV Community: "discuss" and "help" posts, often about tooling pain. */
+async function fromDev(cfg, s) {
+  const posts = [], errors = [], since = Date.now() - s.days * 864e5;
+  for (const tag of (s.dev_tags || []).slice(0, 3)) {
+    try {
+      const r = await fetch(`${cfg.devBase || 'https://dev.to'}/api/articles?tag=${encodeURIComponent(tag)}&per_page=25`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) { errors.push(`DEV #${tag}: ${r.status}`); continue; }
+      for (const a of await r.json()) {
+        if (Date.parse(a.published_at) < since) continue;
+        posts.push({ source: 'dev', where: 'DEV #' + tag, url: a.url, title: a.title, text: String(a.description || '').slice(0, 800), score: a.public_reactions_count, comments: a.comments_count, created: a.published_at });
+      }
+    } catch (e) { errors.push(`DEV #${tag}: ${e.message}`); }
+  }
+  return { posts, errors };
+}
+
+const decodeEntities = (s = '') => String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
 const ANALYSIS_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['results'],
   properties: {
@@ -78,36 +116,45 @@ const ANALYSIS_SCHEMA = {
 
 export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const s = { ...DEFAULT_RADAR, ...(settings || {}) };
-  const [rd, hn] = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s)]);
+  const results = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s), fromStackExchange(cfg, s), fromDev(cfg, s)]);
   const seen = new Set((await repo.list(uid)).map((i) => i.url).filter(Boolean));
-  const fresh = [...rd.posts, ...hn.posts].filter((p, i, a) => p.url && !seen.has(p.url) && a.findIndex((x) => x.url === p.url) === i)
-    .sort((a, b) => (b.comments || 0) - (a.comments || 0)).slice(0, 30);
-  const errors = [...rd.errors, ...hn.errors];
-  if (!fresh.length) return { added: [], checked: 0, errors };
+  const all = results.flatMap((r) => r.posts);
+  const bySource = {}; for (const p of all) bySource[p.source] = (bySource[p.source] || 0) + 1;
+  // the most discussed first, but keep every source in the mix
+  const fresh = all.filter((p, i, a) => p.url && !seen.has(p.url) && a.findIndex((x) => x.url === p.url) === i)
+    .sort((a, b) => (b.comments || 0) - (a.comments || 0));
+  const picked = []; const per = {};
+  for (const p of fresh) { if (picked.length >= 60) break; if ((per[p.source] = (per[p.source] || 0) + 1) <= 25) picked.push(p); }
+  const errors = results.flatMap((r) => r.errors);
+  if (!picked.length) return { added: [], checked: 0, errors, bySource };
 
-  const out = await claudeJSON(cfg, { tier: 'fast',
+  // read in batches of 20, two at a time
+  const batches = []; for (let i = 0; i < picked.length; i += 20) batches.push(picked.slice(i, i + 20));
+  const analyse = (batch) => claudeJSON(cfg, { tier: 'fast',
     system: `You look for business problems that ${profile} could solve for a client: custom software, backends, integrations, automations, AI agents, internal tools.
 For each post decide if it describes a real, specific pain (relevant) that this person could plausibly solve. Skip promotion, vague musings and jobs that need other skills.
 For relevant posts: pain (one sentence, concrete), who has it, severity (3 = costing them money or hours every week), how_i_would_solve (a practical approach in 2-3 sentences, honest about effort), blog_title (a title the person with this pain would search for), blog_outline (5-7 section headings), helpful_reply (a genuinely useful answer to post in the thread: practical steps first, no sales pitch, no links), tags.
 Return one result per post, using its index. For irrelevant posts set relevant false and leave the other fields short.`,
-    content: JSON.stringify(fresh.map((p, i) => ({ index: i, where: p.where, title: p.title, text: p.text }))),
+    content: JSON.stringify(batch.map((p, i) => ({ index: i, where: p.where, title: p.title, text: p.text }))),
     schema: ANALYSIS_SCHEMA, effort: 'medium',
-  });
+  }).then((out) => (out.results || []).map((r) => ({ ...r, post: batch[r.index] }))).catch((e) => { errors.push('Analysis: ' + e.message); return []; });
+  const analysed = [];
+  for (let i = 0; i < batches.length; i += 2) analysed.push(...(await Promise.all(batches.slice(i, i + 2).map(analyse))).flat());
 
   const added = [];
-  for (const r of out.results || []) {
-    const p = fresh[r.index]; if (!p || !r.relevant) continue;
+  for (const r of analysed) {
+    const p = r.post; if (!p || !r.relevant) continue;
     const item = {
       id: 'r' + crypto.randomBytes(8).toString('hex'), url: p.url, text: p.title, title: r.blog_title || r.pain, kind: 'pain', source: p.source,
       summary: r.pain, next_action: 'Read the thread, post the helpful reply, then decide whether to write the post',
       actions: ['Read the thread and comments', 'Post a helpful reply (no pitch)', 'Draft the blog post', 'Publish and share it where the question was asked'],
       priority: r.severity === 3 ? 1 : 2, due: null, stage: null, status: 'inbox', tags: (r.tags || []).slice(0, 5).map((t) => String(t).toLowerCase()),
       by: 'radar', done_steps: [], created_at: new Date().toISOString(),
-      enrich: { status: 'done', at: new Date().toISOString(), platform: p.source, author: p.where, caption: p.text, radar: { ...r, where: p.where, score: p.score, comments: p.comments, posted: p.created } },
+      enrich: { status: 'done', at: new Date().toISOString(), platform: p.source, author: p.where, caption: p.text, radar: { ...Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'post')), where: p.where, score: p.score, comments: p.comments, posted: p.created } },
     };
     await repo.insertServer(uid, item); added.push(item);
   }
-  return { added, checked: fresh.length, errors };
+  return { added, checked: picked.length, errors, bySource };
 }
 
 const BLOG_SCHEMA = {

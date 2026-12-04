@@ -3,13 +3,14 @@
 // and a webhook for Telegram. The app itself stays on aicoworkerr.si/orbit/ and calls this.
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import { makeD1Repo } from './d1.mjs';
-import { makeSteps } from './pipeline.mjs';
+import { makeSteps, resumeOf } from './pipeline.mjs';
 import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
 import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
 import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
+import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
 
@@ -92,14 +93,22 @@ export class EnrichFlow extends WorkflowEntrypoint {
     const rErr = f.review
       ? await step.do('review the job', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.review(uid, id); return []; } catch (e) { return ['Review: ' + e.message]; } })
       : [];
-    await step.do('finish', () => steps.finish(uid, id, [...info.errors, ...tErr, ...f.errors, ...rErr]));
+    const pErr = await step.do('plan the next steps', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.plan(uid, id); return []; } catch (e) { return ['Plan: ' + e.message]; } });
+    await step.do('finish', () => steps.finish(uid, id, [...info.errors, ...tErr, ...f.errors, ...rErr, ...pErr]));
   }
 }
 
 export default {
   async scheduled(controller, env, ctx) {
-    const { reminders } = setup(env);
+    const { reminders, repo, enqueue } = setup(env);
     ctx.waitUntil(reminders.tick());
+    // items Gemini was too busy to finish get up to three more tries, spaced by the cron
+    ctx.waitUntil((async () => {
+      for (const r of await repo.retryable()) {
+        await repo.patchServer(r.user_id, r.id, { enrich: { retries: (r.retries || 0) + 1, status: 'reading' } });
+        await enqueue(r.user_id, r.id);
+      }
+    })().catch((e) => console.log('retry: ' + e.message)));
   },
 
   async fetch(req, env, ctx) {
@@ -134,6 +143,13 @@ export default {
         return send(200, { ok: true });
       }
 
+      /* the Gmail script: it signs with the owner's ingest key, not a login */
+      if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
+        if (await repo.limited('gmail:' + ip, 300, 60 * 60_000)) return fail(429, 'slow down');
+        const r = await gmailKeyed(repo, { path: p, method: M, key: req.headers.get('x-orbit-key'), body: M === 'POST' ? await readJson(req, 64 * 1024) : null, enqueue });
+        return send(r.status, r.body);
+      }
+
       if ((p === '/api/signup' || p === '/api/login') && M === 'POST') {
         if (await repo.limited('auth:' + ip, 10, 10 * 60_000)) return fail(429, 'too many attempts, wait a few minutes');
         const { email: raw, password } = await readJson(req);
@@ -158,7 +174,7 @@ export default {
 
       /* ---- items ---- */
       if (p === '/api/items' && M === 'GET') return send(200, await repo.list(uid));
-      let m = /^\/api\/items\/([\w-]{8,64})(?:\/(enrich|review|blog))?$/.exec(p);
+      let m = /^\/api\/items\/([\w-]{8,64})(?:\/(enrich|review|blog|plan))?$/.exec(p);
       if (m && !m[2] && M === 'PUT') {
         const body = await readJson(req);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'item must be an object');
@@ -178,6 +194,13 @@ export default {
         if (!(await repo.get(uid, m[1]))) return fail(404, 'not found');
         return aiCall(async () => ({ review: await steps.review(uid, m[1], jd_text) }));
       }
+      if (m && m[2] === 'plan' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        if (!(await repo.get(uid, m[1]))) return fail(404, 'not found');
+        return aiCall(async () => ({ plan: await steps.plan(uid, m[1], { force: true }) }));
+      }
+      if (p === '/api/gmail/setup' && (M === 'GET' || M === 'POST')) { const r = await gmailSetup(repo, uid, url.origin, { rotate: M === 'POST' }); return send(r.status, r.body); }
+      if (p === '/api/gmail/draft' && M === 'POST') { const r = await gmailDraft(repo, uid, await readJson(req, 32 * 1024)); return send(r.status, r.body); }
       if (m && m[2] === 'blog' && M === 'POST') {
         if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
         const it = await repo.get(uid, m[1]); if (!it) return fail(404, 'not found');
@@ -222,7 +245,7 @@ export default {
       if (p === '/api/resume/versions' && M === 'POST') {
         if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
         const { item_id, instructions, jd_text } = await readJson(req, 64 * 1024);
-        const master = await repo.getResume(uid); if (!master) return fail(409, 'add your master resume first');
+        const master = await resumeOf(repo, uid);
         const item = item_id ? await repo.get(uid, item_id) : null; const en = item?.enrich || {};
         const jd = jd_text || [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
         if (!jd.trim()) return fail(400, 'no job text to tailor for');
@@ -247,7 +270,7 @@ export default {
         const v = await repo.getVersion(uid, m[1]); if (!v) return fail(404, 'not found');
         const { instructions } = await readJson(req);
         if (!String(instructions || '').trim()) return fail(400, 'say what to change');
-        const master = await repo.getResume(uid); if (!master) return fail(409, 'add your master resume first');
+        const master = await resumeOf(repo, uid);
         const { updated_at, ...mst } = master;
         const item = v.item_id ? await repo.get(uid, v.item_id) : null; const en = item?.enrich || {};
         const jd = [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
@@ -269,7 +292,7 @@ export default {
         if (await repo.limited('radar:' + uid, 6, 60 * 60_000)) return fail(429, 'radar limit reached for this hour');
         return aiCall(async () => {
           const r = await scanRadar({ cfg, repo, uid, profile: await profileFor(uid), settings: await repo.getSetting(uid, 'radar', {}) });
-          return { added: r.added.length, checked: r.checked, errors: r.errors };
+          return { added: r.added.length, checked: r.checked, errors: r.errors, by_source: r.bySource };
         });
       }
 

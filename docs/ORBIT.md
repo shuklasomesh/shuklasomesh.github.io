@@ -12,10 +12,31 @@ Paste or share anything into it: a reel, a job link, a LinkedIn post, a WhatsApp
 | Library | Reels, videos, articles and tools. Reels and YouTube videos play inside the card. |
 | Ideas | Ideas and notes |
 | Decisions & views | What I decided and why, what would change my mind, and a date to check whether I was right |
-| Radar | Problems people post on Reddit and Hacker News that I could solve (needs the server, see below) |
+| Radar | Problems people post on Reddit, Hacker News, Stack Exchange (softwarerecs, webapps, superuser) and DEV that I could solve. Up to 60 posts per scan; each finding can become a blog draft (needs the server, see below) |
 | All | Everything, with search |
 
 Reminders: type "remind me tomorrow 9am to follow up with Acme". The exact time is set, and the reminder shows in Today. While Orbit is open, it also arrives as a notification.
+
+### Do it: items become steps
+
+Tools, tasks, jobs, leads, and reels or articles with real content get a **plan** automatically; any other card has a **Do it** button. A plan is a short checklist of steps you can act on at once:
+
+- **Open**: a sign-up or product link. Orbit checks each link first; a dead one is replaced with a search.
+- **Copy**: ready text, such as a profile bio, a DM or an application answer.
+- **Email draft**: goes to Gmail as a draft (if connected), or opens your mail app. Orbit never sends email itself.
+- **Remind** and **to-do** steps.
+
+Orbit cannot create accounts or sign in for you. It does the reading and writing so that each sign-up takes a minute.
+
+### Gmail
+
+Settings → **Connect Gmail** gives you a small Google Apps Script with your own key in it. Paste it at script.google.com, run **install** once, and allow it.
+
+- Emails you **star** or label **orbit** (last 30 days) come into Orbit every 10 minutes.
+- Email-draft steps from plans appear in Gmail **Drafts**. Nothing is sent without you.
+- **Connect Gmail → New key** stops an old script from working.
+
+Job review and tailoring use your master resume from the Resume page. Until you save one, Orbit uses the starter resume built into the backend.
 
 ## Signing in
 

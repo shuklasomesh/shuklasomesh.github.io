@@ -97,7 +97,7 @@ before(async () => {
     anthropicKey: 'test', geminiKey: 'test', geminiBase: fakeBase,
     telegramToken: 'TOKEN', telegramOwner: '777', telegramBase: fakeBase,
     fetchImpl: fakeFetch, allowPrivateFetch: true,
-    extra: { hnBase: fakeBase, redditPublicBase: fakeBase },
+    extra: { hnBase: fakeBase, redditPublicBase: fakeBase, stackBase: fakeBase, devBase: fakeBase },
   });
   base = await listen(orbit.server);
 });

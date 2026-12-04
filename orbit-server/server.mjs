@@ -21,13 +21,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDb, makeRepo } from './db.mjs';
-import { createPipeline } from './pipeline.mjs';
+import { createPipeline, resumeOf } from './pipeline.mjs';
 import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
 import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
 import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
+import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.join(here, '..', 'site', 'static', 'orbit');
@@ -162,6 +163,12 @@ export function createOrbit(opts = {}) {
         return send(res, 200, { orbit: true, desk: true, signup: cfg.allowSignup || repo.userCount() === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
       }
 
+      if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
+        if (limited(req, 'gmail', 300, 60 * 60_000)) return fail(res, 429, 'slow down');
+        const r = await gmailKeyed(repo, { path: p, method: M, key: req.headers['x-orbit-key'], body: M === 'POST' ? await readJson(req, 64 * 1024) : null, enqueue: async (u, i) => pipeline.enqueue(u, i) });
+        return send(res, r.status, r.body);
+      }
+
       if ((p === '/api/signup' || p === '/api/login') && M === 'POST') {
         if (limited(req, 'auth', 10, 10 * 60_000)) return fail(res, 429, 'too many attempts, wait a few minutes');
         const { email: raw, password } = await readJson(req);
@@ -187,7 +194,7 @@ export function createOrbit(opts = {}) {
 
       /* ---- items ---- */
       if (p === '/api/items' && M === 'GET') return send(res, 200, repo.list(uid));
-      let m = /^\/api\/items\/([\w-]{8,64})(?:\/(enrich|review|blog))?$/.exec(p);
+      let m = /^\/api\/items\/([\w-]{8,64})(?:\/(enrich|review|blog|plan))?$/.exec(p);
       if (m && !m[2] && M === 'PUT') {
         const body = await readJson(req);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(res, 400, 'item must be an object');
@@ -210,6 +217,13 @@ export function createOrbit(opts = {}) {
         if (!repo.get(uid, m[1])) return fail(res, 404, 'not found');
         return aiCall(res, async () => ({ review: await pipeline.runReview(uid, m[1], jd_text) }));
       }
+      if (m && m[2] === 'plan' && M === 'POST') {
+        if (aiLimited()) return fail(res, 429, 'AI limit reached for this hour');
+        if (!repo.get(uid, m[1])) return fail(res, 404, 'not found');
+        return aiCall(res, async () => ({ plan: await pipeline.runPlan(uid, m[1], { force: true }) }));
+      }
+      if (p === '/api/gmail/setup' && (M === 'GET' || M === 'POST')) { const host = req.headers.host || 'localhost:8787'; const r = await gmailSetup(repo, uid, (cfg.trustProxy ? 'https://' : 'http://') + host, { rotate: M === 'POST' }); return send(res, r.status, r.body); }
+      if (p === '/api/gmail/draft' && M === 'POST') { const r = await gmailDraft(repo, uid, await readJson(req, 32 * 1024)); return send(res, r.status, r.body); }
       if (m && m[2] === 'blog' && M === 'POST') {
         if (aiLimited()) return fail(res, 429, 'AI limit reached for this hour');
         const it = repo.get(uid, m[1]); if (!it) return fail(res, 404, 'not found');
@@ -256,7 +270,7 @@ export function createOrbit(opts = {}) {
       if (p === '/api/resume/versions' && M === 'POST') {
         if (aiLimited()) return fail(res, 429, 'AI limit reached for this hour');
         const { item_id, instructions, jd_text } = await readJson(req, 64 * 1024);
-        const master = repo.getResume(uid); if (!master) return fail(res, 409, 'add your master resume first');
+        const master = await resumeOf(repo, uid);
         const item = item_id ? repo.get(uid, item_id) : null;
         const en = item?.enrich || {};
         const jd = jd_text || [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
@@ -282,7 +296,7 @@ export function createOrbit(opts = {}) {
         const v = repo.getVersion(uid, m[1]); if (!v) return fail(res, 404, 'not found');
         const { instructions } = await readJson(req);
         if (!String(instructions || '').trim()) return fail(res, 400, 'say what to change');
-        const master = repo.getResume(uid); if (!master) return fail(res, 409, 'add your master resume first');
+        const master = await resumeOf(repo, uid);
         const { updated_at, ...mst } = master;
         const item = v.item_id ? repo.get(uid, v.item_id) : null; const en = item?.enrich || {};
         const jd = [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
@@ -304,7 +318,7 @@ export function createOrbit(opts = {}) {
         if (limited(req, 'radar', 6, 60 * 60_000)) return fail(res, 429, 'radar limit reached for this hour');
         return aiCall(res, async () => {
           const r = await scanRadar({ cfg, repo, uid, profile: profileFor(uid), settings: repo.getSetting(uid, 'radar', {}) });
-          return { added: r.added.length, checked: r.checked, errors: r.errors };
+          return { added: r.added.length, checked: r.checked, errors: r.errors, by_source: r.bySource };
         });
       }
 

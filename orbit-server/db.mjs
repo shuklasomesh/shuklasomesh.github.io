@@ -144,6 +144,7 @@ export function makeRepo(db) {
     listVersions: (uid) => q.verList.all(uid).map((r) => ({ ...r, notes: JSON.parse(r.notes) })),
     delVersion: (uid, id) => q.verDel.run(id, uid),
 
+    userByIngestKey(key) { return db.prepare("SELECT user_id AS id FROM settings WHERE key = 'ingest_key' AND value = ?").get(JSON.stringify(key))?.id ?? null; },
     getSetting(uid, key, dflt = null) { const r = q.setGet.get(uid, key); return r ? JSON.parse(r.value) : dflt; },
     setSetting(uid, key, value) { q.setPut.run(uid, key, JSON.stringify(value)); },
 

@@ -7,7 +7,15 @@
 // Every repo call is awaited, so the same code works with node:sqlite (sync) and D1 (async).
 import { readLink, safeFetch, platformOf } from './fetchers.mjs';
 import { claudeJSON, transcribeVideo, NoAI, hasAI } from './ai.mjs';
-import { reviewJob } from './resume.mjs';
+import { reviewJob, normalizeResume } from './resume.mjs';
+import { makePlan, wantsPlan } from './plan.mjs';
+import STARTER from './starter-resume.mjs';
+
+/* The owner's master resume, or the starter one built from the portfolio until they save their own. */
+export async function resumeOf(repo, uid) {
+  const r = await repo.getResume(uid);
+  return r || { ...normalizeResume(STARTER), starter: true };
+}
 
 const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note', 'pain'];
 const MAX_VIDEO = 18_000_000; // Gemini inline limit is 20 MB per request; uploads stay the same size to keep things quick
@@ -43,7 +51,7 @@ export function makeSteps({ repo, cfg }) {
   const net = () => ({ fetchImpl: cfg.fetchImpl, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost });
   const set = (uid, id, patch) => repo.patchServer(uid, id, { enrich: { ...patch, at: new Date().toISOString() } });
   const profileFor = async (uid) => {
-    const r = await repo.getResume(uid);
+    const r = await resumeOf(repo, uid);
     return r?.summary ? `${r.name || 'the owner'}: ${r.headline}. ${r.summary}` : DEFAULT_PROFILE;
   };
 
@@ -107,22 +115,31 @@ export function makeSteps({ repo, cfg }) {
       ai.at = new Date().toISOString();
       await set(uid, id, { ai });
       const kind = now.by === 'me' ? now.kind : ai.kind;
-      return { review: (kind === 'job' || kind === 'lead') && !!(await repo.getResume(uid)), errors: [] };
+      return { review: kind === 'job' || kind === 'lead', errors: [] };
     } catch (e) { return { review: false, errors: [e instanceof NoAI ? e.message : 'AI: ' + e.message] }; }
   }
 
   /* 4. a job gets reviewed against the master resume. Also used directly by "Review this job". */
   async function review(uid, id, jdText) {
-    const item = await repo.get(uid, id); const resume = await repo.getResume(uid);
-    if (!resume) throw Object.assign(new Error('add your resume first'), { status: 409 });
+    const item = await repo.get(uid, id); const resume = await resumeOf(repo, uid);
     if (jdText) await repo.patchServer(uid, id, { enrich: { page_text: String(jdText).slice(0, 15000), jd_pasted: true } });
     const en = (await repo.get(uid, id)).enrich || {};
     const jd = [en.title, en.author && `Company or poster: ${en.author}`, en.location, en.caption, en.page_text, item.text].filter(Boolean).join('\n\n');
     if (jd.trim().length < 40) throw Object.assign(new Error('not enough job text; paste the job description'), { status: 422 });
-    const { updated_at, ...cleanResume } = resume;
+    const { updated_at, starter, ...cleanResume } = resume;
     if (!jdText) await set(uid, id, { status: 'reviewing' });
     const r = await reviewJob(cfg, { resume: cleanResume, jd, url: item.url, source: en.platform });
     return (await repo.patchServer(uid, id, { review: r })).review;
+  }
+
+  /* 5. a plan of executable steps (links checked, text ready to paste). force = the owner pressed "Do it". */
+  async function plan(uid, id, { force = false } = {}) {
+    const item = await repo.get(uid, id); if (!item) return null;
+    if (!force && !wantsPlan(item, item.enrich?.ai)) return null;
+    if (!force) await set(uid, id, { status: 'planning' });
+    const resume = await resumeOf(repo, uid);
+    const p = await makePlan(cfg, { item, profile: await profileFor(uid), resume });
+    return (await repo.patchServer(uid, id, { plan: p })).plan;
   }
 
   async function finish(uid, id, errors = []) { await set(uid, id, { status: errors.length ? 'partial' : 'done', errors }); }
@@ -133,11 +150,12 @@ export function makeSteps({ repo, cfg }) {
     const errors = [...info.errors, ...(await transcribe(uid, id, info))];
     const f = await file(uid, id, errors); errors.push(...f.errors);
     if (f.review) { try { await review(uid, id); } catch (e) { errors.push('Review: ' + e.message); } }
+    if (hasAI(cfg)) { try { await plan(uid, id); } catch (e) { errors.push('Plan: ' + e.message); } }
     await finish(uid, id, errors);
     return errors;
   }
 
-  return { read, transcribe, file, review, finish, runAll };
+  return { read, transcribe, file, review, plan, finish, runAll };
 }
 
 /* Node: a tiny in-memory queue in front of the steps. */
@@ -161,6 +179,6 @@ export function createPipeline({ repo, cfg, log = () => {} }) {
   return {
     enqueue(uid, id) { const key = uid + ':' + id; if (running.has(key) || queue.some(([u, i]) => u === uid && i === id)) return; queue.push([uid, id]); pump(); },
     idle: () => (!active && !queue.length ? Promise.resolve() : new Promise((r) => idleWaiters.push(r))),
-    run: steps.runAll, runReview: steps.review,
+    run: steps.runAll, runReview: steps.review, runPlan: steps.plan,
   };
 }

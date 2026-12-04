@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>Orbit</title>
-<meta name="theme-color" content="#1C1A16">
+<meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1115" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/orbit/manifest.webmanifest">
 <link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -44,8 +45,12 @@
 <div class="wrap" id="app" hidden>
   <header class="top">
     <div class="brand">
-      <h1><span class="orb" aria-hidden="true"></span>Orbit<em>.</em></h1>
+      <h1><span class="orb" aria-hidden="true"></span><span>Orbit<em>.</em></span></h1>
       <div class="sub" id="today-line"></div>
+    </div>
+    <div class="m-top">
+      <button class="icon" id="m-ask" type="button" aria-label="Ask Orbit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
+      <button class="icon" id="m-menu" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h9"/></svg></button>
     </div>
     <div class="top-actions">
       <span class="pill" id="mode-pill">local</span>
@@ -89,6 +94,7 @@
   <p class="muted" id="s-status" style="font-size:.85rem"></p>
   <p class="muted" style="font-size:.85rem">Desktop bookmarklet: drag to your bookmarks bar, click it on any page. <a class="bm" id="bm" href="#">+ Orbit</a></p>
   <div class="row">
+    <button class="btn ghost small" id="s-gmail" type="button" hidden>Connect Gmail</button>
     <button class="btn ghost small" id="s-tg" type="button" hidden>Connect Telegram</button>
     <button class="btn ghost small" id="s-import" type="button">Import JSON</button>
     <button class="btn ghost small" id="s-clear" type="button">Use this browser only</button>
@@ -101,7 +107,10 @@
 <dialog id="review" class="wide"><button class="x" data-close aria-label="Close">×</button><div id="review-body"></div></dialog>
 <dialog id="blog" class="wide"><button class="x" data-close aria-label="Close">×</button><div id="blog-body"></div></dialog>
 
-<button class="fab" id="fab" type="button" aria-label="Save something" hidden>+</button>
+<div class="cap-back" id="cap-back"></div>
+<button class="fab" id="fab" type="button" aria-label="Save something" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="sheet" id="sheet" hidden><div class="sheet-back" data-close-sheet></div><div class="sheet-card" role="dialog" aria-modal="true"><div class="grab" data-close-sheet></div><div id="sheet-body"></div></div></div>
+<dialog id="gmail" class="wide"><button class="x" data-close aria-label="Close">×</button><div id="gmail-body"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/orbit/app.js"></script>
 </body>

@@ -79,6 +79,7 @@ export function makeD1Repo(DB) {
     async listVersions(uid) { return (await all('SELECT id, item_id, label, notes, created_at FROM resume_versions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC', uid)).map((r) => ({ ...r, notes: JSON.parse(r.notes) })); },
     delVersion: (uid, id) => run('DELETE FROM resume_versions WHERE id = ? AND user_id = ?', id, uid),
 
+    async userByIngestKey(key) { return (await one("SELECT user_id AS id FROM settings WHERE key = 'ingest_key' AND value = ?", JSON.stringify(key)))?.id ?? null; },
     async getSetting(uid, key, dflt = null) { const r = await one('SELECT value FROM settings WHERE user_id = ? AND key = ?', uid, key); return r ? JSON.parse(r.value) : dflt; },
     setSetting: (uid, key, value) => run('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value', uid, key, JSON.stringify(value)),
 
@@ -86,6 +87,15 @@ export function makeD1Repo(DB) {
       return (await all(`SELECT id, user_id, data FROM items WHERE json_extract(data, '$.remind_at') IS NOT NULL
         AND json_extract(data, '$.remind_at') <= ? AND json_extract(data, '$.remind_sent_for') IS NOT json_extract(data, '$.remind_at')
         AND json_extract(data, '$.status') NOT IN ('done', 'archived')`, nowIso)).map((r) => ({ id: r.id, user_id: r.user_id, data: JSON.parse(r.data) }));
+    },
+
+    /* items whose AI step failed because Gemini was busy, less than two days old, tried fewer than three times */
+    async retryable() {
+      return (await all(`SELECT id, user_id, json_extract(data, '$.enrich.retries') AS retries FROM items
+        WHERE json_extract(data, '$.enrich.status') = 'partial'
+        AND (json_extract(data, '$.enrich.errors') LIKE '%busy%' OR json_extract(data, '$.enrich.errors') LIKE '%demand%' OR json_extract(data, '$.enrich.errors') LIKE '%overloaded%')
+        AND COALESCE(json_extract(data, '$.enrich.retries'), 0) < 3
+        AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') LIMIT 5`));
     },
 
     /* rate limit: true when over the limit */

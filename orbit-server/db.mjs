@@ -1,0 +1,161 @@
+// Orbit database: one SQLite file. Users, items (JSON), full-text search, resumes, settings.
+import { DatabaseSync } from 'node:sqlite';
+
+// Keys inside an item that only the server writes. A client PUT can never overwrite them.
+export const SERVER_KEYS = ['enrich', 'review', 'remind_sent_for'];
+
+export function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      pass_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE TABLE IF NOT EXISTS items (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      data TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS items_user_created ON items (user_id, created_at DESC);
+    CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(item_id UNINDEXED, user_id UNINDEXED, body, tokenize = 'porter unicode61');
+    CREATE TABLE IF NOT EXISTS resumes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      data TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE TABLE IF NOT EXISTS resume_versions (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_id TEXT,
+      label TEXT NOT NULL,
+      data TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      key TEXT NOT NULL,
+      value TEXT NOT NULL,
+      PRIMARY KEY (user_id, key)
+    );
+  `);
+  return db;
+}
+
+/* Everything searchable about an item, as one block of text. */
+export function searchText(d) {
+  const e = d.enrich || {}, r = d.review || {}, rad = e.radar || {};
+  return [
+    d.title, d.text, d.summary, d.url, d.kind, d.next_action, d.notes, (d.tags || []).join(' '),
+    e.title, e.author, e.caption, e.description, e.summary, (e.key_points || []).join('\n'), e.on_screen_text, e.transcript,
+    (e.page_text || '').slice(0, 6000), e.ai?.summary, (e.ai?.tags || []).join(' '),
+    r.role, r.company, rad.pain, rad.how_i_would_solve, rad.blog_title,
+  ].filter(Boolean).join('\n');
+}
+
+export function makeRepo(db) {
+  const q = {
+    userCount: db.prepare('SELECT COUNT(*) AS n FROM users'),
+    firstUser: db.prepare('SELECT id FROM users ORDER BY id LIMIT 1'),
+    userByEmail: db.prepare('SELECT id, pass_hash FROM users WHERE email = ?'),
+    addUser: db.prepare('INSERT INTO users (email, pass_hash) VALUES (?, ?)'),
+    list: db.prepare('SELECT id, data FROM items WHERE user_id = ? ORDER BY created_at DESC, rowid DESC'),
+    get: db.prepare('SELECT data FROM items WHERE id = ? AND user_id = ?'),
+    owner: db.prepare('SELECT user_id FROM items WHERE id = ?'),
+    count: db.prepare('SELECT COUNT(*) AS n FROM items WHERE user_id = ?'),
+    insert: db.prepare('INSERT INTO items (id, user_id, data) VALUES (?, ?, ?)'),
+    update: db.prepare("UPDATE items SET data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?"),
+    del: db.prepare('DELETE FROM items WHERE id = ? AND user_id = ?'),
+    ftsDel: db.prepare('DELETE FROM items_fts WHERE item_id = ?'),
+    ftsAdd: db.prepare('INSERT INTO items_fts (item_id, user_id, body) VALUES (?, ?, ?)'),
+    search: db.prepare(`SELECT item_id AS id, snippet(items_fts, 2, '[', ']', ' … ', 14) AS snip, bm25(items_fts) AS rank
+      FROM items_fts WHERE items_fts MATCH ? AND user_id = ? ORDER BY rank LIMIT ?`),
+    resumeGet: db.prepare('SELECT data, updated_at FROM resumes WHERE user_id = ?'),
+    resumeSet: db.prepare(`INSERT INTO resumes (user_id, data) VALUES (?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`),
+    verAdd: db.prepare('INSERT INTO resume_versions (id, user_id, item_id, label, data, notes) VALUES (?, ?, ?, ?, ?, ?)'),
+    verSet: db.prepare('UPDATE resume_versions SET data = ?, notes = ?, label = ? WHERE id = ? AND user_id = ?'),
+    verGet: db.prepare('SELECT id, item_id, label, data, notes, created_at FROM resume_versions WHERE id = ? AND user_id = ?'),
+    verList: db.prepare('SELECT id, item_id, label, notes, created_at FROM resume_versions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC'),
+    verDel: db.prepare('DELETE FROM resume_versions WHERE id = ? AND user_id = ?'),
+    setGet: db.prepare('SELECT value FROM settings WHERE user_id = ? AND key = ?'),
+    setPut: db.prepare('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value'),
+    dueReminders: db.prepare(`SELECT id, user_id, data FROM items WHERE json_extract(data, '$.remind_at') IS NOT NULL
+      AND json_extract(data, '$.remind_at') <= ?
+      AND json_extract(data, '$.remind_sent_for') IS NOT json_extract(data, '$.remind_at')
+      AND json_extract(data, '$.status') NOT IN ('done', 'archived')`),
+  };
+
+  const index = (id, uid, d) => { q.ftsDel.run(id); q.ftsAdd.run(id, uid, searchText(d)); };
+
+  return {
+    q,
+    userCount: () => q.userCount.get().n,
+    firstUserId: () => q.firstUser.get()?.id ?? null,
+    list: (uid) => q.list.all(uid).map((r) => ({ ...JSON.parse(r.data), id: r.id })),
+    get(uid, id) { const r = q.get.get(id, uid); return r ? { ...JSON.parse(r.data), id } : null; },
+    count: (uid) => q.count.get(uid).n,
+
+    /* A write from the browser: keeps the server-owned keys from what is stored. */
+    putFromClient(uid, id, body) {
+      const own = q.owner.get(id);
+      if (own && own.user_id !== uid) return { ok: false, status: 409 };
+      const prev = own ? JSON.parse(q.get.get(id, uid).data) : {};
+      const data = { ...body, id };
+      for (const k of SERVER_KEYS) { if (k in prev) data[k] = prev[k]; else delete data[k]; }
+      const s = JSON.stringify(data);
+      if (own) q.update.run(s, id, uid); else q.insert.run(id, uid, s);
+      index(id, uid, data);
+      return { ok: true, created: !own, data };
+    },
+
+    /* A write from the server itself: only the server-owned keys change. */
+    patchServer(uid, id, patch) {
+      const r = q.get.get(id, uid); if (!r) return null;
+      const data = JSON.parse(r.data);
+      for (const [k, v] of Object.entries(patch)) {
+        if (!SERVER_KEYS.includes(k)) throw new Error('not a server key: ' + k);
+        data[k] = k === 'enrich' && v && typeof v === 'object' ? { ...(data.enrich || {}), ...v } : v;
+      }
+      q.update.run(JSON.stringify(data), id, uid);
+      index(id, uid, data);
+      return { ...data, id };
+    },
+
+    /* The server creating an item (Telegram, radar). */
+    insertServer(uid, data) {
+      q.insert.run(data.id, uid, JSON.stringify(data));
+      index(data.id, uid, data);
+      return data;
+    },
+
+    del(uid, id) { const r = q.del.run(id, uid); if (r.changes) q.ftsDel.run(id); },
+
+    /* Keyword search over everything. words: plain words; any=true means OR. */
+    search(uid, words, { any = false, limit = 20 } = {}) {
+      const toks = [...new Set(words.flatMap((w) => String(w).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []))].filter((t) => t.length > 1).slice(0, 24);
+      if (!toks.length) return [];
+      const match = toks.map((t) => `"${t}"*`).join(any ? ' OR ' : ' ');
+      try { return q.search.all(match, uid, limit); } catch { return []; }
+    },
+
+    getResume(uid) { const r = q.resumeGet.get(uid); return r ? { ...JSON.parse(r.data), updated_at: r.updated_at } : null; },
+    setResume(uid, data) { const { updated_at, ...clean } = data; q.resumeSet.run(uid, JSON.stringify(clean)); },
+    addVersion(uid, v) { q.verAdd.run(v.id, uid, v.item_id ?? null, v.label, JSON.stringify(v.data), JSON.stringify(v.notes || [])); return v; },
+    setVersion(uid, id, data, notes, label) { return q.verSet.run(JSON.stringify(data), JSON.stringify(notes || []), label, id, uid).changes > 0; },
+    getVersion(uid, id) { const r = q.verGet.get(id, uid); return r ? { ...r, data: JSON.parse(r.data), notes: JSON.parse(r.notes) } : null; },
+    listVersions: (uid) => q.verList.all(uid).map((r) => ({ ...r, notes: JSON.parse(r.notes) })),
+    delVersion: (uid, id) => q.verDel.run(id, uid),
+
+    getSetting(uid, key, dflt = null) { const r = q.setGet.get(uid, key); return r ? JSON.parse(r.value) : dflt; },
+    setSetting(uid, key, value) { q.setPut.run(uid, key, JSON.stringify(value)); },
+
+    dueReminders: (nowIso) => q.dueReminders.all(nowIso).map((r) => ({ id: r.id, user_id: r.user_id, data: JSON.parse(r.data) })),
+  };
+}

@@ -1,0 +1,710 @@
+// Orbit: the app. Works alone in the browser (rules only), or with your Orbit server for
+// sign-in, transcripts, job reviews, tailored resumes, Ask, reminders and the radar.
+import { triage, playbookFor, KINDS } from './triage.js';
+
+/* ================= helpers ================= */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const todayISO = () => ymd(new Date());
+const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let toastT;
+const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2800); };
+const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
+async function sha256(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+const copy = async (text, what = 'Copied') => { try { await navigator.clipboard.writeText(text); toast(what + '.'); } catch { toast('Copy was blocked; select the text and copy it.'); } };
+const when = (iso) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const localInput = (iso) => { const d = iso ? new Date(iso) : new Date(Date.now() + 3600e3); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+/* ================= config + storage ================= */
+let cfg = LS.get('desk.cfg', {});   // { api, ai } or {} for this browser only (keys kept from the Desk days)
+let items = [];
+let server = null;                  // { signup, ai, transcribe, telegram, reddit }
+const useApi = () => typeof cfg.api === 'string';
+const token = () => localStorage.getItem('desk.token');
+const aiOn = () => useApi() && !!server?.ai && cfg.ai !== false;
+
+async function api(path, opts = {}) {
+  const r = await fetch(cfg.api + path, { ...opts, headers: { 'content-type': 'application/json', ...(token() ? { authorization: 'Bearer ' + token() } : {}), ...(opts.headers || {}) } });
+  const text = await r.text(); let body = null; try { body = text ? JSON.parse(text) : null; } catch {}
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/signup') { localStorage.removeItem('desk.token'); showGate(); throw new Error('Signed out'); }
+  if (!r.ok) throw new Error(body?.error || 'The server said ' + r.status);
+  return body;
+}
+async function probe(base, ms = 5000) {
+  try { const r = await fetch(base + '/api/health', { signal: AbortSignal.timeout(ms) }); const j = await r.json(); return j && (j.orbit || j.desk) ? j : null; } catch { return null; }
+}
+
+const store = {
+  async list() { return useApi() ? api('/api/items') : LS.get('desk.items', []); },
+  async put(item) {
+    item.updated_at = new Date().toISOString();
+    if (useApi()) { try { await api('/api/items/' + encodeURIComponent(item.id), { method: 'PUT', body: JSON.stringify(item) }); } catch (e) { if (e.message !== 'Signed out') toast('Not saved: ' + e.message); } }
+    else LS.set('desk.items', items);
+  },
+  async del(id) {
+    if (useApi()) { try { await api('/api/items/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { if (e.message !== 'Signed out') toast('Not deleted: ' + e.message); } }
+    else LS.set('desk.items', items);
+  },
+};
+const byId = (id) => items.find((x) => x.id === id);
+
+/* ================= gate: sign up / sign in ================= */
+let gateMode = 'in';
+function showGate() {
+  $('#app').hidden = true; $('#gate').hidden = false;
+  const remote = useApi(), hasLocal = !!LS.get('desk.lock', null), canSignUp = remote ? !!server?.signup : true;
+  if (!remote && !hasLocal) gateMode = 'up';
+  if (remote && canSignUp && !LS.get('desk.seen', false)) gateMode = 'up';
+  if (remote && !canSignUp) gateMode = 'in';
+  $('#gate-mode').textContent = remote ? (server ? 'Your Orbit server' : 'Orbit server not reachable') : 'This browser only';
+  $('#f-email').hidden = !remote; $('#f-pass2').hidden = gateMode !== 'up';
+  $('#g-pass-label').textContent = remote ? 'Password' : 'Passcode';
+  $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Create my account' : 'Create passcode') : (remote ? 'Sign in' : 'Unlock');
+  $('#g-switch').textContent = gateMode === 'up' ? 'I already have one' : (remote ? 'Create an account instead' : 'Reset passcode (keeps data)');
+  $('#g-switch').hidden = remote ? (gateMode === 'in' && !canSignUp) : !hasLocal;
+  $('#gate-lede').textContent = gateMode === 'up'
+    ? (remote ? 'Create your account. Sign-ups close after the first one.' : 'Set a passcode for this browser. It keeps casual eyes out. For a real account, sync and the AI features, connect your Orbit server.')
+    : 'Your second brain. Links, reels, jobs and thoughts in; next actions out.';
+  $('#g-err').textContent = '';
+  setTimeout(() => (remote ? $('#g-email') : $('#g-pass')).focus(), 50);
+}
+$('#g-switch').onclick = () => {
+  if (!useApi() && gateMode === 'in') { if (!confirm('Reset the passcode for this browser? Your items stay.')) return; localStorage.removeItem('desk.lock'); }
+  gateMode = gateMode === 'up' ? 'in' : 'up'; showGate();
+};
+$('#g-settings').onclick = openSettings;
+$('#gate-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const pass = $('#g-pass').value, pass2 = $('#g-pass2').value, email = $('#g-email').value.trim();
+  const err = (m) => { $('#g-err').textContent = m; $('.gate-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); };
+  if (gateMode === 'up' && pass !== pass2) return err("They don't match.");
+  if (!useApi()) {
+    if (gateMode === 'up') { const salt = uid(); LS.set('desk.lock', { salt, hash: await sha256(salt + pass) }); sessionStorage.setItem('desk.open', '1'); return enter(); }
+    const lock = LS.get('desk.lock', null);
+    if (lock && (await sha256(lock.salt + pass)) === lock.hash) { sessionStorage.setItem('desk.open', '1'); return enter(); }
+    return err('Wrong passcode.');
+  }
+  try {
+    const r = await api(gateMode === 'up' ? '/api/signup' : '/api/login', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
+    localStorage.setItem('desk.token', r.token); LS.set('desk.seen', true); enter();
+  } catch (x) { err(x.message === 'Failed to fetch' ? 'Could not reach the Orbit server at ' + (cfg.api || 'this site') + '.' : x.message); }
+};
+$('#b-lock').onclick = () => { localStorage.removeItem('desk.token'); sessionStorage.removeItem('desk.open'); gateMode = 'in'; showGate(); };
+
+/* ================= capture ================= */
+let freshIds = new Set();
+async function capture(raw) {
+  const made = triage(raw);
+  if (!made.length) return;
+  const fresh = [];
+  for (const t of made) {
+    const item = { id: uid(), ...t, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
+    items.unshift(item); fresh.push(item.id);
+    await store.put(item);
+  }
+  freshIds = new Set(fresh);
+  if (!['inbox', 'today'].includes(current)) select('inbox'); else render();
+  $('#capture').classList.remove('flash'); void $('#capture').offsetWidth; $('#capture').classList.add('flash');
+  const r = made.find((m) => m.remind_at);
+  toast(made.length > 1 ? `Saved ${made.length} items` : r ? `Reminder set for ${when(r.remind_at)}` : `Saved as ${made[0].kind}: ${made[0].next_action}`);
+  if (made.some((m) => m.remind_at)) askNotify();
+  if (useApi() && made.some((m) => m.url)) watch();
+}
+$('#capture').onsubmit = (e) => { e.preventDefault(); const v = $('#cap-text').value; if (!v.trim()) return; $('#cap-text').value = ''; capture(v); };
+$('#cap-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#capture').requestSubmit(); } });
+
+/* ---- voice: server transcription (best for Hinglish), else the browser's own speech recognition ---- */
+let rec = null, chunks = [], speech = null;
+$('#mic').onclick = async () => {
+  const mic = $('#mic'), box = $('#cap-text'), label = $('#cap-thinking');
+  const append = (t) => { box.value = (box.value ? box.value.trimEnd() + ' ' : '') + t.trim(); box.focus(); };
+  if (rec) { rec.stop(); return; }
+  if (speech) { speech.stop(); return; }
+  if (useApi() && server?.transcribe && navigator.mediaDevices && window.MediaRecorder) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunks = []; rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop()); mic.classList.remove('on'); rec = null;
+        label.textContent = 'writing it down'; label.hidden = false;
+        try {
+          const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+          const r = await fetch(cfg.api + '/api/voice', { method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': blob.type.split(';')[0] }, body: blob });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error); append(j.text);
+        } catch (e) { toast('Could not transcribe: ' + e.message); }
+        label.hidden = true;
+      };
+      rec.start(); mic.classList.add('on'); label.textContent = 'listening, tap to stop'; label.hidden = false;
+    } catch { toast('Microphone permission is needed.'); }
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Voice needs Chrome, or your Orbit server with transcription on.');
+  speech = new SR(); speech.lang = LS.get('desk.voiceLang', 'en-IN'); speech.interimResults = false; speech.continuous = true;
+  speech.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) append(e.results[i][0].transcript); };
+  speech.onend = () => { speech = null; mic.classList.remove('on'); label.hidden = true; };
+  speech.onerror = (e) => toast('Voice: ' + e.error);
+  speech.start(); mic.classList.add('on'); label.textContent = 'listening, tap to stop'; label.hidden = false;
+};
+
+/* ================= the server's work shows up as it finishes ================= */
+const WORKING = ['reading', 'transcribing', 'thinking', 'reviewing'];
+const working = (i) => useApi() && i.url && (!i.enrich || WORKING.includes(i.enrich.status)) && Date.now() - Date.parse(i.created_at || 0) < 15 * 60e3;
+const STATUS = { reading: 'reading the link', transcribing: 'watching the video', thinking: 'filing it', reviewing: 'reviewing the job' };
+
+/* Claude's filing goes into the visible fields once, unless you already changed them yourself. */
+function applyAI(i) {
+  const ai = i.enrich?.ai; if (!ai || i.ai_applied === ai.at) return false;
+  if (i.by === 'me') { if (!i.summary) i.summary = ai.summary; }
+  else {
+    Object.assign(i, { kind: KINDS.includes(ai.kind) ? ai.kind : i.kind, title: ai.title || i.title, summary: ai.summary || i.summary, next_action: ai.next_action || i.next_action, actions: ai.actions?.length ? ai.actions : i.actions, priority: ai.priority || i.priority, due: ai.due ?? i.due, tags: ai.tags?.length ? ai.tags : i.tags, by: 'claude' });
+    if ((i.kind === 'job' || i.kind === 'lead') && !i.stage) i.stage = 'saved';
+    if (!(i.kind === 'job' || i.kind === 'lead')) i.stage = null;
+  }
+  i.ai_applied = ai.at; i.done_steps = i.by === 'claude' ? [] : i.done_steps;
+  return true;
+}
+let watching = false;
+async function watch() {
+  if (watching) return; watching = true;
+  try {
+    for (let round = 0; round < 120; round++) {
+      const pending = items.filter(working).slice(0, 12);
+      if (!pending.length) break;
+      await sleep(round < 5 ? 2500 : 5000);
+      for (const p of pending) {
+        let fresh; try { fresh = await api('/api/items/' + encodeURIComponent(p.id)); } catch { continue; }
+        const idx = items.findIndex((x) => x.id === p.id); if (idx < 0) continue;
+        const before = JSON.stringify(items[idx].enrich) + JSON.stringify(items[idx].review);
+        items[idx] = { ...items[idx], enrich: fresh.enrich, review: fresh.review };
+        const changed = applyAI(items[idx]);
+        if (changed) await store.put(items[idx]);
+        if (changed || before !== JSON.stringify(items[idx].enrich) + JSON.stringify(items[idx].review)) refreshCard(items[idx].id);
+      }
+    }
+  } finally { watching = false; render(); }
+}
+
+/* ================= views ================= */
+const TABS = [['today', 'Today'], ['inbox', 'Inbox'], ['jobs', 'Jobs'], ['library', 'Library'], ['ideas', 'Ideas'], ['decisions', 'Decisions & views'], ['radar', 'Radar'], ['all', 'All']];
+const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']];
+const open = (i) => !['done', 'archived'].includes(i.status);
+const isJob = (i) => i.kind === 'job' || i.kind === 'lead';
+const FILTERS = {
+  today: (i) => open(i) && i.kind !== 'pain' && ((i.status !== 'kept' && ((i.due && i.due <= todayISO()) || i.priority === 1)) || (i.remind_at && i.remind_at.slice(0, 10) <= todayISO())) && !(i.stage && ['offer', 'closed'].includes(i.stage)),
+  inbox: (i) => i.status === 'inbox' && i.kind !== 'pain',
+  jobs: (i) => isJob(i) && i.status !== 'archived',
+  library: (i) => ['learn', 'read', 'tool'].includes(i.kind) && i.status !== 'archived',
+  ideas: (i) => ['idea', 'note'].includes(i.kind) && open(i),
+  decisions: (i) => i.kind === 'decision' && i.status !== 'archived',
+  radar: (i) => i.kind === 'pain' && i.status !== 'archived',
+  all: () => true,
+};
+let current = location.hash.slice(1) || 'today';
+if (current === 'learn') current = 'library';
+if (!FILTERS[current]) current = 'today';
+let query = '', serverHits = null;
+
+function buildTabs() {
+  const nav = $('#tabs'); $$('button', nav).forEach((b) => b.remove());
+  TABS.forEach(([k, label]) => {
+    const b = document.createElement('button');
+    b.role = 'tab'; b.dataset.k = k; b.setAttribute('aria-selected', String(k === current));
+    b.innerHTML = `${label}<span class="n"></span>`; b.onclick = () => select(k);
+    nav.insertBefore(b, $('#ink-bar'));
+  });
+}
+function moveInk() {
+  const b = $(`#tabs button[data-k="${current}"]`); if (!b) return;
+  const bar = $('#ink-bar'); bar.style.left = b.offsetLeft + 'px'; bar.style.width = b.offsetWidth + 'px';
+  const nav = $('#tabs'); if (b.offsetLeft < nav.scrollLeft || b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: b.offsetLeft - 24, behavior: 'smooth' });
+}
+function select(k) {
+  current = k; history.replaceState(null, '', '#' + k);
+  $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k)));
+  $('#search-wrap').hidden = !['all', 'library'].includes(k);
+  $('#search').placeholder = k === 'library' ? 'Search reels, videos, articles and tools (words in the video count too)' : 'Search everything you saved';
+  render(); moveInk();
+}
+
+function dueChip(i) {
+  if (!i.due) return '';
+  const t = todayISO(); const cls = i.due < t ? 'late' : i.due === t ? 'today' : '';
+  const label = i.due < t ? 'overdue ' + i.due : i.due === t ? 'today' : i.due === addDays(1) ? 'tomorrow' : i.due;
+  return `<span class="due ${cls}">${esc(label)}</span>`;
+}
+
+function mediaBlock(i) {
+  const e = i.enrich || {}; if (!e.embed) return e.thumb && i.kind !== 'pain' ? `<div class="media yt" style="aspect-ratio:1.91/1;max-width:420px"><img src="${esc(e.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>` : '';
+  const yt = e.platform === 'youtube';
+  return `<div class="media ${yt ? 'yt' : 'ig'}" data-embed="${esc(e.embed)}">
+    ${e.thumb ? `<img src="${esc(e.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+    <button class="play" data-act="play" aria-label="Play here"></button></div>`;
+}
+
+function card(i, idx, mode = 'list') {
+  const e = i.enrich || {}; const compact = mode === 'board';
+  const kindSel = `<select class="kind" data-act="kind" aria-label="Type" style="--k:var(--k-${i.kind})">${KINDS.map((k) => `<option ${k === i.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
+  const title = i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>` : esc(i.title);
+  const steps = (i.actions || []).map((s, n) => `<li><label><input type="checkbox" data-act="step" data-n="${n}" ${i.done_steps?.includes(n) ? 'checked' : ''}><span class="t">${esc(s)}</span></label></li>`).join('');
+  const stageSel = isJob(i) ? `<select class="btn ghost small" data-act="stage" aria-label="Stage">${STAGES.map(([k, l]) => `<option value="${k}" ${k === i.stage ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '';
+  const rv = i.review;
+  const verdict = rv ? `<div class="verdict"><span class="v v-${rv.verdict}">${esc(rv.verdict)}</span><span>fit ${rv.fit_score}</span><span class="fit"><i style="width:${rv.fit_score}%"></i></span></div>${compact ? '' : `<p class="summary">${esc(rv.verdict_reason)}</p>`}` : '';
+  const rad = e.radar;
+  const radarBody = rad ? `<p class="summary"><span class="sev">${'●'.repeat(rad.severity)}${'○'.repeat(3 - rad.severity)} ${esc(rad.where)} · ${rad.comments ?? 0} comments</span></p>
+    <p class="summary"><b>Who:</b> ${esc(rad.who)}</p><p class="summary"><b>How I'd solve it:</b> ${esc(rad.how_i_would_solve)}</p>
+    <details class="more"><summary>Blog outline and a helpful reply</summary><pre>${esc((rad.blog_outline || []).map((x, n) => `${n + 1}. ${x}`).join('\n'))}\n\nReply:\n${esc(rad.helpful_reply)}</pre></details>` : '';
+  const kp = !compact && e.key_points?.length ? `<ul class="kp">${e.key_points.slice(0, 14).map((k, n) => `<li style="animation-delay:${n * 0.03}s">${esc(k)}</li>`).join('')}</ul>` : '';
+  const more = !compact && (e.transcript || e.on_screen_text || e.caption) && i.kind !== 'pain'
+    ? `<details class="more"><summary>${e.transcript ? 'Transcript, on-screen text and caption' : 'Caption'}</summary><pre>${esc([e.on_screen_text && 'On screen:\n' + e.on_screen_text, e.transcript && 'Said:\n' + e.transcript, e.caption && 'Caption:\n' + e.caption].filter(Boolean).join('\n\n'))}</pre></details>` : '';
+  const summary = i.summary || e.ai?.summary || e.summary || '';
+  const work = working(i) ? `<span class="work">${esc(STATUS[i.enrich?.status] || 'reading the link')}</span>` : '';
+  const problems = e.status === 'partial' && e.errors?.length && !compact ? `<p class="problems">${esc(e.errors.join(' · '))}</p>` : '';
+  const jobBtns = isJob(i) ? `<button class="btn small ${rv ? '' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
+  const radarBtns = rad ? `<button class="btn small" data-act="blog">Draft blog post</button><button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
+  return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
+    ${i.status === 'inbox' && mode === 'list' ? `<span class="stamp">${esc(i.kind)}</span>` : ''}
+    <div class="meta">${kindSel}<span>${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}<span class="by ${i.by === 'claude' ? 'ai' : ''}">${i.by === 'claude' ? 'claude' : i.by === 'me' ? 'me' : i.by === 'radar' ? 'radar' : 'rules'}</span>${work}</div>
+    <h3>${title}</h3>
+    ${verdict}
+    ${summary && !rad ? `<p class="summary">${esc(summary)}</p>` : rad ? `<p class="summary">${esc(summary)}</p>` : ''}
+    ${radarBody}
+    ${mode !== 'board' ? mediaBlock(i) : ''}
+    ${kp}${more}${problems}
+    <div class="next"><span class="arrow">→</span><span class="txt" contenteditable="true" spellcheck="false" data-act="next">${esc(i.next_action)}</span></div>
+    ${compact || mode === 'lib' ? '' : `<ul class="steps">${steps}</ul>`}
+    <div class="bar">
+      ${i.status === 'inbox' ? '<button class="btn small ghost" data-act="accept">Keep</button>' : ''}
+      ${jobBtns}${radarBtns}${stageSel}
+      <button class="btn ghost small" data-act="done">${i.kind === 'decision' ? 'Settled' : 'Done'}</button>
+      <button class="btn ghost small" data-act="snooze" title="Push 3 days">+3d</button>
+      <button class="btn ghost small" data-act="remind" title="Remind me">⏰</button>
+      <span class="sp"></span>
+      ${(i.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join(' ')}
+      ${useApi() && i.url ? '<button class="linkish" data-act="enrich" title="Read the link again">refresh</button>' : ''}
+      <button class="linkish" data-act="archive">archive</button>
+      <button class="linkish" data-act="delete">delete</button>
+    </div>
+  </article>`;
+}
+function refreshCard(id) {
+  const el = $(`.card[data-id="${CSS.escape(id)}"]`); const i = byId(id);
+  if (!el || !i) return;
+  if (el.querySelector('iframe')) return; // never interrupt a playing video
+  const mode = el.closest('.board') ? 'board' : el.closest('.lib') ? 'lib' : 'list';
+  const tmp = document.createElement('div'); tmp.innerHTML = card(i, 0, mode);
+  const next = tmp.firstElementChild; next.style.animation = 'none'; el.replaceWith(next);
+  if (mode === 'board') wireBoard();
+}
+
+const EMPTY = {
+  today: ['Nothing due.', 'Save a job link or a reel; when something needs you, it shows up here.'],
+  inbox: ['Inbox zero.', 'Everything you save lands here first. Keep it, change its type, or archive it.'],
+  jobs: ['No jobs yet.', 'Paste a LinkedIn post, or a Naukri, Wellfound, Uplers or Upwork link. With your server on, each one gets a review against your resume.'],
+  library: ['Nothing saved to learn from yet.', 'Share a reel, a YouTube video, an article or a GitHub repo. With your server on, what the video says becomes searchable.'],
+  ideas: ['No ideas parked.', 'Type or say "idea: ..." and save it.'],
+  decisions: ['No decisions logged.', 'Write what you decided and why. Future you will thank you.'],
+  radar: ['No pain points yet.', 'Scan Reddit and Hacker News for problems you can solve, then turn the best ones into blog posts.'],
+  all: ['Empty.', 'Start with the box above.'],
+};
+
+function render() {
+  const view = $('#view');
+  $$('#tabs button').forEach((b) => { const n = items.filter(FILTERS[b.dataset.k]).length; b.querySelector('.n').textContent = n || ''; });
+  weekStrip();
+  let list = items.filter(FILTERS[current]);
+  if (['all', 'library'].includes(current) && query) {
+    if (serverHits) { const order = new Map(serverHits.map((h, n) => [h.id, n])); list = list.filter((i) => order.has(i.id)).sort((a, b) => order.get(a.id) - order.get(b.id)); }
+    else { const q = query.toLowerCase(); list = list.filter((i) => [i.title, i.text, i.summary, i.next_action, i.kind, ...(i.tags || []), i.enrich?.caption, i.enrich?.transcript, i.enrich?.on_screen_text, ...(i.enrich?.key_points || [])].join(' ').toLowerCase().includes(q)); }
+  }
+  if (current === 'today') list.sort((a, b) => (a.remind_at || a.due || '9').localeCompare(b.remind_at || b.due || '9') || a.priority - b.priority);
+  if (current === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
+
+  if (current === 'jobs') {
+    view.innerHTML = `<div class="board">${STAGES.map(([k, l]) => {
+      const col = list.filter((i) => (i.stage || 'saved') === k);
+      return `<section class="col" data-stage="${k}"><h4>${l}<span>${col.length}</span></h4><div class="list">${col.map((i, n) => card(i, n, 'board')).join('')}</div></section>`;
+    }).join('')}</div>`;
+    wireBoard();
+  } else {
+    const head = current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : '';
+    const body = list.length
+      ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
+      : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
+    view.innerHTML = head + body;
+    if (current === 'decisions') wireDecisionForm();
+    if (current === 'radar') wireRadar();
+  }
+  freshIds = new Set();
+}
+
+function weekStrip() {
+  const since = Date.now() - 7 * 864e5;
+  const n = (f) => items.filter(f).length;
+  $('#week').innerHTML = [
+    [n((i) => Date.parse(i.created_at) > since), 'saved this week'],
+    [n((i) => (i.timeline || []).some((t) => t.type === 'applied' && Date.parse(t.at) > since) || (i.applied_at && Date.parse(i.applied_at) > since)), 'applied this week'],
+    [n((i) => i.done_at && Date.parse(i.done_at) > since), 'done this week'],
+    [n((i) => open(i) && i.due && i.due < todayISO()), 'overdue'],
+  ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+}
+
+/* ---- decisions ---- */
+function decisionForm() {
+  return `<form class="decision-form" id="dform">
+    <div class="field" style="margin:0"><label for="d-what">I decided / my view</label><input id="d-what" required placeholder="e.g. Apply only to remote roles with Java or AI in the stack"></div>
+    <div class="two">
+      <div class="field" style="margin:0"><label for="d-why">Because</label><input id="d-why" placeholder="the one-line reason"></div>
+      <div class="field" style="margin:0"><label for="d-flip">What would change my mind</label><input id="d-flip" placeholder="optional"></div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center"><label class="muted" for="d-when" style="font-size:.85rem">Revisit on</label><input id="d-when" type="date" value="${addDays(30)}" style="padding:6px; border:1px solid var(--line-strong); border-radius:4px; background:var(--bg)"><span style="flex:1"></span><button class="btn small">Log it</button></div>
+  </form>`;
+}
+function wireDecisionForm() {
+  $('#dform').onsubmit = async (e) => {
+    e.preventDefault();
+    const what = $('#d-what').value.trim(), why = $('#d-why').value.trim(), flip = $('#d-flip').value.trim();
+    const item = { id: uid(), url: '', text: what, title: what, kind: 'decision', source: 'manual', summary: why ? 'Because ' + why : '',
+      next_action: flip ? 'Revisit if: ' + flip : 'Revisit: was this right?', actions: ['Write the reason in one line', 'Note what would change my mind', 'Revisit on the date'],
+      priority: 2, due: $('#d-when').value || addDays(30), stage: null, status: 'kept', tags: ['decision'], by: 'me', done_steps: [0, ...(flip ? [1] : [])], created_at: new Date().toISOString() };
+    items.unshift(item); freshIds = new Set([item.id]); await store.put(item); render(); toast('Logged.');
+  };
+}
+
+/* ---- radar ---- */
+function radarHead() {
+  if (!aiOn()) return `<div class="radar-head"><p>The radar needs your Orbit server with Claude switched on. It searches Reddit and Hacker News for problems people describe, keeps the ones you could solve, and drafts blog posts that answer them.</p></div>`;
+  return `<div class="radar-head"><p>Finds problems people describe on Reddit and Hacker News that you could solve, with a helpful reply and a blog outline for each. Nothing is posted for you.${server?.reddit ? '' : ' Reddit works best with REDDIT_CLIENT_ID set on the server.'}</p>
+    <button class="btn accent" id="scan">Scan now</button></div>
+    <details class="sources"><summary>Where to look</summary><form id="rset" style="margin-top:10px">
+      <div class="field"><label for="r-subs">Subreddits (comma separated)</label><input id="r-subs"></div>
+      <div class="field"><label for="r-q">Phrases that signal a problem</label><input id="r-q"></div>
+      <div class="field"><label for="r-hn">Hacker News searches</label><input id="r-hn"></div>
+      <div class="field"><label for="r-days">Look back (days)</label><input id="r-days" type="number" min="1" max="30" style="max-width:100px"></div>
+      <button class="btn small">Save sources</button></form></details>`;
+}
+async function wireRadar() {
+  if (!$('#scan')) return;
+  $('#scan').onclick = async () => {
+    const b = $('#scan'); b.disabled = true; b.innerHTML = '<span class="thinking">Scanning</span>';
+    try {
+      const r = await api('/api/radar/scan', { method: 'POST' });
+      items = await store.list(); render();
+      toast(r.added ? `Found ${r.added} problem${r.added > 1 ? 's' : ''} you could solve (checked ${r.checked} posts).` : `Checked ${r.checked} new posts; nothing worth your time this round.`);
+      if (r.errors?.length) setTimeout(() => toast('Some sources failed: ' + r.errors.slice(0, 2).join('; ')), 3000);
+    } catch (e) { toast(e.message); } finally { const s = $('#scan'); if (s) { s.disabled = false; s.textContent = 'Scan now'; } }
+  };
+  try {
+    const s = await api('/api/radar/settings');
+    $('#r-subs').value = s.subreddits.join(', '); $('#r-q').value = s.queries.join(', '); $('#r-hn').value = s.hn_queries.join(', '); $('#r-days').value = s.days;
+  } catch { /* defaults stay */ }
+  $('#rset').onsubmit = async (e) => {
+    e.preventDefault(); const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
+    try { await api('/api/radar/settings', { method: 'PUT', body: JSON.stringify({ subreddits: split($('#r-subs').value), queries: split($('#r-q').value), hn_queries: split($('#r-hn').value), days: +$('#r-days').value }) }); toast('Sources saved.'); } catch (x) { toast(x.message); }
+  };
+}
+
+/* ================= card actions ================= */
+$('#view').addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const c = el.closest('.card'); if (!c) return;
+  const i = byId(c.dataset.id); if (!i) return;
+  const act = el.dataset.act;
+  const leave = async (fn, msg) => { c.classList.add('leaving'); await sleep(300); await fn(); render(); if (msg) toast(msg); };
+  if (act === 'accept') return leave(async () => { i.status = ['note', 'idea', 'decision'].includes(i.kind) ? 'kept' : 'next'; await store.put(i); }, 'Kept. Next: ' + i.next_action);
+  if (act === 'done') return leave(async () => { i.status = 'done'; i.done_at = new Date().toISOString(); await store.put(i); }, 'Done. One less thing.');
+  if (act === 'snooze') { const d = new Date((i.due && i.due > todayISO() ? i.due : todayISO()) + 'T00:00'); d.setDate(d.getDate() + 3); i.due = ymd(d); if (i.status === 'inbox') i.status = 'next'; await store.put(i); return render(); }
+  if (act === 'archive') return leave(async () => { i.status = 'archived'; await store.put(i); }, 'Archived.');
+  if (act === 'delete') { if (!confirm('Delete this for good?')) return; return leave(async () => { items = items.filter((x) => x !== i); await store.del(i.id); }, 'Deleted.'); }
+  if (act === 'play') {
+    const m = el.closest('.media'); m.classList.add('playing');
+    m.innerHTML = `<iframe src="${esc(m.dataset.embed)}${m.classList.contains('yt') ? '?autoplay=1' : ''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy" title="${esc(i.title)}"></iframe>`;
+    return;
+  }
+  if (act === 'remind') {
+    const old = c.querySelector('.pop'); if (old) return old.remove();
+    c.querySelector('.bar').insertAdjacentHTML('afterend', `<div class="pop"><input type="datetime-local" value="${localInput(i.remind_at)}"><button class="btn small" data-act="remind-set">Set</button>${i.remind_at ? '<button class="btn ghost small" data-act="remind-clear">Clear</button>' : ''}<span class="muted" style="font-size:.8rem">${server?.telegram ? 'Arrives on Telegram' : 'Shows here, and as a notification while Orbit is open'}</span></div>`);
+    return;
+  }
+  if (act === 'remind-set') { const v = c.querySelector('.pop input').value; if (!v) return; i.remind_at = new Date(v).toISOString(); i.due = i.remind_at.slice(0, 10) < (i.due || '9') ? ymd(new Date(v)) : i.due; if (i.status === 'inbox') i.status = 'next'; await store.put(i); askNotify(); render(); return toast('Reminder set for ' + when(i.remind_at)); }
+  if (act === 'remind-clear') { delete i.remind_at; await store.put(i); render(); return toast('Reminder cleared.'); }
+  if (act === 'enrich') { try { await api(`/api/items/${i.id}/enrich`, { method: 'POST' }); i.enrich = { ...(i.enrich || {}), status: 'reading' }; i.created_at = i.created_at; i._rewatch = Date.now(); refreshCard(i.id); watchOne(i.id); toast('Reading it again.'); } catch (x) { toast(x.message); } return; }
+  if (act === 'open-review') return openReview(i);
+  if (act === 'blog') return draftBlog(i, el);
+  if (act === 'copy-reply') return copy(i.enrich?.radar?.helpful_reply || '', 'Reply copied; post it in the thread');
+});
+$('#view').addEventListener('change', async (e) => {
+  const el = e.target; const c = el.closest('.card'); if (!c) return;
+  const i = byId(c.dataset.id); if (!i) return;
+  if (el.dataset.act === 'step') {
+    const n = +el.dataset.n; i.done_steps = i.done_steps || [];
+    i.done_steps = el.checked ? [...new Set([...i.done_steps, n])] : i.done_steps.filter((x) => x !== n);
+    if (i.status === 'inbox') i.status = 'next';
+    await store.put(i);
+  }
+  if (el.dataset.act === 'kind') {
+    i.kind = el.value; const pb = playbookFor(i.kind);
+    if (pb.next_action) i.next_action = pb.next_action;
+    i.actions = pb.actions; i.priority = pb.priority; i.done_steps = []; i.by = 'me';
+    i.stage = isJob(i) ? (i.stage || 'saved') : null;
+    await store.put(i); render();
+  }
+  if (el.dataset.act === 'stage') await logEvent(i, el.value === 'saved' ? null : el.value, { stageOnly: el.value });
+});
+$('#view').addEventListener('focusout', async (e) => {
+  const el = e.target; if (el.dataset?.act !== 'next') return;
+  const i = byId(el.closest('.card').dataset.id); if (!i) return;
+  const v = el.textContent.trim(); if (v && v !== i.next_action) { i.next_action = v; i.by = 'me'; await store.put(i); toast('Next action updated.'); }
+});
+$('#view').addEventListener('keydown', (e) => { if (e.target.dataset?.act === 'next' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+
+async function watchOne(id) { for (let n = 0; n < 60; n++) { await sleep(n < 5 ? 2500 : 5000); let f; try { f = await api('/api/items/' + id); } catch { return; } const i = byId(id); if (!i) return; i.enrich = f.enrich; i.review = f.review; i.ai_applied = null; if (applyAI(i)) await store.put(i); refreshCard(id); if (!WORKING.includes(f.enrich?.status)) return; } }
+
+/* ---- the jobs board ---- */
+function wireBoard() {
+  let dragId = null;
+  $$('.board .card').forEach((c) => {
+    c.addEventListener('dragstart', (e) => { dragId = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; c.style.opacity = '.5'; });
+    c.addEventListener('dragend', () => { c.style.opacity = ''; });
+  });
+  $$('.board .col').forEach((col) => {
+    const l = col.querySelector('.list');
+    col.ondragover = (e) => { e.preventDefault(); l.classList.add('over'); };
+    col.ondragleave = () => l.classList.remove('over');
+    col.ondrop = async (e) => { e.preventDefault(); l.classList.remove('over'); const i = byId(dragId); if (i && i.stage !== col.dataset.stage) await logEvent(i, col.dataset.stage === 'saved' ? null : col.dataset.stage, { stageOnly: col.dataset.stage }); };
+  });
+}
+
+/* ================= job tracking: every step leaves a trace ================= */
+const EVENTS = {
+  applied: { label: 'I applied', stage: 'applied', next: 'Follow up if there is no reply by the due date', due: 5 },
+  messaged: { label: 'I messaged them', next: 'Wait for a reply; follow up once if silent', due: 4 },
+  followed: { label: 'I followed up', next: 'Last follow-up sent; move on if silent', due: 7 },
+  replied: { label: 'They replied', next: 'Reply within 24 hours', due: 0 },
+  interview: { label: 'Interview set', stage: 'interview', next: 'Prepare: 3 stories, 2 questions, their product', due: 1 },
+  offer: { label: 'Offer', stage: 'offer', next: 'Compare against my target and reply within 48 hours', due: 2 },
+  rejected: { label: 'Rejected / closed', stage: 'closed', next: 'Note one lesson and move on', due: null },
+};
+const STAGE_EVENT = { applied: 'applied', interview: 'interview', offer: 'offer', closed: 'rejected' };
+async function logEvent(i, type, { note, stageOnly } = {}) {
+  if (stageOnly !== undefined && !type) { i.stage = 'saved'; i.status = 'next'; await store.put(i); render(); return; }
+  type = STAGE_EVENT[type] || type;
+  const ev = EVENTS[type]; if (!ev) return;
+  i.timeline = [...(i.timeline || []), { at: new Date().toISOString(), type, note: note || '' }];
+  if (ev.stage) i.stage = ev.stage;
+  i.next_action = ev.next; i.by = 'me';
+  i.due = ev.due == null ? null : addDays(ev.due);
+  if (type === 'applied') i.applied_at = i.applied_at || new Date().toISOString();
+  if (ev.stage === 'closed') { i.status = 'done'; i.done_at = new Date().toISOString(); } else i.status = 'next';
+  await store.put(i); render(); toast(`${ev.label}. Next: ${ev.next}`);
+  if ($('#review').open && $('#review').dataset.id === i.id) openReview(i);
+}
+
+/* ================= review dialog ================= */
+const li = (xs, f = (x) => esc(x)) => (xs || []).map((x) => `<li>${f(x)}</li>`).join('');
+function openReview(i) {
+  const d = $('#review'); d.dataset.id = i.id;
+  const rv = i.review; const tl = i.timeline || [];
+  const canAI = aiOn();
+  const head = `<h2>${esc(rv ? `${rv.role}${rv.company ? ' · ' + rv.company : ''}` : i.title)}</h2>
+    <p class="muted" style="margin:0 0 8px">${esc([rv?.location, rv?.work_mode !== 'unknown' && rv?.work_mode, rv?.seniority].filter(Boolean).join(' · '))}${i.url ? ` · <a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">open the post</a>` : ''}</p>`;
+  const verdict = rv ? `<div class="verdict" style="font-size:.85rem"><span class="v v-${rv.verdict}">${esc(rv.verdict)}</span><span>fit ${rv.fit_score}/100</span><span class="fit" style="width:120px"><i style="width:${rv.fit_score}%"></i></span></div>
+    <p style="margin:6px 0">${esc(rv.verdict_reason)}</p>${rv.jd_was_complete ? '' : '<p class="problems">The job text was thin. Paste the full description below for a sharper review.</p>'}` : '';
+  const noReview = !rv ? `<p class="muted">${!useApi() ? 'Connect your Orbit server for a review of this job against your resume.' : !server?.ai ? 'Switch on Claude on your server (ANTHROPIC_API_KEY) to get reviews.' : i.enrich && WORKING.includes(i.enrich.status) ? 'The review is being written…' : 'No review yet. Add your resume, then press "Review this job". If the link could not be read, paste the job text below.'}</p>` : '';
+  const body = rv ? `
+    <div class="rv-grid">
+      <div class="rv-sec"><h3>What to submit</h3><ul>${li(rv.what_to_submit)}</ul></div>
+      <div class="rv-sec"><h3>Change on your resume</h3><ul>${li(rv.resume_changes, (c) => `<b>${esc(c.where)}:</b> ${esc(c.change)} <span class="muted">(${esc(c.why)})</span>`)}</ul></div>
+      <div class="rv-sec"><h3>You match</h3><ul class="ok">${li(rv.matched, (m) => `${esc(m.requirement)} <span class="muted">· ${esc(m.evidence)}</span>`)}</ul></div>
+      <div class="rv-sec"><h3>Gaps, and how to handle them</h3><ul class="gap">${li(rv.gaps, (g) => `${esc(g.requirement)} <span class="muted">· ${esc(g.how_to_handle)}</span>`)}</ul></div>
+    </div>
+    <div class="rv-grid">
+      <div class="rv-sec copybox"><h3>Cover note</h3><textarea id="rv-cover">${esc(rv.cover_note)}</textarea><button class="btn ghost small" data-copy="#rv-cover">Copy</button></div>
+      <div class="rv-sec copybox"><h3>Message to the founder or recruiter</h3><textarea id="rv-dm">${esc(rv.outreach_message)}</textarea><button class="btn ghost small" data-copy="#rv-dm">Copy</button></div>
+    </div>
+    <div class="rv-grid">
+      <div class="rv-sec"><h3>Questions to expect</h3><ul>${li(rv.questions_to_expect)}</ul></div>
+      <div class="rv-sec"><h3>Must have · nice to have</h3><p style="margin:0">${esc((rv.must_have || []).join(', '))}</p><p class="muted" style="margin:4px 0 0">${esc((rv.nice_to_have || []).join(', '))}</p>${rv.red_flags?.length ? `<h3 style="margin-top:10px;color:var(--bad)">Red flags</h3><ul>${li(rv.red_flags)}</ul>` : ''}</div>
+    </div>` : '';
+  const actions = `<div class="rv-sec"><h3>Resume for this job</h3><div class="row" style="justify-content:flex-start">
+      ${canAI ? `<button class="btn accent" id="rv-tailor">${i.resume_version ? 'Make a fresh tailored copy' : 'Tailor my resume'}</button>` : ''}
+      ${i.resume_version ? `<a class="btn ghost" href="/orbit/resume.html?v=${esc(i.resume_version)}" target="_blank">Open my tailored resume</a>` : ''}
+      <a class="btn ghost" href="/orbit/resume.html" target="_blank">Master resume</a></div>
+      <p class="muted" style="font-size:.82rem;margin:6px 0 0">Same layout as your master; only the wording and order change, and nothing is added that your master does not say.</p></div>
+    ${canAI ? `<div class="rv-sec"><h3>${rv ? 'Paste the full job description (optional)' : 'Job description'}</h3><textarea id="rv-jd" rows="4" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg)" placeholder="Paste the job text here if the link was thin or could not be read"></textarea>
+      <div class="row" style="justify-content:flex-start"><button class="btn" id="rv-run">${rv ? 'Review again' : 'Review this job'}</button></div></div>` : ''}
+    <div class="rv-sec"><h3>Tracking</h3>${tl.length ? `<ul class="timeline">${tl.map((t) => `<li><time>${esc(when(t.at))}</time>${esc(EVENTS[t.type]?.label || t.type)}${t.note ? ' · ' + esc(t.note) : ''}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0 0 8px">Nothing logged yet.</p>'}
+      <div class="row" style="justify-content:flex-start">${Object.entries(EVENTS).map(([k, v]) => `<button class="btn ghost small" data-ev="${k}">${v.label}</button>`).join('')}</div></div>`;
+  $('#review-body').innerHTML = head + verdict + noReview + body + actions;
+  if (!d.open) d.showModal();
+  $$('[data-copy]', d).forEach((b) => (b.onclick = () => copy($(b.dataset.copy).value)));
+  $$('[data-ev]', d).forEach((b) => (b.onclick = () => logEvent(i, b.dataset.ev)));
+  if ($('#rv-run')) $('#rv-run').onclick = async () => {
+    const b = $('#rv-run'); b.disabled = true; b.innerHTML = '<span class="thinking">Reviewing</span>';
+    try { const r = await api(`/api/items/${i.id}/review`, { method: 'POST', body: JSON.stringify({ jd_text: $('#rv-jd').value.trim() || undefined }) }); i.review = r.review; refreshCard(i.id); openReview(i); toast('Review ready.'); }
+    catch (x) { toast(x.message); b.disabled = false; b.textContent = rv ? 'Review again' : 'Review this job'; }
+  };
+  if ($('#rv-tailor')) $('#rv-tailor').onclick = async () => {
+    const b = $('#rv-tailor'); b.disabled = true; b.innerHTML = '<span class="thinking">Tailoring</span>';
+    const w = window.open('about:blank', '_blank'); // opened now so pop-up blockers allow it
+    try {
+      const jd = $('#rv-jd')?.value.trim();
+      const v = await api('/api/resume/versions', { method: 'POST', body: JSON.stringify({ item_id: i.id, jd_text: jd || undefined }) });
+      i.resume_version = v.id; await store.put(i);
+      if (w) w.location.href = '/orbit/resume.html?v=' + v.id; else location.href = '/orbit/resume.html?v=' + v.id;
+      openReview(i);
+    } catch (x) { w?.close(); toast(x.message === 'add your master resume first' ? 'Add your master resume first (Resume, top right).' : x.message); b.disabled = false; b.textContent = 'Tailor my resume'; }
+  };
+}
+$$('dialog [data-close]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
+
+/* ================= radar → blog draft ================= */
+async function draftBlog(i, btn) {
+  btn.disabled = true; btn.innerHTML = '<span class="thinking">Writing</span>';
+  try {
+    const r = await api(`/api/items/${i.id}/blog`, { method: 'POST' });
+    $('#blog-body').innerHTML = `<h2>Blog draft</h2><p class="muted" style="margin:0 0 8px">Save it as <code>site/posts/${esc(r.filename)}</code>, edit it in your own words, then set <code>draft: false</code>. Share it in the thread only if the rules there allow links.</p>
+      <div class="copybox"><textarea id="blog-md" style="min-height:380px;font:13px/1.5 var(--f-mono)">${esc(r.markdown)}</textarea></div>
+      <div class="row"><button class="btn ghost" id="blog-copy">Copy</button><button class="btn" id="blog-dl">Download .md</button></div>`;
+    $('#blog').showModal();
+    $('#blog-copy').onclick = () => copy($('#blog-md').value);
+    $('#blog-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('#blog-md').value], { type: 'text/markdown' })); a.download = r.filename; a.click(); URL.revokeObjectURL(a.href); };
+    if (!i.done_steps?.includes(2)) { i.done_steps = [...(i.done_steps || []), 2]; await store.put(i); }
+  } catch (x) { toast(x.message); } finally { btn.disabled = false; btn.textContent = 'Draft blog post'; }
+}
+
+/* ================= search and ask ================= */
+let searchT;
+$('#search').addEventListener('input', (e) => {
+  query = e.target.value.trim(); clearTimeout(searchT);
+  if (!useApi() || !query) { serverHits = null; return render(); }
+  searchT = setTimeout(async () => { try { serverHits = await api('/api/search?q=' + encodeURIComponent(query)); } catch { serverHits = null; } render(); }, 250);
+});
+$('#ask').onsubmit = async (e) => {
+  e.preventDefault(); const q = $('#ask-q').value.trim(); if (!q) return;
+  const out = $('#answer'); out.innerHTML = '<div class="answer"><span class="thinking">Looking through everything you saved</span></div>';
+  try {
+    const r = await api('/api/ask', { method: 'POST', body: JSON.stringify({ question: q }) });
+    out.innerHTML = `<div class="answer"><p>${esc(r.answer || (r.found ? 'These match:' : 'Nothing saved matches that yet.'))}</p>
+      <div class="hits">${r.items.map((h) => `<button data-jump="${esc(h.id)}">${esc(h.title)}</button>`).join('')}</div>
+      <p style="margin:6px 0 0"><button class="linkish" id="ans-x">close</button></p></div>`;
+    $$('[data-jump]', out).forEach((b) => (b.onclick = () => jump(b.dataset.jump)));
+    $('#ans-x').onclick = () => (out.innerHTML = '');
+  } catch (x) { out.innerHTML = `<div class="answer"><p>${esc(x.message)}</p></div>`; }
+};
+function jump(id) {
+  query = ''; serverHits = null; $('#search').value = '';
+  if (!$(`.card[data-id="${CSS.escape(id)}"]`)) select('all');
+  const el = $(`.card[data-id="${CSS.escape(id)}"]`); if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('spot'); void el.offsetWidth; el.classList.add('spot');
+}
+
+/* ================= reminders while the app is open ================= */
+function askNotify() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); }
+function checkReminders() {
+  const seen = LS.get('desk.notified', {}); const now = new Date().toISOString(); let changed = false;
+  for (const i of items) {
+    if (!i.remind_at || i.remind_at > now || !open(i)) continue;
+    const key = i.id + '|' + i.remind_at; if (seen[key]) continue;
+    seen[key] = 1; changed = true;
+    toast('⏰ ' + i.title);
+    if ('Notification' in window && Notification.permission === 'granted' && !server?.telegram) new Notification('Orbit: ' + i.title, { body: i.next_action || '', icon: '/orbit/icon-192.png', tag: key });
+  }
+  if (changed) { LS.set('desk.notified', seen); render(); }
+}
+
+/* ================= settings, export, import ================= */
+function openSettings() {
+  $('#s-api').value = cfg.api || ''; $('#s-ai').checked = cfg.ai !== false;
+  $('#s-status').textContent = server ? `Server: Claude ${server.ai ? 'on' : 'off'} · transcription ${server.transcribe ? 'on' : 'off'} · Telegram ${server.telegram ? 'on' : 'off'} · Reddit ${server.reddit ? 'signed in' : 'public only'}` : useApi() ? 'The server is not reachable right now.' : '';
+  $('#bm').href = `javascript:(()=>{location.href='${location.origin}/orbit/?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)})()`;
+  $('#settings').showModal();
+}
+$('#b-settings').onclick = openSettings;
+$('#s-close').onclick = () => $('#settings').close();
+$('#s-save').onclick = () => {
+  const a = $('#s-api').value.trim().replace(/\/+$/, '');
+  if (a && !/^https?:\/\/[^\s/]+(:\d+)?(\/.*)?$/i.test(a)) { toast('That does not look like a web address.'); return; }
+  cfg = a ? { api: a, ai: $('#s-ai').checked } : {};
+  LS.set('desk.cfg', cfg); localStorage.removeItem('desk.token'); $('#settings').close(); toast('Saved. Reloading.');
+  setTimeout(() => location.reload(), 600);
+};
+$('#s-clear').onclick = () => { if (!confirm('Go back to this browser only? Items on your server stay there.')) return; LS.set('desk.cfg', {}); localStorage.removeItem('desk.token'); location.reload(); };
+$('#b-export').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), items }, null, 2)], { type: 'application/json' }));
+  a.download = `orbit-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href);
+};
+$('#s-import').onclick = () => $('#s-file').click();
+$('#s-file').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text()); const incoming = Array.isArray(data) ? data : data.items;
+    const have = new Set(items.map((i) => i.id)); let n = 0;
+    for (const it of incoming) { if (!it || !it.id || have.has(it.id)) continue; items.push(it); n++; await store.put(it); }
+    items.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    $('#settings').close(); render(); toast(`Imported ${n} items.`);
+  } catch { toast('That file is not an Orbit export.'); }
+};
+
+/* ================= share target + bookmarklet ================= */
+function takeShared() {
+  const p = new URLSearchParams(location.search);
+  const parts = [p.get('title'), p.get('text'), p.get('url')].filter(Boolean);
+  if (!parts.length) return;
+  const prev = JSON.parse(sessionStorage.getItem('desk.pending') || '[]'); prev.push(parts.join('\n'));
+  sessionStorage.setItem('desk.pending', JSON.stringify(prev));
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+async function drainShared() {
+  const q = JSON.parse(sessionStorage.getItem('desk.pending') || '[]'); sessionStorage.removeItem('desk.pending');
+  for (const raw of q) await capture(raw);
+}
+
+/* ================= boot ================= */
+async function enter() {
+  try { items = await store.list(); } catch (x) { if (x.message === 'Signed out') return; toast('Could not load: ' + x.message); items = []; }
+  if (useApi()) {
+    const local = LS.get('desk.items', []);
+    if (local.length && !LS.get('desk.migrated', false)) {
+      const have = new Set(items.map((i) => i.id)); let n = 0;
+      for (const it of local) if (!have.has(it.id)) { items.push(it); n++; await store.put(it); }
+      items.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+      LS.set('desk.migrated', true); if (n) toast('Moved ' + n + ' items from this browser to your server.');
+    }
+    for (const i of items) if (applyAI(i)) store.put(i);
+  }
+  $('#gate').hidden = true; $('#app').hidden = false;
+  $('#mode-pill').textContent = useApi() ? 'server' : 'local'; $('#mode-pill').classList.toggle('on', useApi());
+  $('#ai-pill').textContent = aiOn() ? 'claude' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
+  $('#ask').hidden = !aiOn();
+  if (useApi() && server?.transcribe) $('#cap-hint').textContent = 'Ctrl + Enter to save. The mic writes down what you say (Hindi, English or both).';
+  $('#today-line').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · links in, next actions out';
+  buildTabs(); select(current);
+  await drainShared();
+  if (items.some(working)) watch();
+  checkReminders(); setInterval(checkReminders, 30000);
+  // iPhone: Safari has no install button, so say how once
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !navigator.standalone && !LS.get('desk.iosTip', false)) { LS.set('desk.iosTip', true); setTimeout(() => toast('Install Orbit: tap Share, then "Add to Home Screen".'), 1500); }
+}
+
+takeShared();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
+window.addEventListener('resize', moveInk);
+(async () => {
+  if (useApi()) server = await probe(cfg.api);
+  else { const j = await probe('', 1500); if (j) { cfg = { ...cfg, api: '' }; server = j; } } // served by the Orbit server itself
+  if (useApi()) {
+    if (!server) toast('Cannot reach the Orbit server right now.');
+    if (token() && server) return enter();
+    return showGate();
+  }
+  if (sessionStorage.getItem('desk.open') === '1' && LS.get('desk.lock', null)) return enter();
+  showGate();
+})();

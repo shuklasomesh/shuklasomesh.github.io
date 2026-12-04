@@ -218,12 +218,13 @@ ${urls.map(u => `<url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod><priorit
 `);
 
 const bots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-Web', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'CCBot'];
-write('robots.txt', `# Everyone is welcome, including AI search and answer engines. /desk/ is a private tool.
+write('robots.txt', `# Everyone is welcome, including AI search and answer engines. /orbit/ is a private tool.
 User-agent: *
 Allow: /
 Disallow: /desk/
+Disallow: /orbit/
 
-${bots.map(b => `User-agent: ${b}\nAllow: /\nDisallow: /desk/`).join('\n\n')}
+${bots.map(b => `User-agent: ${b}\nAllow: /\nDisallow: /desk/\nDisallow: /orbit/`).join('\n\n')}
 
 Sitemap: ${U}/sitemap.xml
 `);

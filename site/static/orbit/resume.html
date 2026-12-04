@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Resume · Orbit</title>
+<link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Orbit">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/orbit/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/orbit/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
+<style>
+:root { --bg: #F3EFE6; --surface: #FBF8F2; --ink: #1C1A16; --ink-2: #3E3A32; --muted: #6B6457; --line: #DDD5C5; --accent: #C2410C; --accent-soft: rgba(194, 65, 12, .1); --ease: cubic-bezier(.2, .8, .2, 1); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+a { color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
+.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; padding: 20px; align-items: start; }
+@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+.side { position: sticky; top: 16px; display: grid; gap: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; animation: rise .5s var(--ease) both; }
+.box:nth-child(2) { animation-delay: .05s; } .box:nth-child(3) { animation-delay: .1s; } .box:nth-child(4) { animation-delay: .15s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.box h2 { font: 400 1.5rem/1 "Instrument Serif", serif; margin: 0 0 8px; }
+.box h3 { font: 600 .7rem "IBM Plex Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.brand { display: flex; align-items: baseline; justify-content: space-between; }
+.brand a { font: 400 2rem/1 "Instrument Serif", serif; text-decoration: none; }
+.brand a em { color: var(--accent); font-style: normal; }
+.btn { border: 1px solid var(--ink); background: var(--ink); color: var(--bg); padding: 7px 12px; border-radius: 4px; cursor: pointer; font-weight: 500; transition: transform .15s var(--ease); }
+.btn:hover { transform: translateY(-1px); } .btn:disabled { opacity: .5; cursor: progress; transform: none; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+textarea, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); resize: vertical; }
+.versions { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.versions a { display: block; padding: 6px 8px; border-radius: 4px; text-decoration: none; }
+.versions a:hover { background: var(--accent-soft); }
+.versions a.on { background: var(--ink); color: var(--bg); }
+.versions small { display: block; opacity: .7; font-size: .75rem; }
+.notes { margin: 0; padding-left: 18px; font-size: .88rem; color: var(--ink-2); }
+.notes li { margin-bottom: 4px; }
+.status { font-size: .85rem; min-height: 1.3em; color: var(--muted); }
+.status.warn { color: #B45309; } .status.bad { color: #B91C1C; } .status.ok { color: #15803D; }
+.banner { background: var(--accent-soft); border: 1px dashed var(--accent); border-radius: 6px; padding: 10px 12px; font-size: .88rem; }
+.hand { font: 600 1.25rem "Caveat", cursive; color: var(--accent); }
+
+/* ---------- the locked template (one A4 page) ---------- */
+.stage { overflow: auto; padding-bottom: 30px; }
+.paper { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; color: #000; padding: .42in .45in; box-shadow: 0 30px 60px -40px rgba(40, 30, 10, .6), 0 0 0 1px rgba(0,0,0,.04);
+  font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 9.8pt; line-height: 1.24; position: relative; animation: rise .6s .1s var(--ease) both; }
+.paper .r-name { font-size: 18pt; font-weight: 700; text-align: center; letter-spacing: .02em; text-transform: uppercase; }
+.paper .r-head { font-size: 11pt; font-weight: 700; text-align: center; margin: 2px 0; }
+.paper .r-contact { text-align: center; }
+.paper .r-contact span + span::before { content: "  |  "; white-space: pre; }
+.paper h4 { font-size: 10.4pt; margin: 7px 0 3px; padding-bottom: 1px; border-bottom: 1px solid #444; text-transform: uppercase; letter-spacing: .02em; }
+.paper p { margin: 2px 0; }
+.paper ul { margin: 2px 0 4px 16px; padding: 0; } .paper li { margin: 0 0 1px; }
+.paper .r-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.paper .r-row b:last-child { white-space: nowrap; }
+.paper [contenteditable="true"] { outline: none; border-radius: 2px; transition: background .2s; }
+.paper [contenteditable="true"]:hover { background: rgba(194, 65, 12, .07); }
+.paper [contenteditable="true"]:focus { background: rgba(194, 65, 12, .12); }
+.paper .changed { background: rgba(21, 128, 61, .1); box-shadow: inset 2px 0 0 #15803D; }
+.overflow-line { position: absolute; left: 0; right: 0; top: calc(297mm - .42in); border-top: 2px dashed #DC2626; pointer-events: none; }
+.overflow-line span { position: absolute; right: 6px; top: -18px; font: 600 10px "IBM Plex Mono", monospace; color: #DC2626; background: #fff; padding: 0 4px; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  body { background: #fff; }
+  .side, .overflow-line { display: none !important; }
+  .layout { display: block; padding: 0; }
+  .paper { box-shadow: none; margin: 0; animation: none; }
+  .paper .changed { background: none; box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="box">
+      <div class="brand"><a href="/orbit/">Orbit<em>.</em></a><span class="hand" id="mode">master</span></div>
+      <p style="margin:6px 0 10px; color:var(--muted)" id="what">Your master resume. Every tailored copy uses this exact layout; only the wording changes.</p>
+      <div class="row">
+        <button class="btn" id="save">Save</button>
+        <button class="btn ghost" id="print">Download PDF</button>
+        <button class="btn ghost" id="to-master" hidden>Back to master</button>
+      </div>
+      <p class="status" id="status"></p>
+      <div class="banner" id="starter" hidden>This is a starter built from your portfolio. Edit it right on the page, or import your real resume below, then press Save.</div>
+    </div>
+
+    <div class="box" id="guide-box" hidden>
+      <h3>Guide a change</h3>
+      <textarea id="guide" rows="3" placeholder="e.g. lead with the payments work, mention Kafka only if it is true, make the summary shorter"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="guide-go">Rewrite this copy</button></div>
+      <h3 style="margin-top:12px">What changed</h3>
+      <ul class="notes" id="notes"></ul>
+    </div>
+
+    <div class="box" id="import-box">
+      <h3>Import my real resume</h3>
+      <p style="margin:0 0 8px; color:var(--muted); font-size:.88rem">PDF, or paste the text. Claude copies your wording into the template; check it, then Save.</p>
+      <div class="row"><input type="file" id="pdf" accept="application/pdf"></div>
+      <textarea id="paste" rows="3" style="margin-top:8px" placeholder="…or paste the text of your resume"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="import-go">Import</button></div>
+    </div>
+
+    <div class="box">
+      <h3>Tailored copies</h3>
+      <ul class="versions" id="versions"><li class="status">None yet. Open a job in Orbit and press "Tailor my resume".</li></ul>
+    </div>
+  </aside>
+
+  <main class="stage"><article class="paper" id="paper" aria-label="Resume preview"></article></main>
+</div>
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
+const cfg = LS.get('desk.cfg', {});
+const token = () => localStorage.getItem('desk.token');
+let base = typeof cfg.api === 'string' ? cfg.api : null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(base + path, { ...opts, headers: { 'content-type': 'application/json', ...(token() ? { authorization: 'Bearer ' + token() } : {}) } });
+  const t = await r.text(); let b = null; try { b = t ? JSON.parse(t) : null; } catch {}
+  if (r.status === 401) { location.href = '/orbit/'; throw new Error('Signed out'); }
+  if (!r.ok) throw new Error(b?.error || 'The server said ' + r.status);
+  return b;
+}
+const status = (msg, cls = '') => { const s = $('#status'); s.textContent = msg; s.className = 'status ' + cls; };
+
+let master = null, doc = null, versionId = new URLSearchParams(location.search).get('v'), version = null, dirty = false, server = null;
+
+/* ---------- render the template; every text is editable in place ---------- */
+function render() {
+  const r = doc; const was = version ? master : null;
+  const ch = (path, val) => {           // highlight text that differs from the master
+    if (!was) return '';
+    const old = path.split('.').reduce((o, k) => (o == null ? o : o[k]), was);
+    return old !== val ? ' changed' : '';
+  };
+  const ed = (path, val, tag = 'span') => `<${tag} contenteditable="true" spellcheck="true" data-path="${path}" class="${ch(path, val).trim()}">${esc(val)}</${tag}>`;
+  $('#paper').innerHTML = `
+    <div class="r-name">${ed('name', r.name)}</div>
+    <div class="r-head">${ed('headline', r.headline)}</div>
+    <div class="r-contact">${r.contact.map((c, i) => ed(`contact.${i}`, c)).join('')}</div>
+    <h4>Summary</h4><p>${ed('summary', r.summary)}</p>
+    <h4>Skills</h4>${r.skills.map((s, i) => `<p><b>${ed(`skills.${i}.label`, s.label)}:</b> ${ed(`skills.${i}.items`, s.items)}</p>`).join('')}
+    <h4>Experience</h4>${r.experience.map((e, i) => `<div class="r-row"><span><b>${ed(`experience.${i}.role`, e.role)}</b>, ${ed(`experience.${i}.org`, e.org)}</span><b>${ed(`experience.${i}.when`, e.when)}</b></div>
+      <ul>${e.bullets.map((b, j) => `<li>${ed(`experience.${i}.bullets.${j}`, b)}</li>`).join('')}</ul>`).join('')}
+    <h4>Projects</h4>${r.projects.map((p, i) => `<p><b>${ed(`projects.${i}.name`, p.name)}:</b> ${ed(`projects.${i}.text`, p.text)}</p>`).join('')}
+    <h4>Education</h4>${r.education.map((e, i) => `<div class="r-row"><span><b>${ed(`education.${i}.degree`, e.degree)}</b>, ${ed(`education.${i}.school`, e.school)}</span><b>${ed(`education.${i}.when`, e.when)}</b></div>`).join('')}
+    ${r.certs ? `<h4>Certifications</h4><p>${ed('certs', r.certs)}</p>` : ''}`;
+  // changed highlighting for versions uses ids, not positions, for experience and projects
+  if (was) {
+    r.experience.forEach((e, i) => { const m = was.experience.find((x) => x.id === e.id); e.bullets.forEach((b, j) => { const el = $(`[data-path="experience.${i}.bullets.${j}"]`); el?.classList.toggle('changed', !m || !m.bullets.includes(b)); }); });
+    r.projects.forEach((p, i) => { const m = was.projects.find((x) => x.id === p.id); $(`[data-path="projects.${i}.text"]`)?.classList.toggle('changed', !m || m.text !== p.text); $(`[data-path="projects.${i}.name"]`)?.classList.remove('changed'); });
+  }
+  requestAnimationFrame(checkFit);
+}
+
+/* one page or not: draw a red line where page 2 would start */
+function checkFit() {
+  const paper = $('#paper'); paper.querySelector('.overflow-line')?.remove();
+  const pageH = paper.getBoundingClientRect().width * 297 / 210;
+  if (paper.scrollHeight > pageH + 2) {
+    const over = Math.ceil((paper.scrollHeight - pageH) / 15);
+    paper.insertAdjacentHTML('beforeend', `<div class="overflow-line"><span>page 2 starts here · about ${over} lines too long</span></div>`);
+    status(`Too long for one page by about ${over} lines. Shorten something, or ask: "shorten to fit one page".`, 'warn');
+  } else if (!dirty) status(version ? 'Fits on one page.' : 'Fits on one page.', 'ok');
+}
+
+$('#paper').addEventListener('input', (e) => {
+  const el = e.target.closest('[data-path]'); if (!el) return;
+  const keys = el.dataset.path.split('.'); let o = doc;
+  for (const k of keys.slice(0, -1)) o = o[k];
+  o[keys.at(-1)] = el.textContent.replace(/\s+/g, ' ').trim();
+  dirty = true; status('Unsaved changes'); checkFit();
+});
+$('#paper').addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+$('#paper').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+
+/* ---------- load ---------- */
+async function load() {
+  if (base !== null) server = await fetch(base + '/api/health').then((r) => r.json()).catch(() => null);
+  else { const h = await fetch('/api/health').then((r) => r.json()).catch(() => null); if (h?.orbit) { base = ''; server = h; } }
+  const online = base !== null && server && token();
+  if (online) master = (await api('/api/resume')).resume;
+  else master = LS.get('desk.resume', null);
+  if (!master) { master = await fetch('starter-resume.json').then((r) => r.json()); $('#starter').hidden = false; }
+  $('#import-box').hidden = !online || !server.ai;
+  if (online) await listVersions();
+  if (versionId && online) { version = await api('/api/resume/versions/' + versionId); doc = structuredClone(version.data); showVersion(); }
+  else { doc = structuredClone(master); }
+  render();
+  if (!online) status(base === null ? 'Not connected to your Orbit server: edits save in this browser only, and AI tools are off.' : 'Sign in to Orbit first to sync your resume.', 'warn');
+}
+function showVersion() {
+  $('#mode').textContent = 'tailored'; $('#to-master').hidden = false; $('#guide-box').hidden = !server?.ai; $('#starter').hidden = true; $('#import-box').hidden = true;
+  $('#what').textContent = 'Tailored for: ' + version.label + '. Green marks wording that differs from your master. Same layout, same facts.';
+  $('#notes').innerHTML = (version.notes || []).map((n) => `<li>${esc(n)}</li>`).join('') || '<li>No notes.</li>';
+  document.title = version.label + ' · Resume';
+}
+async function listVersions() {
+  const vs = await api('/api/resume/versions');
+  $('#versions').innerHTML = vs.length ? vs.map((v) => `<li><a href="?v=${v.id}" class="${v.id === versionId ? 'on' : ''}">${esc(v.label)}<small>${new Date(v.created_at.replace(' ', 'T') + (v.created_at.endsWith('Z') ? '' : 'Z')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></a></li>`).join('') : '<li class="status">None yet. Open a job in Orbit and press "Tailor my resume".</li>';
+}
+
+/* ---------- actions ---------- */
+$('#save').onclick = async () => {
+  const btn = $('#save'); btn.disabled = true;
+  try {
+    if (version) { version = await api('/api/resume/versions/' + version.id, { method: 'PUT', body: JSON.stringify({ resume: doc }) }); doc = structuredClone(version.data); }
+    else if (base !== null && token()) { master = (await api('/api/resume', { method: 'PUT', body: JSON.stringify({ resume: doc }) })).resume; doc = structuredClone(master); $('#starter').hidden = true; }
+    else { LS.set('desk.resume', doc); master = structuredClone(doc); }
+    dirty = false; status('Saved.', 'ok'); render();
+  } catch (e) { status(e.message, 'bad'); } finally { btn.disabled = false; }
+};
+$('#print').onclick = () => {
+  const old = document.title;
+  document.title = (doc.name || 'Resume').replace(/\s+/g, '_') + (version ? '_' + version.label.replace(/[^\w]+/g, '_') : '_Resume');
+  window.print(); document.title = old;
+};
+$('#to-master').onclick = () => { location.href = 'resume.html'; };
+
+$('#guide-go').onclick = async () => {
+  const instructions = $('#guide').value.trim(); if (!instructions) return;
+  const btn = $('#guide-go'); btn.disabled = true; status('Rewriting this copy… (layout stays the same)');
+  try { version = await api(`/api/resume/versions/${version.id}/revise`, { method: 'POST', body: JSON.stringify({ instructions }) }); doc = structuredClone(version.data); $('#guide').value = ''; showVersion(); dirty = false; render(); status('Done. Check the green parts.', 'ok'); }
+  catch (e) { status(e.message, 'bad'); } finally { btn.disabled = false; }
+};
+
+$('#import-go').onclick = async () => {
+  const file = $('#pdf').files[0], text = $('#paste').value.trim();
+  if (!file && !text) return status('Choose a PDF or paste the text first.', 'warn');
+  const btn = $('#import-go'); btn.disabled = true; status('Reading your resume…');
+  try {
+    let body;
+    if (file) { if (file.size > 8e6) throw new Error('That PDF is over 8 MB.'); const buf = new Uint8Array(await file.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); body = { pdf_base64: btoa(s) }; }
+    else body = { text };
+    const r = await api('/api/resume/import', { method: 'POST', body: JSON.stringify(body) });
+    doc = r.resume; dirty = true; $('#starter').hidden = true; render();
+    status('Imported. Check every line against your original, then press Save.', 'warn');
+  } catch (e) { status(e.message, 'bad'); } finally { btn.disabled = false; }
+};
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('resize', checkFit);
+load().catch((e) => status(e.message, 'bad'));
+</script>
+</body>
+</html>

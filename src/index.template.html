@@ -1006,6 +1006,11 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
 .after li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 .72rem var(--f-mono); border: 1px solid var(--accent); color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) { .after li { animation: drop-in .6s both; } .after li:nth-child(2) { animation-delay: .1s; } .after li:nth-child(3) { animation-delay: .2s; } }
 
+/* owner sign-in (Orbit) */
+.owner-in { display: inline-flex; align-items: center; gap: 6px; border: 1px solid currentColor; border-radius: 999px; padding: 1px 9px 1px 7px; font-size: .85em; opacity: .65; text-decoration: none; transition: opacity .2s, color .2s; }
+.owner-in i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.owner-in:hover { opacity: 1; color: var(--accent); }
+
 </style>
 </head>
 <body>
@@ -1942,7 +1947,7 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
     <span>© 2026 Somesh Shukla</span>
     <span>Indore · <span data-clock>IST</span></span>
     <span>Hand-built: HTML, CSS and a little JavaScript</span>
-    <span class="flinks"><a href="/llms.txt">llms.txt</a> · <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></span>
+    <span class="flinks"><a href="/llms.txt">llms.txt</a> · <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a> · <a class="owner-in" href="/orbit/" rel="nofollow" title="Owner sign-in"><i aria-hidden="true"></i>Sign in</a></span>
     <a href="#top">Back to top ↑</a>
   </div>
 </footer>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { triage, parseDue, detectSource, extractUrls } from '../site/static/desk/triage.js';
+import { triage, parseDue, parseRemind, detectSource, extractUrls } from '../site/static/orbit/triage.js';
 
 const NOW = new Date(2026, 11, 4); // Fri 4 Dec 2026
 const one = (s) => triage(s, NOW)[0];
@@ -69,4 +69,25 @@ test('with several links, each link is judged by its own line', () => {
   assert.deepEqual(r.map(x => x.kind), ['lead', 'learn', 'job']);
   assert.match(r[2].title, /naukri\.com: job listings java developer acme/);
   assert.match(r[0].title, /hiring: Java dev/);
+});
+
+test('reminders: exact times in local time', () => {
+  const at = (s) => { const d = new Date(parseRemind(s, new Date(2026, 11, 4, 10, 30))); return `${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  assert.equal(at('remind me tomorrow 9am to call Rahul'), '5 9:00');
+  assert.equal(at('remind me at 6:30 pm to send the invoice'), '4 18:30');
+  assert.equal(at('remind me at 8am to stretch'), '5 8:00'); // 8am already passed today
+  assert.equal(at('remind me in 20 minutes to check the build'), '4 10:50');
+  assert.equal(at('kal shaam yaad dilana resume bhejna'), '5 18:00');
+  assert.equal(parseRemind('just a thought'), null);
+  const it = triage('remind me tomorrow 9am to follow up with Acme', new Date(2026, 11, 4, 10))[0];
+  assert.equal(it.kind, 'task');
+  assert.equal(it.next_action, 'follow up with Acme');
+  assert.equal(it.due, '2026-12-05');
+});
+
+test('each link keeps only its own line as text, so one link does not colour another', () => {
+  const r = triage('Forwarded\nhiring: Java dev https://www.linkedin.com/posts/acme_hiring-1\nhttps://www.instagram.com/reel/C9x/', NOW);
+  assert.match(r[0].text, /hiring/);
+  assert.equal(r[1].text, 'https://www.instagram.com/reel/C9x/');
+  assert.equal(r[1].source, 'whatsapp', 'the forward still counts as the source');
 });

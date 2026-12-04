@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Orbit</title>
+<meta name="theme-color" content="#1C1A16">
+<link rel="manifest" href="/orbit/manifest.webmanifest">
+<link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Orbit">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/orbit/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="/orbit/orbit.css">
+</head>
+<body>
+
+<!-- ============ sign up / sign in ============ -->
+<section class="gate" id="gate" hidden>
+  <div class="gate-card">
+    <div class="mode" id="gate-mode">This browser only</div>
+    <h1>Orbit<em>.</em></h1>
+    <p id="gate-lede">Your second brain. Links, reels, jobs and thoughts in; next actions out.</p>
+    <form id="gate-form" autocomplete="on">
+      <div class="field" id="f-email" hidden><label for="g-email">Email</label><input id="g-email" type="email" autocomplete="username"></div>
+      <div class="field"><label for="g-pass" id="g-pass-label">Passcode</label><input id="g-pass" type="password" autocomplete="current-password" required minlength="4"></div>
+      <div class="field" id="f-pass2" hidden><label for="g-pass2">Repeat it</label><input id="g-pass2" type="password" autocomplete="new-password"></div>
+      <button class="btn" id="g-submit" type="submit">Unlock</button>
+      <p class="err" id="g-err" role="alert"></p>
+    </form>
+    <p style="margin:10px 0 0; display:flex; gap:14px; flex-wrap:wrap">
+      <button class="linkish" id="g-switch" type="button">Create an account instead</button>
+      <button class="linkish" id="g-settings" type="button">Server settings</button>
+    </p>
+  </div>
+</section>
+
+<!-- ============ app ============ -->
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <h1><span class="orb" aria-hidden="true"></span>Orbit<em>.</em></h1>
+      <div class="sub" id="today-line"></div>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="mode-pill">local</span>
+      <span class="pill" id="ai-pill">rules</span>
+      <a class="btn ghost small" href="/orbit/resume.html">Resume</a>
+      <button class="btn ghost small" id="b-settings">Settings</button>
+      <button class="btn ghost small" id="b-export">Export</button>
+      <button class="btn ghost small" id="b-lock">Sign out</button>
+    </div>
+  </header>
+
+  <div class="week" id="week"></div>
+
+  <form class="capture" id="capture">
+    <textarea id="cap-text" placeholder="Paste a reel, a job link, a LinkedIn post, a WhatsApp forward, or a thought. 'remind me tomorrow 9am to…' sets a reminder." aria-label="Capture"></textarea>
+    <div class="row">
+      <span class="hint" id="cap-hint">Ctrl + Enter to save. On Android, share any link to Orbit.</span>
+      <span class="thinking" id="cap-thinking" hidden>listening</span>
+      <button class="mic" id="mic" type="button" title="Speak a thought" aria-label="Record a voice note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="btn" type="submit">Save</button>
+    </div>
+  </form>
+
+  <form class="ask" id="ask" hidden>
+    <input id="ask-q" placeholder="Ask Orbit: have I saved anything about…" aria-label="Ask your saved items">
+    <button class="btn ghost" type="submit">Ask</button>
+  </form>
+  <div id="answer"></div>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Views"><span class="ink-bar" id="ink-bar"></span></nav>
+  <div class="search" id="search-wrap" hidden><input id="search" type="search" placeholder="Search everything you saved"></div>
+  <main id="view"></main>
+</div>
+
+<!-- ============ dialogs ============ -->
+<dialog id="settings">
+  <h2>Settings</h2>
+  <p class="muted" style="margin-top:0">Without a server, everything stays in this browser and only the quick rules work. Point Orbit at your own server for sign-in on every device, reel transcripts, job reviews, tailored resumes, Ask and the radar. Setup: <code>docs/ORBIT.md</code>.</p>
+  <div class="field"><label for="s-api">Orbit server address</label><input id="s-api" placeholder="https://orbit.yourdomain.com  (empty = this browser only)"></div>
+  <div class="field"><label><input type="checkbox" id="s-ai"> Use the AI features when the server has them switched on</label></div>
+  <p class="muted" id="s-status" style="font-size:.85rem"></p>
+  <p class="muted" style="font-size:.85rem">Desktop bookmarklet: drag to your bookmarks bar, click it on any page. <a class="bm" id="bm" href="#">+ Orbit</a></p>
+  <div class="row">
+    <button class="btn ghost small" id="s-import" type="button">Import JSON</button>
+    <button class="btn ghost small" id="s-clear" type="button">Use this browser only</button>
+    <button class="btn ghost small" id="s-close" type="button">Close</button>
+    <button class="btn small" id="s-save" type="button">Save</button>
+  </div>
+  <input type="file" id="s-file" accept="application/json" hidden>
+</dialog>
+
+<dialog id="review" class="wide"><button class="x" data-close aria-label="Close">×</button><div id="review-body"></div></dialog>
+<dialog id="blog" class="wide"><button class="x" data-close aria-label="Close">×</button><div id="blog-body"></div></dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/orbit/app.js"></script>
+</body>
+</html>

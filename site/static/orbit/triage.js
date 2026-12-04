@@ -3,7 +3,7 @@
    Output: what the thing is, where it goes, and the very next action.
    The optional Claude edge function returns the same shape and refines it. */
 
-export const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note'];
+export const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note', 'pain'];
 
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/gi;
 
@@ -134,7 +134,34 @@ const PLAYBOOK = {
     next: 'Keep as a note, or turn it into a task',
     actions: ['Tag it', 'Turn into a task or archive'], priority: 3, due: null, tags: ['note'],
   },
+  pain: {
+    next: 'Read the thread, post a helpful reply, then decide whether to write the post',
+    actions: ['Read the thread and comments', 'Post a helpful reply (no pitch)', 'Draft the blog post', 'Share it where the question was asked'],
+    priority: 2, due: 3, tags: ['radar'],
+  },
 };
+
+const REMIND = /\b(remind me|reminder|yaad dila(na|o|de)?)\b/i;
+/* "remind me tomorrow 9am to call Rahul" -> an exact time (in this device's time zone). */
+export function parseRemind(text = '', now = new Date()) {
+  if (!REMIND.test(text)) return null;
+  const t = text.toLowerCase();
+  const inM = t.match(/\bin (\d{1,3}) ?(min|mins|minutes|hour|hours|hr|hrs)\b/);
+  if (inM) return new Date(now.getTime() + (+inM[1]) * (/^h/.test(inM[2]) ? 3600e3 : 60e3)).toISOString();
+  const day = parseDue(text, now) || `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const tm = t.match(/\b(?:at\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/) || t.match(/\bat\s*(\d{1,2})[:.](\d{2})\b/);
+  let h = 9, m = 0;
+  if (tm) { h = +tm[1] % 12; m = +(tm[2] || 0); if ((tm[3] || '') === 'pm') h += 12; if (!tm[3]) h = +tm[1]; }
+  else if (/\b(morning|subah)\b/.test(t)) h = 9; else if (/\b(afternoon|dopahar)\b/.test(t)) h = 14; else if (/\b(evening|shaam|sham)\b/.test(t)) h = 18; else if (/\b(tonight|night|raat)\b/.test(t)) h = 21;
+  const [y, mo, d] = day.split('-').map(Number);
+  let at = new Date(y, mo - 1, d, h, m);
+  if (at <= now && !parseDue(text, now)) at = new Date(at.getTime() + 864e5); // "remind me at 8am" said after 8am means tomorrow
+  return at.toISOString();
+}
+const stripRemind = (s) => s
+  .replace(/\b(tomorrow|today|tonight|kal|aaj|in \d+ ?(min|mins|minutes|hour|hours|hr|hrs)|at\s*\d{1,2}([:.]\d{2})?\s*(am|pm)?|\d{1,2}([:.]\d{2})?\s*(am|pm)|(on|by|this|next)\s+\w+day|morning|evening|afternoon|subah|shaam|sham|raat)\b/gi, ' ')
+  .replace(/\b(please\s+)?(remind me|reminder|yaad dila(na|o|de)?)\b/i, ' ')
+  .replace(/\s+/g, ' ').trim().replace(/^(to|ki|that|about)\b\s*|^:\s*/i, '').trim();
 
 export function playbookFor(kind) { const pb = PLAYBOOK[kind] || PLAYBOOK.note; return { next_action: pb.next, actions: pb.actions, priority: pb.priority, tags: pb.tags }; }
 
@@ -178,23 +205,26 @@ export function triage(raw, now = new Date()) {
   return targets.map(url => {
     // with several links, each link is judged by its own line, not the whole message
     const own = urls.length > 1 ? (lines.find(l => l.includes(url)) || url) : text;
-    const kind = kindFor(url, own);
+    const remindAt = url ? null : parseRemind(own, now);
+    const kind = remindAt ? 'task' : kindFor(url, own);
     const pb = PLAYBOOK[kind];
     const due = parseDue(own, now) ?? (pb.due == null ? null : addDays(pb.due, now));
     const plain = text.replace(URL_RE, '').trim();
-    const title = url ? niceTitle(url, own) : plain.split('\n')[0].slice(0, 110);
-    const next = pb.next || (plain.length <= 140 ? plain : 'Do it, or give it a date');
+    const what = remindAt ? stripRemind(plain) || plain : plain;
+    const title = url ? niceTitle(url, own) : what.split('\n')[0].slice(0, 110);
+    const next = remindAt ? (what.slice(0, 140) || 'Do it') : pb.next || (plain.length <= 140 ? plain : 'Do it, or give it a date');
     const tags = [...pb.tags];
     if (LEARNY.test(own) && kind !== 'learn') tags.push('learn');
     if (/\b(ai|llm|agent|rag|gpt|claude|gemini)\b/i.test(own)) tags.push('ai');
     if (/\b(java|spring|backend|api|sql|postgres)\b/i.test(own)) tags.push('backend');
     return {
-      url, text, title, kind,
+      url, text: own, title, kind, // with several links, each item keeps only its own line
       source: detectSource(text, url),
       next_action: next,
       actions: pb.actions,
       priority: pb.priority,
-      due,
+      due: remindAt ? remindAt.slice(0, 10) : due,
+      remind_at: remindAt,
       stage: kind === 'job' || kind === 'lead' ? 'saved' : null,
       status: kind === 'note' || kind === 'idea' || kind === 'decision' ? 'kept' : 'next',
       tags: [...new Set(tags)],

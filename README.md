@@ -49,13 +49,9 @@ When you create an account on a platform, put its URL in `site/profiles.json` (c
 ```powershell
 node build.mjs          # builds the real site (no drafts)
 node serve.mjs          # preview on http://localhost:4321
-npm test                # tests for the Desk triage rules
+npm test                # tests for the Orbit filing rules
 ```
 
-## Desk (private)
+## Orbit (private)
 
-`/desk/` is my private link-triage tool: paste or share a job link, reel, post or thought, and it files it with a next action. It works offline with no setup. `npm run desk` starts its own backend (Node + SQLite) for sign-in, sync and an optional Claude triage agent. Setup: [DESK](docs/DESK.md).
-
-More: [PROFILES-PLAYBOOK](docs/PROFILES-PLAYBOOK.md) (bios per platform), [CLIENT-PLAN-48H](docs/CLIENT-PLAN-48H.md), [PROPOSALS-DRAFT](docs/PROPOSALS-DRAFT.md), [PROFILE-KIT](docs/PROFILE-KIT.md), [VISIBILITY-PLAN](docs/VISIBILITY-PLAN.md).
-
-The chat assistant lives in `src/bot-engine.cjs`, synced from [somesh-bot](https://github.com/shuklasomesh/somesh-bot). Edit the engine there, then copy it here and rebuild.
+`/orbit/` is my second brain inside the site (footer: Sign in). Paste or share a reel, job link, post or thought; it files it with a next action, tracks job applications and holds a locked one-page resume template. It runs in the browser with no setup; the optional server in `orbit-server/` adds sync, transcripts, job reviews, tailored resumes, Ask and the radar. Guide: [ORBIT](docs/ORBIT.md).

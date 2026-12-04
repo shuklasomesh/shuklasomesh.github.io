@@ -1,0 +1,16 @@
+{
+  "name": "orbit-server",
+  "private": true,
+  "type": "module",
+  "description": "Orbit backend: accounts, SQLite, link reading, transcription, job reviews, tailored resumes, Ask, reminders and the radar.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/server.test.mjs"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}

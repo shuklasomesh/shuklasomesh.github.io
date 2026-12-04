@@ -1,0 +1,133 @@
+// Pain-point radar: find problems people describe on Reddit and Hacker News that the owner can solve,
+// then turn one into a blog post draft. Nothing is ever posted automatically.
+import crypto from 'node:crypto';
+import { claudeJSON } from './ai.mjs';
+
+export const DEFAULT_RADAR = {
+  subreddits: ['SaaS', 'smallbusiness', 'Entrepreneur', 'startups', 'indiehackers', 'nocode', 'automation', 'webdev'],
+  queries: ['looking for a developer', 'how do I automate', 'is there a tool', 'need help building', 'anyone built', 'spreadsheet hell', 'WhatsApp automation', 'AI agent for'],
+  hn_queries: ['Ask HN how do you', 'Ask HN tool for', 'looking for a developer'],
+  days: 7,
+};
+
+const UA = 'web:orbit-radar:1.0 (personal research tool)';
+
+async function redditToken(cfg) {
+  if (!cfg.redditId || !cfg.redditSecret) return null;
+  if (cfg._reddit && cfg._reddit.exp > Date.now()) return cfg._reddit.token;
+  const r = await fetch(`${cfg.redditAuthBase || 'https://www.reddit.com'}/api/v1/access_token`, {
+    method: 'POST', body: 'grant_type=client_credentials',
+    headers: { authorization: 'Basic ' + Buffer.from(cfg.redditId + ':' + cfg.redditSecret).toString('base64'), 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA },
+  });
+  if (!r.ok) throw new Error('Reddit login failed: ' + r.status);
+  const j = await r.json(); cfg._reddit = { token: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 };
+  return j.access_token;
+}
+
+async function fromReddit(cfg, s) {
+  const token = await redditToken(cfg);
+  const base = token ? (cfg.redditApiBase || 'https://oauth.reddit.com') : (cfg.redditPublicBase || 'https://www.reddit.com');
+  const posts = [], errors = [];
+  for (const sub of s.subreddits.slice(0, 12)) {
+    const q = s.queries.map((x) => `"${x}"`).join(' OR ');
+    const url = `${base}/r/${encodeURIComponent(sub)}/search${token ? '' : '.json'}?q=${encodeURIComponent(q)}&restrict_sr=1&sort=new&t=${s.days <= 7 ? 'week' : 'month'}&limit=25&raw_json=1`;
+    try {
+      const r = await fetch(url, { headers: { 'user-agent': UA, ...(token ? { authorization: 'Bearer ' + token } : {}) }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) { errors.push(`r/${sub}: ${r.status}${!token && r.status === 403 ? ' (add REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET)' : ''}`); continue; }
+      const j = await r.json();
+      for (const c of j.data?.children || []) {
+        const d = c.data;
+        posts.push({ source: 'reddit', where: 'r/' + sub, url: 'https://www.reddit.com' + d.permalink, title: d.title, text: String(d.selftext || '').slice(0, 1500), score: d.score, comments: d.num_comments, created: new Date(d.created_utc * 1000).toISOString() });
+      }
+    } catch (e) { errors.push(`r/${sub}: ${e.message}`); }
+  }
+  return { posts, errors };
+}
+
+async function fromHN(cfg, s) {
+  const since = Math.floor(Date.now() / 1000) - s.days * 86400;
+  const posts = [], errors = [];
+  for (const q of s.hn_queries.slice(0, 6)) {
+    try {
+      const r = await fetch(`${cfg.hnBase || 'https://hn.algolia.com'}/api/v1/search_by_date?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=20&numericFilters=created_at_i>${since}`, { signal: AbortSignal.timeout(20000) });
+      if (!r.ok) { errors.push(`HN "${q}": ${r.status}`); continue; }
+      for (const h of (await r.json()).hits || []) {
+        posts.push({ source: 'hn', where: 'Hacker News', url: `https://news.ycombinator.com/item?id=${h.objectID}`, title: h.title, text: String(h.story_text || '').replace(/<[^>]+>/g, ' ').slice(0, 1500), score: h.points, comments: h.num_comments, created: h.created_at });
+      }
+    } catch (e) { errors.push(`HN "${q}": ${e.message}`); }
+  }
+  return { posts, errors };
+}
+
+const ANALYSIS_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['results'],
+  properties: {
+    results: {
+      type: 'array', items: {
+        type: 'object', additionalProperties: false,
+        required: ['index', 'relevant', 'pain', 'who', 'severity', 'how_i_would_solve', 'blog_title', 'blog_outline', 'helpful_reply', 'tags'],
+        properties: {
+          index: { type: 'integer' }, relevant: { type: 'boolean' }, pain: { type: 'string' }, who: { type: 'string' }, severity: { type: 'integer', enum: [1, 2, 3] },
+          how_i_would_solve: { type: 'string' }, blog_title: { type: 'string' }, blog_outline: { type: 'array', items: { type: 'string' } },
+          helpful_reply: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+
+export async function scanRadar({ cfg, repo, uid, profile, settings }) {
+  const s = { ...DEFAULT_RADAR, ...(settings || {}) };
+  const [rd, hn] = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s)]);
+  const seen = new Set(repo.list(uid).map((i) => i.url).filter(Boolean));
+  const fresh = [...rd.posts, ...hn.posts].filter((p, i, a) => p.url && !seen.has(p.url) && a.findIndex((x) => x.url === p.url) === i)
+    .sort((a, b) => (b.comments || 0) - (a.comments || 0)).slice(0, 30);
+  const errors = [...rd.errors, ...hn.errors];
+  if (!fresh.length) return { added: [], checked: 0, errors };
+
+  const out = await claudeJSON(cfg, {
+    system: `You look for business problems that ${profile} could solve for a client: custom software, backends, integrations, automations, AI agents, internal tools.
+For each post decide if it describes a real, specific pain (relevant) that this person could plausibly solve. Skip promotion, vague musings and jobs that need other skills.
+For relevant posts: pain (one sentence, concrete), who has it, severity (3 = costing them money or hours every week), how_i_would_solve (a practical approach in 2-3 sentences, honest about effort), blog_title (a title the person with this pain would search for), blog_outline (5-7 section headings), helpful_reply (a genuinely useful answer to post in the thread: practical steps first, no sales pitch, no links), tags.
+Return one result per post, using its index. For irrelevant posts set relevant false and leave the other fields short.`,
+    content: JSON.stringify(fresh.map((p, i) => ({ index: i, where: p.where, title: p.title, text: p.text }))),
+    schema: ANALYSIS_SCHEMA, effort: 'medium',
+  });
+
+  const added = [];
+  for (const r of out.results || []) {
+    const p = fresh[r.index]; if (!p || !r.relevant) continue;
+    const item = {
+      id: 'r' + crypto.randomBytes(8).toString('hex'), url: p.url, text: p.title, title: r.blog_title || r.pain, kind: 'pain', source: p.source,
+      summary: r.pain, next_action: 'Read the thread, post the helpful reply, then decide whether to write the post',
+      actions: ['Read the thread and comments', 'Post a helpful reply (no pitch)', 'Draft the blog post', 'Publish and share it where the question was asked'],
+      priority: r.severity === 3 ? 1 : 2, due: null, stage: null, status: 'inbox', tags: (r.tags || []).slice(0, 5).map((t) => String(t).toLowerCase()),
+      by: 'radar', done_steps: [], created_at: new Date().toISOString(),
+      enrich: { status: 'done', at: new Date().toISOString(), platform: p.source, author: p.where, caption: p.text, radar: { ...r, where: p.where, score: p.score, comments: p.comments, posted: p.created } },
+    };
+    repo.insertServer(uid, item); added.push(item);
+  }
+  return { added, checked: fresh.length, errors };
+}
+
+const BLOG_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['title', 'description', 'slug', 'series', 'tags', 'body'],
+  properties: { title: { type: 'string' }, description: { type: 'string' }, slug: { type: 'string' }, series: { type: 'string', enum: ['backend', 'ai', 'product'] }, tags: { type: 'array', items: { type: 'string' } }, body: { type: 'string' } },
+};
+
+/* Turn a radar item into a Markdown post in the portfolio's format (saved as a draft). */
+export async function draftBlog({ cfg, item, profile, portfolioUrl }) {
+  const rad = item.enrich?.radar || {};
+  const out = await claudeJSON(cfg, {
+    system: `You write a practical blog post for ${profile}, in their voice: first person, plain English, short paragraphs, concrete steps, no hype, no clichés.
+The reader has this problem and searched for it. Teach them how to solve it: the approach, the steps, the tools, the trade-offs, a small code sample or config if it helps. 900-1400 words.
+Never claim a client story, metric or result that is not given to you. You may say "this is how I would build it".
+End with a short section offering help: they can get in touch through ${portfolioUrl}. Include a "## FAQ" with 2-3 "### question" entries.
+body: Markdown without the title heading. description: under 155 characters. slug: lowercase-with-hyphens.`,
+    content: JSON.stringify({ pain: rad.pain, who: rad.who, how_i_would_solve: rad.how_i_would_solve, blog_title: rad.blog_title, outline: rad.blog_outline, thread_title: item.text, thread_excerpt: String(item.enrich?.caption || '').slice(0, 1200) }),
+    schema: BLOG_SCHEMA, effort: 'medium',
+  });
+  const slug = String(out.slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'draft';
+  const fm = ['---', `title: ${out.title.replace(/\n/g, ' ')}`, `description: ${out.description.replace(/\n/g, ' ').slice(0, 160)}`, `date: ${new Date().toISOString().slice(0, 10)}`, `series: ${out.series}`, `tags: ${out.tags.slice(0, 6).join(', ')}`, 'draft: true', '---', ''].join('\n');
+  return { slug, filename: `${slug}.md`, markdown: fm + '\n' + out.body.trim() + '\n' };
+}

@@ -84,8 +84,9 @@ async function geminiChain(cfg, family) {
 const BUSY = (e) => [429, 500, 502, 503, 504].includes(e.status) || /high demand|overloaded|unavailable|try again/i.test(e.message || '');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function geminiJSON(cfg, parts, schema, { system, family = 'flash' } = {}) {
+export async function geminiJSON(cfg, parts, schema, { system, family = 'flash', thinking = 'low' } = {}) {
   if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)');
+  let think = thinking; // 'low' = quick; null = the model's own (deep) thinking
   const call = async (model) => {
     const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -93,7 +94,7 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash' 
       body: JSON.stringify({
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: schema },
+        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, ...(think ? { thinkingConfig: { thinkingLevel: think } } : {}) },
       }),
       signal: AbortSignal.timeout(180000),
     });
@@ -111,6 +112,7 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash' 
       try { return await call(model); }
       catch (e) {
         last = e;
+        if (e.status === 400 && think && /think/i.test(e.message)) { think = null; attempt--; continue; } // an older model without thinking levels
         if (e.status === 400 && !/model/i.test(e.message)) throw Object.assign(e, { status: 502 }); // our request is wrong: retrying will not help
         if ([401, 403, 404, 429].includes(e.status) || (e.status === 400 && /model/i.test(e.message))) break; // not available or out of quota on this model: next one
         if (!BUSY(e)) throw e;
@@ -138,10 +140,35 @@ export function toGeminiSchema(s) {
 }
 
 /* The same JSON task as Claude would get, done by Gemini. */
-async function geminiThink(cfg, { system, content, schema, tier = 'main' }) {
+async function geminiThink(cfg, { system, content, schema, tier = 'main', effort = 'low' }) {
   const parts = typeof content === 'string' ? [{ text: content }]
     : content.map((b) => b.type === 'document' ? { inline_data: { mime_type: b.source.media_type, data: b.source.data } } : { text: b.text || '' });
-  return geminiJSON(cfg, parts, toGeminiSchema(schema), { system, family: tier === 'fast' ? 'flash' : 'pro' });
+  // quick thinking for everyday work; the model's full thinking only when a caller asks for effort 'high'
+  return geminiJSON(cfg, parts, toGeminiSchema(schema), { system, family: tier === 'fast' ? 'flash' : 'pro', thinking: effort === 'high' ? null : 'low' });
+}
+
+/* A reel whose video Instagram would not share: read its cover image instead (most reels put the headline there). */
+const COVER_PROMPT = 'This is the cover image of a short video (a reel) someone saved to find later. Copy every piece of text on it exactly into on_screen_text, list the concrete names, tools, items or steps shown in key_points, and say in one or two sentences what the video is about judging only by the cover (summary). transcript: leave it empty. Do not invent anything that is not on the image.';
+export async function readCover(cfg, { bytes, mime = 'image/jpeg' }) {
+  return geminiJSON(cfg, [{ inline_data: { mime_type: mime, data: Buffer.from(bytes).toString('base64') } }, { text: COVER_PROMPT }], MEDIA_SCHEMA);
+}
+
+/* Gemini with Google Search: returns its text and the pages Google actually returned (as redirect links). */
+export async function geminiSearch(cfg, prompt) {
+  if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)');
+  let last;
+  for (const model of await geminiChain(cfg, 'flash')) {
+    const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }),
+      signal: AbortSignal.timeout(120000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { last = new Error('Gemini search: ' + (j.error?.message || r.status)); if ([429, 403, 404, 400, 500, 503].includes(r.status)) continue; throw last; }
+    const c = j.candidates?.[0] || {};
+    return { text: (c.content?.parts || []).map((p) => p.text || '').join(''), chunks: (c.groundingMetadata?.groundingChunks || []).map((x) => x.web).filter((w) => w?.uri) };
+  }
+  throw last || new Error('Gemini search is not available');
 }
 
 const MEDIA_SCHEMA = {
@@ -182,7 +209,7 @@ export async function transcribeVideo(cfg, { bytes, mime = 'video/mp4', youtubeU
   const media = youtubeUrl ? { file_data: { file_uri: youtubeUrl, mime_type: 'video/*' } }
     : cfg.geminiUpload ? { file_data: await geminiUpload(cfg, bytes, mime) }
     : { inline_data: { mime_type: mime, data: Buffer.from(bytes).toString('base64') } };
-  return geminiJSON(cfg, [media, { text: MEDIA_PROMPT }], MEDIA_SCHEMA);
+  return geminiJSON(cfg, [media, { text: MEDIA_PROMPT }], MEDIA_SCHEMA, { thinking: 'low' });
 }
 
 const VOICE_SCHEMA = { type: 'OBJECT', properties: { text: { type: 'STRING' }, language: { type: 'STRING' } }, required: ['text', 'language'] };

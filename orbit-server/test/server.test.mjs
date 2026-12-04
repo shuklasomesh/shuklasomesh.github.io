@@ -76,6 +76,7 @@ before(async () => {
     ] });
     if (req.url.includes(':generateContent')) {
       const b = JSON.parse(body); seen.gemini.push({ url: req.url, body: b });
+      if (b.tools) return json(res, { candidates: [{ content: { parts: [{ text: '[]' }] } }] }); // Google search: nothing found
       const isVoice = /voice note/.test(b.contents[0].parts[1].text);
       const out = isVoice
         ? { text: 'idea: ek WhatsApp bot jo school fees remind kare', language: 'hinglish' }

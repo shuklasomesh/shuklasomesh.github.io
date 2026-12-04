@@ -6,7 +6,7 @@
 // another in a small in-memory queue; on Cloudflare each one is a durable Workflow step.
 // Every repo call is awaited, so the same code works with node:sqlite (sync) and D1 (async).
 import { readLink, safeFetch, platformOf } from './fetchers.mjs';
-import { claudeJSON, transcribeVideo, NoAI, hasAI } from './ai.mjs';
+import { claudeJSON, transcribeVideo, NoAI, hasAI, readCover } from './ai.mjs';
 import { reviewJob, normalizeResume } from './resume.mjs';
 import { makePlan, wantsPlan } from './plan.mjs';
 import STARTER from './starter-resume.mjs';
@@ -71,7 +71,7 @@ export function makeSteps({ repo, cfg }) {
       await set(uid, id, { status: 'reading', ...keep });
       const errors = blocked ? ['Instagram did not let the server read this reel. Orbit tries again over the next hours.']
         : no_video && cfg.geminiKey ? ['Instagram shared the caption but not the video, so the reel is not transcribed yet. Orbit tries again.'] : [];
-      return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, url: item.url, errors };
+      return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, thumb: got.thumb || null, url: item.url, errors };
     } catch (e) {
       return { platform: platformOf(item.url), url: item.url, errors: ['Could not read the link: ' + e.message] };
     }
@@ -79,6 +79,15 @@ export function makeSteps({ repo, cfg }) {
 
   /* 2. transcribe a reel (by its video file) or a YouTube video (by its link). */
   async function transcribe(uid, id, info) {
+    if (info && cfg.geminiKey && info.platform === 'instagram' && !info.video_url && info.thumb) {
+      // no video from Instagram: read the cover, where most reels put their headline
+      try {
+        const img = await safeFetch(info.thumb, { ...net(), accept: 'image/*', maxBytes: 4_000_000, timeout: 20000 });
+        const c = await readCover(cfg, { bytes: img.buf, mime: (img.headers.get('content-type') || 'image/jpeg').split(';')[0] });
+        await set(uid, id, { on_screen_text: String(c.on_screen_text || '').slice(0, 8000), summary: String(c.summary || '').slice(0, 600), key_points: (c.key_points || []).slice(0, 30).map((s) => String(s).slice(0, 200)), from_cover: true });
+      } catch { /* the caption alone, then */ }
+      return [];
+    }
     if (!info || !cfg.geminiKey || !(info.video_url || info.platform === 'youtube')) return [];
     await set(uid, id, { status: 'transcribing' });
     try {

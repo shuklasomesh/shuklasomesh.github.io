@@ -2,7 +2,7 @@
 // Sources: Reddit, Hacker News, Stack Exchange (Software Recommendations, Web Apps, Super User) and DEV Community.
 // Nothing is ever posted automatically. Sized for Cloudflare's free plan (about 50 outside requests per scan).
 import crypto from 'node:crypto';
-import { claudeJSON } from './ai.mjs';
+import { claudeJSON, geminiSearch } from './ai.mjs';
 
 export const DEFAULT_RADAR = {
   subreddits: ['smallbusiness', 'Entrepreneur', 'SaaS', 'startups', 'ecommerce', 'shopify', 'Bookkeeping', 'sweatystartup', 'nocode', 'automation', 'IndianStartups', 'freelance'],
@@ -29,6 +29,7 @@ async function redditToken(cfg) {
 
 async function fromReddit(cfg, s) {
   const token = await redditToken(cfg);
+  if (!token && cfg.redditSkipPublic) return { posts: [], errors: [] }; // servers without the app key get 403s; web search covers Reddit
   const base = token ? (cfg.redditApiBase || 'https://oauth.reddit.com') : (cfg.redditPublicBase || 'https://www.reddit.com');
   const posts = [], errors = [];
   for (const sub of s.subreddits.slice(0, 12)) {
@@ -44,6 +45,30 @@ async function fromReddit(cfg, s) {
       }
     } catch (e) { errors.push(`r/${sub}: ${e.message}`); }
   }
+  return { posts, errors };
+}
+
+/* Reddit, Indie Hackers, Quora and other forums through Google search. Only threads Google actually returned are kept. */
+const normUrl = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^(www|old|np|m)\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch { return ''; } };
+export async function fromWebSearch(cfg, s) {
+  if (!cfg.geminiKey || cfg.webSearch === false) return { posts: [], errors: [] };
+  const posts = [], errors = [];
+  try {
+    const subs = s.subreddits.slice(0, 8).map((x) => 'r/' + x).join(', ');
+    const { text, chunks } = await geminiSearch(cfg, `Use Google Search to find 10 to 15 recent posts (the last ${Math.max(7, s.days)} days if possible, otherwise the last few months) on Reddit (${subs}), Indie Hackers, Quora, Stack Overflow or similar forums where one person describes a real problem in their business or work that custom software, an integration, an automation or an AI agent could solve. Phrases that signal this: ${s.queries.slice(0, 8).map((x) => '"' + x + '"').join(', ')}. For each post give url (the exact thread address), title, where (for example r/smallbusiness) and text (2 to 4 sentences of what the person wrote, in their words where possible). Reply with only a JSON array.`);
+    const real = new Map();
+    await Promise.all(chunks.slice(0, 12).map(async (c) => {
+      try { const r = await fetch(c.uri, { redirect: 'manual', signal: AbortSignal.timeout(10000) }); const loc = r.headers.get('location') || (r.ok ? c.uri : ''); if (loc && !/vertexaisearch|google\.com/.test(new URL(loc).hostname)) real.set(normUrl(loc), loc); } catch { /* skip */ }
+    }));
+    let arr = []; try { arr = JSON.parse((text.match(/\[[\s\S]*\]/) || ['[]'])[0]); } catch { errors.push('Web search: the answer could not be read'); }
+    for (const p of Array.isArray(arr) ? arr : []) {
+      const k = normUrl(String(p.url || ''));
+      const hit = k && (real.get(k) || [...real.entries()].find(([rk]) => rk.startsWith(k) || k.startsWith(rk))?.[1]);
+      if (!hit || posts.some((x) => x.url === hit)) continue;
+      posts.push({ source: 'web', where: String(p.where || new URL(hit).hostname).slice(0, 60), url: hit, title: String(p.title || '').slice(0, 200), text: String(p.text || '').slice(0, 1500), score: null, comments: null, created: '' });
+    }
+    if (!posts.length) errors.push(`Web search: ${arr.length ? 'none of the threads could be confirmed' : 'nothing found'}`);
+  } catch (e) { errors.push('Web search: ' + e.message); }
   return { posts, errors };
 }
 
@@ -116,13 +141,13 @@ const ANALYSIS_SCHEMA = {
 
 export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const s = { ...DEFAULT_RADAR, ...(settings || {}) };
-  const results = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s), fromStackExchange(cfg, s), fromDev(cfg, s)]);
+  const results = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s), fromStackExchange(cfg, s), fromDev(cfg, s), fromWebSearch(cfg, s)]);
   const seen = new Set((await repo.list(uid)).map((i) => i.url).filter(Boolean));
   const all = results.flatMap((r) => r.posts);
   const bySource = {}; for (const p of all) bySource[p.source] = (bySource[p.source] || 0) + 1;
   // the most discussed first, but keep every source in the mix
   const fresh = all.filter((p, i, a) => p.url && !seen.has(p.url) && a.findIndex((x) => x.url === p.url) === i)
-    .sort((a, b) => (b.comments || 0) - (a.comments || 0));
+    .sort((a, b) => (b.comments ?? 40) - (a.comments ?? 40)); // web finds have no count; keep them in the mix
   const picked = []; const per = {};
   for (const p of fresh) { if (picked.length >= 60) break; if ((per[p.source] = (per[p.source] || 0) + 1) <= 25) picked.push(p); }
   const errors = results.flatMap((r) => r.errors);

@@ -437,7 +437,12 @@ export async function selfCheck(ctx, uid) {
   await check('Radar', 'Hacker News', () => probe('https://hn.algolia.com/api/v1/search_by_date?tags=ask_hn&hitsPerPage=5', (j) => (j.hits || []).length));
   await check('Radar', 'DEV', () => probe('https://dev.to/api/articles?tag=discuss&per_page=5', (j) => j.length));
   await check('Radar', 'Stack Exchange', () => probe('https://api.stackexchange.com/2.3/questions?order=desc&sort=activity&site=softwarerecs&pagesize=5', (j) => (j.items || []).length), 'Stack Exchange limits shared servers; it comes back later.');
-  await check('Radar', 'Reddit', () => probe('https://www.reddit.com/r/smallbusiness/new.json?limit=5', (j) => (j.data?.children || []).length), cfg.redditId ? 'Reddit refused even with the app key.' : 'Reddit blocks servers without its free app key (REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET).');
+  if (cfg.redditId) await check('Radar', 'Reddit (direct)', () => probe('https://oauth.reddit.com/r/smallbusiness/new?limit=5', (j) => (j.data?.children || []).length), 'Reddit refused the app key.');
+  await check('Radar', 'Reddit and forums (Google search)', async () => {
+    const { fromWebSearch } = await import('./radar.mjs');
+    const r = await fromWebSearch(cfg, { subreddits: ['smallbusiness', 'Entrepreneur'], queries: ['is there a tool', 'spending hours', 'automate'], days: 30 });
+    return { ok: r.posts.length > 0, detail: r.posts.length ? `${r.posts.length} real threads, e.g. ${r.posts[0].where}` : r.errors.join('; ') };
+  }, 'Google search found nothing this time; the radar still uses Hacker News and DEV.');
   const rl = await repo.getSetting(uid, 'radar_last', null);
   if (rl) results.push({ area: 'Radar', name: 'Last scan', ok: true, detail: `${rl.checked} posts read, ${rl.added} kept · ${Object.entries(rl.by_source || {}).map(([k, v]) => k + ' ' + v).join(', ') || 'no sources answered'}`, fix: '', ms: 0 });
 

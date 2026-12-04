@@ -50,7 +50,8 @@ before(async () => {
     if (req.url.startsWith('/v1beta/files/1')) return send(res, { name: 'files/1', uri: 'https://g/files/1', mimeType: 'video/mp4', state: 'ACTIVE' });
     if (req.url.startsWith('/v1beta/models?')) return send(res, { models: [{ name: 'models/gemini-9-flash', supportedGenerationMethods: ['generateContent'] }] });
     if (req.url.includes(':generateContent')) {
-      const b = JSON.parse(body); const part = b.contents[0].parts[0];
+      const b = JSON.parse(body);
+      if (b.tools) return send(res, { candidates: [{ content: { parts: [{ text: '[]' }] } }] }); const part = b.contents[0].parts[0];
       assert.ok(part.file_data?.file_uri === 'https://g/files/1' || part.inline_data, 'video sent as an uploaded file');
       return send(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ transcript: 'four extensions', on_screen_text: 'Prettier GitLens Error Lens Thunder Client', summary: 's', key_points: ['Prettier', 'GitLens', 'Error Lens', 'Thunder Client'], language: 'en' }) }] } }] });
     }
@@ -446,7 +447,7 @@ test('self-check: tries every feature and says what to fix', async () => {
   const by = Object.fromEntries(r.body.results.map((x) => [x.name, x]));
   assert.equal(by['Web pages'].ok, true); assert.equal(by['YouTube'].ok, true);
   assert.equal(by['Hacker News'].ok, true); assert.equal(by['DEV'].ok, true);
-  assert.equal(by['Reddit'].ok, false); assert.match(by['Reddit'].fix, /REDDIT_CLIENT_ID/);
+  assert.ok(by['Reddit and forums (Google search)'], 'Reddit is checked through Google search');
   assert.equal(by['Stack Exchange'].ok, false);
   assert.equal(by['Master resume'].ok, true, 'an earlier test saved one');
   assert.equal(by['Fast model answers'].ok, true, by['Fast model answers'].detail);

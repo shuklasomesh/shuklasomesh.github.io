@@ -362,7 +362,7 @@ function card(i, idx, mode = 'list') {
   const rv = i.review;
   const verdict = rv ? `<div class="verdict"><span class="v v-${rv.verdict}">${esc(rv.verdict)}</span><span>fit ${rv.fit_score}</span><span class="fit"><i style="width:${rv.fit_score}%"></i></span></div>${compact ? '' : `<p class="summary">${esc(rv.verdict_reason)}</p>`}` : '';
   const rad = e.radar;
-  const radarBody = rad ? `<p class="summary"><span class="sev">${'●'.repeat(rad.severity)}${'○'.repeat(3 - rad.severity)} ${esc(rad.where)} · ${rad.comments ?? 0} comments</span></p>
+  const radarBody = rad ? `<p class="summary"><span class="sev">${'●'.repeat(rad.severity)}${'○'.repeat(3 - rad.severity)} ${esc(rad.where)}${rad.comments != null ? ` · ${rad.comments} comments` : ''}</span></p>
     <p class="summary"><b>Who:</b> ${esc(rad.who)}</p><p class="summary"><b>How I'd solve it:</b> ${esc(rad.how_i_would_solve)}</p>
     <details class="more"><summary>Blog outline and a helpful reply</summary><pre>${esc((rad.blog_outline || []).map((x, n) => `${n + 1}. ${x}`).join('\n'))}\n\nReply:\n${esc(rad.helpful_reply)}</pre></details>` : '';
   const kp = !compact && e.key_points?.length ? `<ul class="kp">${e.key_points.slice(0, 14).map((k, n) => `<li style="animation-delay:${n * 0.03}s">${esc(k)}</li>`).join('')}</ul>` : '';

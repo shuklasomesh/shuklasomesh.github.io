@@ -22,7 +22,7 @@ function cfgFrom(env) {
     model: env.ORBIT_MODEL || 'claude-opus-5-5', fastModel: env.ORBIT_FAST_MODEL || 'claude-haiku-5-5',
     geminiKey: env.GEMINI_API_KEY || '', geminiModel: env.GEMINI_MODEL || '', geminiMainModel: env.GEMINI_MAIN_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
     telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
-    redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '',
+    redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '', redditSkipPublic: true,
     portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si',
     googleId: env.GOOGLE_CLIENT_ID || '', googleSecret: env.GOOGLE_CLIENT_SECRET || '',
     githubToken: env.GITHUB_TOKEN || '', githubRepo: env.GITHUB_REPO || 'shuklasomesh/shuklasomesh.github.io',

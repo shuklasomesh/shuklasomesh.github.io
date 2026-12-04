@@ -54,4 +54,4 @@ npm test                # tests for the Orbit filing rules
 
 ## Orbit (private)
 
-`/orbit/` is my second brain inside the site (footer: Sign in). Paste or share a reel, job link, post or thought; it files it with a next action, tracks job applications and holds a locked one-page resume template. It runs in the browser with no setup; the optional server in `orbit-server/` adds sync, transcripts, job reviews, tailored resumes, Ask and the radar. Guide: [ORBIT](docs/ORBIT.md).
+`/orbit/` is my second brain inside the site (three quick taps on the ss_ logo). Paste or share a reel, job link, post or thought; it files it with a next action, tracks job applications and holds a locked one-page resume template. It runs in the browser with no setup; the optional server in `orbit-server/` adds sync, transcripts, job reviews, tailored resumes, Ask and the radar. Guide: [ORBIT](docs/ORBIT.md).

@@ -1,6 +1,6 @@
 # Orbit: my second brain, inside aicoworkerr.si
 
-Orbit is part of the portfolio site, at **https://aicoworkerr.si/orbit/**. To open it, use the small **Sign in** button in the site footer. It is `noindex`, and robots.txt blocks it. The old `/desk/` address redirects here.
+Orbit is part of the portfolio site, at **https://aicoworkerr.si/orbit/**. There is no visible link. To open it, tap the **ss_** logo at the top-left **three times quickly**, or press and hold it for about a second. A single tap still just scrolls to the top. It is `noindex`, and robots.txt blocks it. The old `/desk/` address redirects here.
 
 Paste or share anything into it: a reel, a job link, a LinkedIn post, a WhatsApp forward, or a thought. Orbit decides what it is, files it, and gives you one next action plus a short checklist.
 

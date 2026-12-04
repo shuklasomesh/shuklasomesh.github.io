@@ -1006,10 +1006,10 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
 .after li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 .72rem var(--f-mono); border: 1px solid var(--accent); color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) { .after li { animation: drop-in .6s both; } .after li:nth-child(2) { animation-delay: .1s; } .after li:nth-child(3) { animation-delay: .2s; } }
 
-/* owner sign-in (Orbit) */
-.owner-in { display: inline-flex; align-items: center; gap: 6px; border: 1px solid currentColor; border-radius: 999px; padding: 1px 9px 1px 7px; font-size: .85em; opacity: .65; text-decoration: none; transition: opacity .2s, color .2s; }
-.owner-in i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
-.owner-in:hover { opacity: 1; color: var(--accent); }
+/* the logo is also the owner's private door to Orbit (three quick taps, or press and hold) */
+.brand .mark { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.brand .mark.knock { animation: knock .35s ease; }
+@keyframes knock { 50% { transform: scale(.9); } }
 
 </style>
 </head>
@@ -1947,7 +1947,7 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
     <span>© 2026 Somesh Shukla</span>
     <span>Indore · <span data-clock>IST</span></span>
     <span>Hand-built: HTML, CSS and a little JavaScript</span>
-    <span class="flinks"><a href="/llms.txt">llms.txt</a> · <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a> · <a class="owner-in" href="/orbit/" rel="nofollow" title="Owner sign-in"><i aria-hidden="true"></i>Sign in</a></span>
+    <span class="flinks"><a href="/llms.txt">llms.txt</a> · <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></span>
     <a href="#top">Back to top ↑</a>
   </div>
 </footer>
@@ -2998,6 +2998,22 @@ review: every Monday, one change per week` }
   const initial = location.hash.slice(1);
   if (LENSES.includes(initial)) setLens(initial, { hash: false }); else { root.setAttribute('data-lens', 'backend'); buildTabs(); $$('.cell').forEach(c => c.classList.toggle('lead', (c.dataset.lensLead || '').split(' ').includes('backend'))); }
   onScroll();
+})();
+</script>
+<script>
+/* Private door: three quick taps on the ss_ logo (or press and hold it) opens Orbit's sign-in. One tap still goes to the top. */
+(function () {
+  var mark = document.querySelector('.brand .mark'); if (!mark) return;
+  var taps = [], hold = null, go = function () { mark.classList.add('knock'); setTimeout(function () { location.href = '/orbit/'; }, 180); };
+  mark.addEventListener('click', function (e) {
+    var now = Date.now(); taps = taps.filter(function (t) { return now - t < 900; }); taps.push(now);
+    if (taps.length >= 3) { e.preventDefault(); taps = []; go(); }
+  });
+  var start = function () { clearTimeout(hold); hold = setTimeout(go, 900); };
+  var stop = function () { clearTimeout(hold); };
+  mark.addEventListener('touchstart', start, { passive: true }); mark.addEventListener('mousedown', start);
+  ['touchend', 'touchmove', 'touchcancel', 'mouseup', 'mouseleave'].forEach(function (ev) { mark.addEventListener(ev, stop, { passive: true }); });
+  mark.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 })();
 </script>
 </body>

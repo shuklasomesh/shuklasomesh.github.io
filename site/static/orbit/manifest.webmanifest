@@ -5,16 +5,83 @@
   "start_url": "/orbit/",
   "scope": "/orbit/",
   "display": "standalone",
-  "background_color": "#F3EFE6",
-  "theme_color": "#1C1A16",
+  "background_color": "#F3F2EF",
+  "theme_color": "#F3F2EF",
   "icons": [
-    { "src": "/orbit/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/orbit/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/orbit/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "/orbit/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/orbit/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/orbit/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ],
   "share_target": {
     "action": "/orbit/",
     "method": "GET",
-    "params": { "title": "title", "text": "text", "url": "url" }
-  }
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "shortcuts": [
+    {
+      "name": "New note",
+      "short_name": "Note",
+      "url": "/orbit/?do=note",
+      "icons": [
+        {
+          "src": "/orbit/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Ask Orbit",
+      "short_name": "Ask",
+      "url": "/orbit/?do=ask",
+      "icons": [
+        {
+          "src": "/orbit/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "short_name": "Jobs",
+      "url": "/orbit/#jobs",
+      "icons": [
+        {
+          "src": "/orbit/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Voice note",
+      "short_name": "Voice",
+      "url": "/orbit/?do=voice",
+      "icons": [
+        {
+          "src": "/orbit/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

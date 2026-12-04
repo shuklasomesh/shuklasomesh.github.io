@@ -162,16 +162,20 @@ const BLOG_SCHEMA = {
   properties: { title: { type: 'string' }, description: { type: 'string' }, slug: { type: 'string' }, series: { type: 'string', enum: ['backend', 'ai', 'product'] }, tags: { type: 'array', items: { type: 'string' } }, body: { type: 'string' } },
 };
 
-/* Turn a radar item into a Markdown post in the portfolio's format (saved as a draft). */
-export async function draftBlog({ cfg, item, profile, portfolioUrl }) {
-  const rad = item.enrich?.radar || {};
+/* Turn a saved item into a Markdown post in the portfolio's format. A radar find becomes "how to solve this";
+   anything else (a reel, an article, an idea) becomes a practical write-up of the topic in the owner's voice. */
+export async function draftBlog({ cfg, item, profile, portfolioUrl, instructions }) {
+  const rad = item.enrich?.radar || {}; const en = item.enrich || {};
+  const source = rad.pain
+    ? { pain: rad.pain, who: rad.who, how_i_would_solve: rad.how_i_would_solve, blog_title: rad.blog_title, outline: rad.blog_outline, thread_title: item.text, thread_excerpt: String(en.caption || '').slice(0, 1200) }
+    : { topic: item.title, summary: item.summary || en.summary, key_points: en.key_points, notes: String(item.text || '').slice(0, 1500), transcript: String(en.transcript || en.page_text || '').slice(0, 3000), tags: item.tags };
   const out = await claudeJSON(cfg, {
     system: `You write a practical blog post for ${profile}, in their voice: first person, plain English, short paragraphs, concrete steps, no hype, no clichés.
-The reader has this problem and searched for it. Teach them how to solve it: the approach, the steps, the tools, the trade-offs, a small code sample or config if it helps. 900-1400 words.
-Never claim a client story, metric or result that is not given to you. You may say "this is how I would build it".
+The reader has this problem (or wants to learn this topic) and searched for it. Teach them how to solve it: the approach, the steps, the tools, the trade-offs, a small code sample or config if it helps. 900-1400 words.
+Never claim a client story, metric, employer or result that is not given to you, and never say you built something unless the input says so. You may say "this is how I would build it". Follow owner_instructions when given.
 End with a short section offering help: they can get in touch through ${portfolioUrl}. Include a "## FAQ" with 2-3 "### question" entries.
 body: Markdown without the title heading. description: under 155 characters. slug: lowercase-with-hyphens.`,
-    content: JSON.stringify({ pain: rad.pain, who: rad.who, how_i_would_solve: rad.how_i_would_solve, blog_title: rad.blog_title, outline: rad.blog_outline, thread_title: item.text, thread_excerpt: String(item.enrich?.caption || '').slice(0, 1200) }),
+    content: JSON.stringify({ ...source, owner_instructions: instructions ? String(instructions).slice(0, 600) : undefined }),
     schema: BLOG_SCHEMA, effort: 'medium',
   });
   const slug = String(out.slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'draft';

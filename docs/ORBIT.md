@@ -30,11 +30,65 @@ Orbit cannot create accounts or sign in for you. It does the reading and writing
 
 ### Gmail
 
-Settings → **Connect Gmail** gives you a small Google Apps Script with your own key in it. Paste it at script.google.com, run **install** once, and allow it.
+Menu → **Gmail** → **Continue with Google** → choose your account → **Allow**. Google may first say "Google hasn't verified this app": it is your own private Orbit, so tap **Advanced** → **Go to Orbit**.
 
 - Emails you **star** or label **orbit** (last 30 days) come into Orbit every 10 minutes.
-- Email-draft steps from plans appear in Gmail **Drafts**. Nothing is sent without you.
-- **Connect Gmail → New key** stops an old script from working.
+- Email steps from plans, and follow-ups, are written straight into Gmail **Drafts**. Orbit can read and write drafts. It cannot send.
+- Menu → Gmail → **Disconnect** removes Orbit's access at Google too.
+
+**One-time setup for the button** (about 5 minutes, on a laptop). Google requires every app that reads Gmail to have its own sign-in ID, so you create it once:
+
+1. [Google Cloud → New project](https://console.cloud.google.com/projectcreate), named **Orbit**.
+2. [Enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
+3. [Google Auth Platform](https://console.cloud.google.com/auth/overview) → Get started: app name **Orbit**, your email, audience **External**. Then under **Audience**, press **Publish app**. In "Testing" mode, Google signs you out every 7 days.
+4. [Clients](https://console.cloud.google.com/auth/clients) → Create client → **Web application**, with the authorised redirect URI `https://orbit.orbit-server.workers.dev/api/google/callback`.
+5. In `orbit-server`, run `npx wrangler secret put GOOGLE_CLIENT_ID` and paste the Client ID. Then run `npx wrangler secret put GOOGLE_CLIENT_SECRET` and paste the secret.
+
+No Google Cloud? The Gmail screen still offers the older way: a small Apps Script that you paste at script.google.com.
+
+### Saving from your phone without opening Orbit
+
+Menu → **Phone shortcuts** gives you an address and your key, with the steps:
+
+- **Save to Orbit** in the iPhone share sheet: share a reel and it is saved in the background. You stay in Instagram.
+- **Orbit note** for Siri: say "Hey Siri, Orbit note", then speak in Hindi or English.
+- Put **Orbit note** on **Back Tap** (Settings → Accessibility → Touch) or the **Action button**.
+- Inside Orbit, **hold the + button** to record a voice note, and let go to save it. Slide up to cancel.
+- Android and desktop: long-press the installed Orbit icon for **New note**, **Ask**, **Jobs** and **Voice note**. iPhone does not offer these for web apps, which is why the Shortcuts exist.
+
+The key can only save into Orbit. **New key** stops the old key everywhere.
+
+### Autopilot and notifications
+
+Menu → **Autopilot and notifications**. Turn on notifications once on each device. On iPhone, this works when Orbit is opened from the Home Screen.
+
+- **Reminders** arrive on time, even with Orbit closed.
+- **Morning brief** at 9:00 (you choose the time): today's top 3, follow-ups, interviews and new radar finds.
+- **Follow-ups:** when an application or DM has had no reply for 5 days, Orbit writes a short follow-up and puts it in Gmail Drafts (or on the card). It does this once for each application.
+- **Radar on its own:** a scan twice a week.
+- **A blog draft every week** from the best radar find. Publishing it waits for you, unless you switch on "Publish without asking me".
+
+### Apply kit
+
+Every job card has **Apply kit**. One tap gives you:
+
+- the review against your resume;
+- a tailored resume in your locked layout, as a PDF;
+- the DM and cover note, each with a Copy button;
+- what to send, and questions to expect.
+
+Press **I applied**. Orbit tracks it from there and drafts the follow-up if there is no reply.
+
+### Blog posts on your Writing page
+
+Any card can become a post: **blog** on desktop, or ⋯ → **Write a blog post about this** on the phone. Radar finds have **Draft blog post**.
+
+1. The editor opens with the draft. Edit it, or ask for a rewrite ("shorter, add a code sample").
+2. Press **Publish to my site**. Orbit commits `site/posts/<slug>.md` to this repository, and the site rebuilds in about a minute.
+
+Before committing, Orbit checks the post the same way the build does, and it never overwrites a post it did not write. Publishing again updates the same post.
+
+**One-time setup:** create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) for this repository only, with **Contents: Read and write**. Then run `npx wrangler secret put GITHUB_TOKEN` in `orbit-server` and paste it.
 
 Job review and tailoring use your master resume from the Resume page. Until you save one, Orbit uses the starter resume built into the backend.
 

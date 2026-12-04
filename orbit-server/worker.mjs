@@ -6,11 +6,13 @@ import { makeD1Repo } from './d1.mjs';
 import { makeSteps, resumeOf } from './pipeline.mjs';
 import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
-import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
+import { scanRadar, DEFAULT_RADAR } from './radar.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
 import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
+import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
+import { googleCallback, googleReady } from './google.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
 
@@ -22,6 +24,8 @@ function cfgFrom(env) {
     telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
     redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '',
     portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si',
+    googleId: env.GOOGLE_CLIENT_ID || '', googleSecret: env.GOOGLE_CLIENT_SECRET || '',
+    githubToken: env.GITHUB_TOKEN || '', githubRepo: env.GITHUB_REPO || 'shuklasomesh/shuklasomesh.github.io',
     fetchImpl: (...a) => fetch(...a), allowPrivateFetch: env.ALLOW_PRIVATE_FETCH === '1', resolveHost: null,
     owner: String(env.ORBIT_OWNER_EMAIL || '').trim().toLowerCase(),
     origins: String(env.ORBIT_ORIGINS || 'https://aicoworkerr.si').split(',').map((s) => s.trim()).filter(Boolean),
@@ -77,8 +81,9 @@ function setup(env) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
     : null;
-  const reminders = createReminders({ repo, telegram, log: console.log });
-  return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders };
+  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, review: (uid, id, jd) => steps.review(uid, id, jd), aiLimited: (uid) => repo.limited('ai:' + uid, 150, 60 * 60_000) };
+  const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log: console.log });
+  return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders, agent };
 }
 
 /* ---------------- the background work: one durable step at a time ---------------- */
@@ -100,8 +105,9 @@ export class EnrichFlow extends WorkflowEntrypoint {
 
 export default {
   async scheduled(controller, env, ctx) {
-    const { reminders, repo, enqueue } = setup(env);
-    ctx.waitUntil(reminders.tick());
+    const { reminders, repo, enqueue, agent } = setup(env);
+    ctx.waitUntil(reminders.tick().catch((e) => console.log('reminders: ' + e.message)));
+    ctx.waitUntil(agentTick(agent, new Date(controller?.scheduledTime || Date.now())).then((d) => d.length && console.log('agent: ' + d.join(', '))).catch((e) => console.log('agent: ' + e.message)));
     // items Gemini was too busy to finish get up to three more tries, spaced by the cron
     ctx.waitUntil((async () => {
       for (const r of await repo.retryable()) {
@@ -114,10 +120,10 @@ export default {
   async fetch(req, env, ctx) {
     let app;
     try { app = setup(env); } catch (e) { return json(500, { error: e.message }); }
-    const { cfg, repo, steps, enqueue, profileFor, capture, telegram } = app;
+    const { cfg, repo, steps, enqueue, profileFor, capture, telegram, agent } = app;
     const origin = req.headers.get('origin');
     const cors = origin && cfg.origins.includes(origin)
-      ? { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400' }
+      ? { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type, x-orbit-key', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400' }
       : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const send = (status, body) => json(status, body, cors);
@@ -130,7 +136,7 @@ export default {
 
       if (p === '/api/health' && M === 'GET') {
         const owner = cfg.owner ? await repo.userByEmail(cfg.owner) : null;
-        return send(200, { orbit: true, signup: cfg.owner ? !owner : (await repo.userCount()) === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
+        return send(200, { orbit: true, signup: cfg.owner ? !owner : (await repo.userCount()) === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret), push: true, publish: !!cfg.githubToken, google: googleReady(cfg) });
       }
 
       /* Telegram calls this; the secret path and header make sure it is Telegram */
@@ -147,6 +153,20 @@ export default {
       if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
         if (await repo.limited('gmail:' + ip, 300, 60 * 60_000)) return fail(429, 'slow down');
         const r = await gmailKeyed(repo, { path: p, method: M, key: req.headers.get('x-orbit-key'), body: M === 'POST' ? await readJson(req, 64 * 1024) : null, enqueue });
+        return send(r.status, r.body);
+      }
+
+      /* Google sends the browser back here after "Allow" */
+      if (p === '/api/google/callback' && M === 'GET') {
+        if (await repo.limited('google:' + ip, 30, 60 * 60_000)) return fail(429, 'slow down');
+        return Response.redirect(await googleCallback(agent, { code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), origin: url.origin }), 302);
+      }
+
+      /* Shortcuts, Siri and anything else that holds the owner's key: save without opening the app */
+      if (p === '/api/in' && M === 'POST') {
+        if (await repo.limited('in:' + ip, 120, 60 * 60_000)) return fail(429, 'slow down');
+        const type = req.headers.get('content-type') || '';
+        const r = await keyedCapture(agent, { key: req.headers.get('x-orbit-key'), type, bytes: await readBody(req, /^(audio|video)\//.test(type) ? BIG_BODY : 64 * 1024) });
         return send(r.status, r.body);
       }
 
@@ -171,6 +191,9 @@ export default {
       const uid = await readToken(env, req, repo, cfg);
       if (!uid) return fail(401, 'sign in first');
       const aiLimited = () => repo.limited('ai:' + uid, 150, 60 * 60_000);
+
+      const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
+      if (ar) return send(ar.status, ar.body);
 
       /* ---- items ---- */
       if (p === '/api/items' && M === 'GET') return send(200, await repo.list(uid));
@@ -201,11 +224,6 @@ export default {
       }
       if (p === '/api/gmail/setup' && (M === 'GET' || M === 'POST')) { const r = await gmailSetup(repo, uid, url.origin, { rotate: M === 'POST' }); return send(r.status, r.body); }
       if (p === '/api/gmail/draft' && M === 'POST') { const r = await gmailDraft(repo, uid, await readJson(req, 32 * 1024)); return send(r.status, r.body); }
-      if (m && m[2] === 'blog' && M === 'POST') {
-        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
-        const it = await repo.get(uid, m[1]); if (!it) return fail(404, 'not found');
-        return aiCall(async () => draftBlog({ cfg, item: it, profile: await profileFor(uid), portfolioUrl: cfg.portfolioUrl }));
-      }
 
       /* ---- search and ask ---- */
       if (p === '/api/search' && M === 'GET') {

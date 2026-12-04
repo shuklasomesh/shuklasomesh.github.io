@@ -62,11 +62,14 @@ export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
 }
 
 /* Every minute: send due reminders (Telegram if set up) and mark them sent. */
-export function createReminders({ repo, telegram, log = () => {} }) {
+export function createReminders({ repo, telegram, notify, log = () => {} }) {
   async function tick(now = new Date()) {
     const due = await repo.dueReminders(now.toISOString());
     for (const r of due) {
-      try { if (telegram) await telegram.send(`⏰ ${r.data.title}\n→ ${r.data.next_action || ''}${r.data.url ? '\n' + r.data.url : ''}`); }
+      try {
+        if (notify) await notify(r.user_id, { title: '⏰ ' + r.data.title, body: r.data.next_action || '', url: `/orbit/?item=${r.id}`, tag: 'rem-' + r.id, urgent: true });
+        else if (telegram) await telegram.send(`⏰ ${r.data.title}\n→ ${r.data.next_action || ''}${r.data.url ? '\n' + r.data.url : ''}`);
+      }
       catch (e) { log('reminder: ' + e.message); continue; }
       await repo.patchServer(r.user_id, r.id, { remind_sent_for: r.data.remind_at });
     }

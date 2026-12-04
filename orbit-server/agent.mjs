@@ -1,0 +1,332 @@
+// Orbit's own work, shared by the Cloudflare Worker and the Node server:
+//   - saving from an iPhone Shortcut, Siri or any tool with the owner's key (no app needed)
+//   - push notifications for reminders, the morning brief and ready follow-ups
+//   - the apply kit (review + tailored resume in one go)
+//   - follow-up drafts when an application goes quiet
+//   - the radar scanning on its own, a weekly blog draft, and publishing posts to the portfolio
+// Nothing is ever sent to another person: email goes to Gmail Drafts, posts go to the owner's own site.
+import { claudeJSON, hasAI, transcribeVoice, explainAIError } from './ai.mjs';
+import { draftBlog, scanRadar } from './radar.mjs';
+import { resumeOf } from './pipeline.mjs';
+import { tailorResume, newVersionId } from './resume.mjs';
+import { ingestKey, queueDraft } from './gmail.mjs';
+import { sendPush, saveSubscription, vapidKeys } from './push.mjs';
+import { googleReady, googleStart, googleStatus, googleDisconnect, googleSync, googleDraft, googleConnected } from './google.mjs';
+
+const DAY = 864e5;
+const open = (i) => !['done', 'archived'].includes(i.status);
+const isJob = (i) => i.kind === 'job' || i.kind === 'lead';
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const shift = (now, tz) => new Date(now.getTime() + tz * 60000);
+export const localDay = (now, tz = 330) => shift(now, tz).toISOString().slice(0, 10);
+const localHM = (now, tz = 330) => shift(now, tz).toISOString().slice(11, 16);
+const addHM = (hm, min) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(23 * 60 + 59, h * 60 + m + min); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+const lastEvent = (i) => (i.timeline || []).reduce((a, e) => (!a || String(e.at) > String(a.at) ? e : a), null);
+
+/* ---------------- settings ---------------- */
+export const AGENT_DEFAULTS = { brief_on: true, brief_time: '09:00', tz_minutes: 330, followup_days: 5, radar_auto: true, blog_auto: true, blog_autopublish: false };
+export async function agentSettings(repo, uid) { return { ...AGENT_DEFAULTS, ...(await repo.getSetting(uid, 'agent', {})) }; }
+function cleanSettings(b = {}) {
+  const s = {};
+  for (const k of ['brief_on', 'radar_auto', 'blog_auto', 'blog_autopublish']) if (k in b) s[k] = !!b[k];
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.brief_time || ''))) s.brief_time = b.brief_time;
+  if (Number.isInteger(b.tz_minutes) && Math.abs(b.tz_minutes) <= 840) s.tz_minutes = b.tz_minutes;
+  if (Number.isInteger(b.followup_days) && b.followup_days >= 2 && b.followup_days <= 21) s.followup_days = b.followup_days;
+  return s;
+}
+
+/* ---------------- notifications: push to every device, and Telegram when it is set up ---------------- */
+export async function notify(ctx, uid, msg) {
+  let n = 0;
+  try { n += await sendPush(ctx, uid, msg); } catch (e) { ctx.log?.('push: ' + e.message); }
+  if (ctx.telegram) { try { await ctx.telegram.send([msg.title, msg.body].filter(Boolean).join('\n')); n++; } catch (e) { ctx.log?.('telegram: ' + e.message); } }
+  return n;
+}
+
+/* ---------------- save with the owner's key: iPhone Shortcuts, Siri, Back Tap, anything that can POST ---------------- */
+const flatten = (v) => (Array.isArray(v) ? v.map(flatten).join('\n') : v && typeof v === 'object' ? Object.values(v).map(flatten).join('\n') : String(v ?? ''));
+export async function keyedCapture(ctx, { key, type, bytes }) {
+  const uid = key && /^ok_[0-9a-f]{48}$/.test(key) ? await ctx.repo.userByIngestKey(key) : null;
+  if (!uid) return { status: 401, body: { error: 'bad key', message: 'Orbit did not recognise this key. Copy it again from Orbit → Phone shortcuts.' } };
+  const mime = String(type || '').split(';')[0].trim().toLowerCase();
+  let text = '', source = 'shortcut';
+  if (/^(audio|video)\//.test(mime)) {
+    if (!ctx.cfg.geminiKey) return { status: 501, body: { error: 'voice needs the Gemini key', message: 'Voice notes need the Gemini key on the server.' } };
+    text = (await transcribeVoice(ctx.cfg, { bytes, mime: mime === 'audio/x-m4a' || mime === 'audio/m4a' ? 'audio/mp4' : mime })).text || '';
+    source = 'voice';
+  } else {
+    const raw = new TextDecoder().decode(bytes);
+    if (mime === 'application/json') {
+      let j; try { j = JSON.parse(raw); } catch { return { status: 400, body: { error: 'bad json', message: 'Orbit could not read that.' } }; }
+      const named = j && typeof j === 'object' && !Array.isArray(j) ? [j.text, j.url, j.input].filter((x) => x != null) : [];
+      text = flatten(named.length ? named : j);
+      if (j?.voice) source = 'voice';
+    } else if (mime === 'application/x-www-form-urlencoded') {
+      const f = new URLSearchParams(raw); text = [f.get('text'), f.get('url'), f.get('input')].filter(Boolean).join('\n');
+    } else text = raw;
+  }
+  text = text.trim().slice(0, 8000);
+  if (!text) return { status: 400, body: { error: 'nothing to save', message: 'Nothing came through to save.' } };
+  const made = await ctx.capture(uid, text, source);
+  const message = made.length === 1 ? `Saved to Orbit · ${made[0].kind}: ${made[0].title}` : `Saved ${made.length} things to Orbit`;
+  return { status: 201, body: { ok: true, message, items: made.map(({ id, kind, title, next_action }) => ({ id, kind, title, next_action })) } };
+}
+
+/* ---------------- apply kit: review + tailored resume in one go ---------------- */
+export async function tailorFor({ repo, cfg }, uid, item, jdText, instructions) {
+  const { updated_at, starter, ...master } = await resumeOf(repo, uid);
+  const en = item?.enrich || {};
+  const jd = jdText || [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
+  if (!jd.trim()) throw fail(400, 'no job text to tailor for');
+  const t = await tailorResume(cfg, { master, jd, review: item?.review, instructions });
+  const label = [item?.review?.role, item?.review?.company].filter(Boolean).join(' · ') || item?.title || 'Tailored';
+  return repo.addVersion(uid, { id: newVersionId(), item_id: item?.id, label, data: t.resume, notes: [...t.notes, ...t.warnings.map((w) => '⚠ ' + w)] });
+}
+export async function applyKit(ctx, uid, id, { jd_text, fresh } = {}) {
+  const { repo, cfg } = ctx;
+  if (!(await repo.get(uid, id))) throw fail(404, 'not found');
+  if (!hasAI(cfg)) throw fail(501, 'The apply kit needs the Gemini key on the server.');
+  let item = await repo.get(uid, id);
+  const review = !item.review || jd_text ? await ctx.review(uid, id, jd_text) : item.review;
+  item = await repo.get(uid, id);
+  let version = !fresh && !jd_text && item.kit?.resume_version ? await repo.getVersion(uid, item.kit.resume_version) : null;
+  if (!version) version = await tailorFor(ctx, uid, item, jd_text);
+  await repo.patchServer(uid, id, { kit: { resume_version: version.id, at: new Date().toISOString() } });
+  return { review, resume_version: version.id, label: version.label };
+}
+
+/* ---------------- follow-ups when an application goes quiet ---------------- */
+const FU_SCHEMA = { type: 'object', additionalProperties: false, required: ['subject', 'body'], properties: { subject: { type: 'string' }, body: { type: 'string' } } };
+function emailOf(item) {
+  const pick = (s) => (String(s || '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).find((e) => !/no-?reply|donotreply|notifications?@|mailer-daemon/i.test(e)) || '';
+  return pick(item.email?.from) || pick(item.text);
+}
+export function followUpsDue(items, now, days) {
+  return items.filter((i) => {
+    if (!isJob(i) || !open(i)) return false;
+    const last = lastEvent(i);
+    return last && ['applied', 'messaged'].includes(last.type) && now - Date.parse(last.at) >= days * DAY && i.followup?.for !== last.at;
+  });
+}
+async function writeFollowUp(ctx, uid, item, last) {
+  const r = item.review || {}; const role = r.role || item.title; const company = r.company || '';
+  const days = Math.max(1, Math.round((Date.now() - Date.parse(last.at)) / DAY));
+  if (hasAI(ctx.cfg)) {
+    try {
+      return await claudeJSON(ctx.cfg, {
+        tier: 'fast', schema: FU_SCHEMA, effort: 'low',
+        system: `Write a short, polite follow-up from ${await ctx.profileFor(uid)} about a job they applied for or a message they sent. 50-90 words. Warm, direct, no pressure, no grovelling. Add one line of value from the matched points if any are given. End by asking for a quick reply. Never invent facts, names or numbers. Sign off with just the first name if one is given. subject: short and specific.`,
+        content: JSON.stringify({ role, company, days_ago: days, how: last.type === 'messaged' ? 'a direct message' : 'an application', matched: (r.matched || []).slice(0, 2) }),
+      });
+    } catch (e) { ctx.log?.('follow-up AI: ' + e.message); }
+  }
+  return { subject: `Following up: ${role}${company ? ' at ' + company : ''}`, body: `Hi,\n\nI ${last.type === 'messaged' ? 'messaged you' : 'applied'} about the ${role} role ${days} days ago and wanted to check in. I'm still keen, and happy to share more about my work or jump on a short call.\n\nThanks for your time.` };
+}
+export async function runFollowUps(ctx, uid, now = new Date(), { limit = 3 } = {}) {
+  const { repo } = ctx;
+  const s = await agentSettings(repo, uid);
+  const due = followUpsDue(await repo.list(uid), now, s.followup_days).slice(0, limit);
+  const seen = await repo.getSetting(uid, 'gmail_seen', null);
+  const direct = await googleConnected(ctx, uid);
+  const gmail = direct || (!!seen && now - Date.parse(seen) < 2 * DAY);
+  for (const item of due) {
+    const last = lastEvent(item);
+    const out = await writeFollowUp(ctx, uid, item, last);
+    const to = emailOf(item);
+    if (direct) { try { await googleDraft(ctx, uid, { to, subject: out.subject, body: out.body }); } catch (e) { ctx.log?.('gmail draft: ' + e.message); await queueDraft(repo, uid, { to, subject: out.subject, body: out.body, item_id: item.id }); } }
+    else if (gmail) await queueDraft(repo, uid, { to, subject: out.subject, body: out.body, item_id: item.id });
+    await repo.patchServer(uid, item.id, { followup: { for: last.at, subject: String(out.subject).slice(0, 200), body: String(out.body).slice(0, 3000), to, drafted: gmail, at: now.toISOString() } });
+    await notify(ctx, uid, { title: `Follow-up ready: ${item.review?.role || item.title}`, body: gmail ? 'It is in your Gmail drafts. Check it and send.' : 'Open Orbit, copy it and send it.', url: `/orbit/?item=${item.id}`, tag: 'fu-' + item.id });
+  }
+  return due.length;
+}
+
+/* ---------------- the morning brief ---------------- */
+export async function buildBrief(ctx, uid, now = new Date()) {
+  const s = await agentSettings(ctx.repo, uid); const day = localDay(now, s.tz_minutes);
+  const live = (await ctx.repo.list(uid)).filter(open);
+  const today = live.filter((i) => i.kind !== 'pain' && !['offer', 'closed'].includes(i.stage)
+      && ((i.status !== 'kept' && ((i.due && i.due <= day) || i.priority === 1)) || (i.remind_at && localDay(new Date(i.remind_at), s.tz_minutes) <= day)))
+    .sort((a, b) => (a.priority || 3) - (b.priority || 3) || String(a.due || '9').localeCompare(String(b.due || '9')));
+  const follow = live.filter((i) => i.followup && lastEvent(i)?.at === i.followup.for);
+  const interviews = live.filter((i) => isJob(i) && i.stage === 'interview');
+  const radar = live.filter((i) => i.kind === 'pain' && now - Date.parse(i.created_at || 0) < DAY);
+  const blogs = live.filter((i) => i.blog?.status === 'draft');
+  const inbox = live.filter((i) => i.status === 'inbox').length;
+  const bits = [
+    today.length && `${today.length} for today`, follow.length && `${follow.length} follow-up${follow.length > 1 ? 's' : ''} ready`,
+    interviews.length && `${interviews.length} interview${interviews.length > 1 ? 's' : ''}`, radar.length && `${radar.length} new radar find${radar.length > 1 ? 's' : ''}`,
+    blogs.length && `${blogs.length} blog draft${blogs.length > 1 ? 's' : ''} to publish`, inbox && `${inbox} in the inbox`,
+  ].filter(Boolean);
+  const lines = today.slice(0, 3).map((i) => `• ${i.title}${i.next_action ? ' → ' + i.next_action : ''}`);
+  return {
+    at: now.toISOString(), day, title: today.length ? `Good morning. ${today.length} thing${today.length > 1 ? 's' : ''} today` : 'Good morning. A clear day',
+    body: [bits.join(' · ') || 'Nothing pressing. A good day to apply somewhere new.', ...lines].join('\n'),
+    counts: { today: today.length, followups: follow.length, interviews: interviews.length, radar: radar.length, blogs: blogs.length, inbox },
+    top: today.slice(0, 3).map((i) => i.id),
+  };
+}
+
+/* ---------------- blog posts: draft, edit, publish to the portfolio ---------------- */
+export async function writeBlog(ctx, uid, item, { instructions } = {}) {
+  const d = await draftBlog({ cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, instructions });
+  const title = (d.markdown.match(/^title:\s*(.+)$/m) || [])[1] || item.title;
+  const prev = item.blog || {};
+  const blog = { status: 'draft', slug: prev.path ? prev.slug : d.slug, title, markdown: d.markdown, at: new Date().toISOString(), ...(prev.path ? { path: prev.path, url: prev.url, published_at: prev.published_at } : {}) };
+  await ctx.repo.patchServer(uid, item.id, { blog });
+  return { ...blog, filename: d.filename };
+}
+const SERIES = ['backend', 'ai', 'product'];
+export function checkPost(markdown) {
+  const raw = String(markdown || '').replace(/\r\n?/g, '\n');
+  const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) throw fail(400, 'The post needs its front matter (the --- block) at the top.');
+  const fm = {};
+  for (const line of m[1].split('\n')) { const k = line.match(/^([A-Za-z_]+):\s*(.*)$/); if (k) fm[k[1]] = k[2].trim().replace(/^["']|["']$/g, ''); }
+  for (const key of ['title', 'description', 'date', 'series']) if (!fm[key]) throw fail(400, `The front matter is missing "${key}".`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fm.date)) throw fail(400, 'date must look like 2026-12-31.');
+  if (!SERIES.includes(fm.series)) throw fail(400, 'series must be backend, ai or product.');
+  if (m[2].trim().length < 400) throw fail(400, 'The post is too short to publish.');
+  return { fm, body: m[2] };
+}
+export function asPublished(markdown, today) {
+  let md = String(markdown).replace(/\r\n?/g, '\n');
+  const end = md.indexOf('\n---', 4);
+  let head = md.slice(0, end), rest = md.slice(end);
+  head = /^draft:/m.test(head) ? head.replace(/^draft:.*$/m, 'draft: false') : head + '\ndraft: false';
+  if (!/^date:\s*\d{4}-\d{2}-\d{2}/m.test(head)) head = head.replace(/^date:.*$/m, '') + `\ndate: ${today}`;
+  return head.replace(/\n{2,}/g, '\n') + rest;
+}
+const b64utf8 = (s) => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
+export async function publishPost(ctx, uid, id, { markdown } = {}) {
+  const { repo, cfg } = ctx;
+  if (!cfg.githubToken) throw fail(501, 'Publishing needs a GitHub token on the server (GITHUB_TOKEN). See docs/ORBIT.md.');
+  const item = await repo.get(uid, id); if (!item) throw fail(404, 'not found');
+  const src = markdown || item.blog?.markdown; if (!src) throw fail(400, 'Write the draft first.');
+  const md = asPublished(src, new Date().toISOString().slice(0, 10));
+  const { fm } = checkPost(md);
+  const slug = String(fm.slug || item.blog?.slug || fm.title).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  if (!slug) throw fail(400, 'The post needs a title.');
+  const path = item.blog?.path || `site/posts/${slug}.md`;
+  const repoName = cfg.githubRepo || 'shuklasomesh/shuklasomesh.github.io';
+  const gh = (p, init = {}) => (cfg.githubFetch || fetch)(`https://api.github.com/repos/${repoName}/contents/${p}`, {
+    ...init, headers: { authorization: 'Bearer ' + cfg.githubToken, accept: 'application/vnd.github+json', 'user-agent': 'orbit', 'x-github-api-version': '2022-11-28', ...(init.body ? { 'content-type': 'application/json' } : {}) },
+  });
+  const cur = await gh(path + '?ref=main');
+  let sha;
+  if (cur.status === 200) {
+    if (!item.blog?.path) throw fail(409, `Your site already has a post at ${path}. Change the title or add a different "slug:" line.`);
+    sha = (await cur.json()).sha;
+  } else if (cur.status !== 404) throw fail(502, `GitHub said ${cur.status}${cur.status === 401 ? ': the token is wrong or expired' : cur.status === 403 ? ': the token cannot write to the repository' : ''}.`);
+  const put = await gh(path, { method: 'PUT', body: JSON.stringify({ message: `Blog: ${fm.title} (published from Orbit)`, content: b64utf8(md), branch: 'main', ...(sha ? { sha } : {}) }) });
+  if (!put.ok) { const j = await put.json().catch(() => ({})); throw fail(502, `GitHub refused the post (${put.status}${j.message ? ': ' + j.message : ''}).`); }
+  const j = await put.json();
+  const fileSlug = fm.slug || path.split('/').pop().replace(/\.md$/, '');
+  const url = `${cfg.portfolioUrl || 'https://aicoworkerr.si'}/blog/${fileSlug}/`;
+  const blog = { ...(item.blog || {}), status: 'published', markdown: md, slug: fileSlug, title: fm.title, path, url, published_at: new Date().toISOString(), commit: j.commit?.sha || null };
+  await repo.patchServer(uid, id, { blog });
+  return { url, blog };
+}
+const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && !i.blog)
+  .sort((a, b) => (a.priority || 3) - (b.priority || 3) || (b.enrich?.radar?.comments || 0) - (a.enrich?.radar?.comments || 0))[0];
+
+/* ---------------- the clock: called every few minutes; does at most one heavy job per call ---------------- */
+export async function agentTick(ctx, now = new Date()) {
+  const { repo, cfg } = ctx;
+  const uid = await repo.firstUserId(); if (uid == null) return [];
+  const s = await agentSettings(repo, uid);
+  const hm = localHM(now, s.tz_minutes), day = localDay(now, s.tz_minutes);
+  const st = await repo.getSetting(uid, 'agent_state', {});
+  const mark = async (k, v) => { st[k] = v; await repo.setSetting(uid, 'agent_state', st); };
+  const ago = (k) => (st[k] ? now - Date.parse(st[k]) : Infinity);
+
+  if (s.brief_on && st.brief_day !== day && hm >= s.brief_time && hm < addHM(s.brief_time, 180)) {
+    await mark('brief_day', day);
+    const b = await buildBrief(ctx, uid, now); await repo.setSetting(uid, 'brief', b);
+    await notify(ctx, uid, { title: b.title, body: b.body, url: '/orbit/#today', tag: 'brief' });
+    return ['brief'];
+  }
+  if (googleReady(cfg) && ago('gmail_at') >= 10 * 60_000 && (await googleConnected(ctx, uid))) {
+    await mark('gmail_at', now.toISOString());
+    const n = await googleSync(ctx, uid, { enqueue: ctx.enqueue });
+    if (n) await notify(ctx, uid, { title: `${n} email${n > 1 ? 's' : ''} saved from Gmail`, body: 'Starred or labelled "orbit". Open Orbit to see the next step.', url: '/orbit/#inbox', tag: 'gmail' });
+    return ['gmail:' + n];
+  }
+  if (hm >= '08:00' && hm <= '21:00' && ago('fu_at') >= 3 * 3600e3) {
+    await mark('fu_at', now.toISOString());
+    return ['followups:' + (await runFollowUps(ctx, uid, now))];
+  }
+  if (!hasAI(cfg)) return [];
+  if (s.radar_auto && hm >= '07:00' && hm <= '22:00' && ago('radar_at') >= 3.5 * DAY) {
+    await mark('radar_at', now.toISOString());
+    const r = await scanRadar({ cfg, repo, uid, profile: await ctx.profileFor(uid), settings: await repo.getSetting(uid, 'radar', {}) });
+    if (r.added.length) await notify(ctx, uid, { title: `Radar: ${r.added.length} problem${r.added.length > 1 ? 's' : ''} you could solve`, body: r.added.slice(0, 3).map((i) => '• ' + i.title).join('\n'), url: '/orbit/#radar', tag: 'radar' });
+    return ['radar:' + r.added.length];
+  }
+  if (s.blog_auto && hm >= '10:00' && hm <= '22:00' && ago('blog_at') >= 7 * DAY) {
+    const pick = bestPain(await repo.list(uid));
+    await mark('blog_at', now.toISOString());
+    if (!pick) return ['blog:none'];
+    const b = await writeBlog(ctx, uid, pick);
+    if (s.blog_autopublish && cfg.githubToken) {
+      try { const r = await publishPost(ctx, uid, pick.id); await notify(ctx, uid, { title: 'Published: ' + b.title, body: r.url, url: `/orbit/?item=${pick.id}`, tag: 'blog' }); return ['blog:published']; }
+      catch (e) { ctx.log?.('auto-publish: ' + e.message); }
+    }
+    await notify(ctx, uid, { title: 'Blog draft ready: ' + b.title, body: 'Read it, edit anything, then publish to your Writing page.', url: `/orbit/?item=${pick.id}&blog=1`, tag: 'blog' });
+    return ['blog:draft'];
+  }
+  return [];
+}
+
+/* ---------------- routes ---------------- */
+const run = async (fn) => {
+  try { return { status: 200, body: await fn() }; }
+  catch (e) { if (e.status && e.status < 500 || e.status === 501 || e.status === 502) return { status: e.status, body: { error: e.message } }; const x = explainAIError(e); return { status: x.status, body: { error: x.error } }; }
+};
+/* Signed-in routes. Returns null when the path is not one of these. */
+export async function agentRoute(ctx, { p, M, uid, json, origin }) {
+  const { repo, cfg } = ctx;
+  const limited = async () => (ctx.aiLimited ? ctx.aiLimited(uid) : false);
+  if (p === '/api/push/key' && M === 'GET') return { status: 200, body: { key: (await vapidKeys(repo, uid)).pub } };
+  if (p === '/api/push/subscribe' && M === 'POST') { const b = await json(); return (await saveSubscription(repo, uid, b.subscription, b.label)) ? { status: 201, body: { ok: true } } : { status: 400, body: { error: 'that is not a push subscription Orbit can use' } }; }
+  if (p === '/api/push/test' && M === 'POST') return { status: 200, body: { sent: await sendPush(ctx, uid, { title: 'Orbit is connected', body: 'Reminders, your morning brief and ready follow-ups will arrive here.', url: '/orbit/', tag: 'test' }) } };
+  if (p === '/api/capture/setup' && (M === 'GET' || M === 'POST')) return { status: 200, body: { key: await ingestKey(repo, uid, { rotate: M === 'POST' }), endpoint: origin + '/api/in' } };
+  if (p === '/api/agent/settings' && M === 'GET') return { status: 200, body: { ...(await agentSettings(repo, uid)), publish: !!cfg.githubToken, push_devices: (await repo.getSetting(uid, 'push_subs', [])).length } };
+  if (p === '/api/agent/settings' && M === 'PUT') { const s = { ...(await repo.getSetting(uid, 'agent', {})), ...cleanSettings(await json()) }; await repo.setSetting(uid, 'agent', s); return { status: 200, body: { ...AGENT_DEFAULTS, ...s } }; }
+  if (p === '/api/brief' && M === 'GET') return { status: 200, body: await buildBrief(ctx, uid) };
+  if (p === '/api/google/status' && M === 'GET') return { status: 200, body: await googleStatus(ctx, uid) };
+  if (p === '/api/google/start' && M === 'POST') return run(() => googleStart(ctx, uid, origin));
+  if (p === '/api/google/disconnect' && M === 'POST') return { status: 200, body: await googleDisconnect(ctx, uid) };
+  if (p === '/api/google/sync' && M === 'POST') return run(async () => ({ added: await googleSync(ctx, uid, { enqueue: ctx.enqueue }) }));
+  if (p === '/api/gmail/draft' && M === 'POST' && (await googleConnected(ctx, uid))) {
+    const b = await json();
+    if (!String(b?.subject || '').trim() && !String(b?.body || '').trim()) return { status: 400, body: { error: 'the draft is empty' } };
+    return run(async () => googleDraft(ctx, uid, { to: String(b.to || '').slice(0, 200), subject: String(b.subject || '').slice(0, 200), body: String(b.body || '').slice(0, 8000) })).then((r) => (r.status === 200 ? { status: 201, body: r.body } : r));
+  }
+  if (p === '/api/agent/run' && M === 'POST') {
+    const { job } = await json();
+    if (job === 'followups') return run(async () => ({ drafted: await runFollowUps(ctx, uid, new Date(), { limit: 5 }) }));
+    if (job === 'brief') return run(async () => { const b = await buildBrief(ctx, uid); await repo.setSetting(uid, 'brief', b); return { brief: b, sent: await notify(ctx, uid, { title: b.title, body: b.body, url: '/orbit/#today', tag: 'brief' }) }; });
+    return { status: 400, body: { error: 'unknown job' } };
+  }
+  const m = /^\/api\/items\/([\w-]{8,64})\/(kit|blog|publish)$/.exec(p);
+  if (!m) return null;
+  const id = m[1];
+  if (m[2] === 'kit' && M === 'POST') {
+    if (await limited()) return { status: 429, body: { error: 'AI limit reached for this hour' } };
+    const b = await json(); return run(() => applyKit(ctx, uid, id, { jd_text: b.jd_text ? String(b.jd_text).slice(0, 30000) : undefined, fresh: !!b.fresh }));
+  }
+  if (m[2] === 'blog' && M === 'POST') {
+    if (await limited()) return { status: 429, body: { error: 'AI limit reached for this hour' } };
+    const it = await repo.get(uid, id); if (!it) return { status: 404, body: { error: 'not found' } };
+    const b = await json(); return run(() => writeBlog(ctx, uid, it, { instructions: b.instructions }));
+  }
+  if (m[2] === 'blog' && M === 'PUT') {
+    const it = await repo.get(uid, id); if (!it?.blog) return { status: 404, body: { error: 'no draft yet' } };
+    const { markdown } = await json(); if (!String(markdown || '').trim()) return { status: 400, body: { error: 'the draft is empty' } };
+    const blog = { ...it.blog, markdown: String(markdown).slice(0, 60000), at: new Date().toISOString() };
+    await repo.patchServer(uid, id, { blog }); return { status: 200, body: blog };
+  }
+  if (m[2] === 'publish' && M === 'POST') { const b = await json(); return run(() => publishPost(ctx, uid, id, { markdown: b.markdown ? String(b.markdown).slice(0, 60000) : undefined })); }
+  return null;
+}

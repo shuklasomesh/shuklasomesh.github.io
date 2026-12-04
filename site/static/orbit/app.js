@@ -370,9 +370,9 @@ function card(i, idx, mode = 'list') {
   const work = working(i) ? `<span class="work">${esc(STATUS[i.enrich?.status] || 'reading the link')}</span>` : '';
   const problems = e.status === 'partial' && e.errors?.length && !compact ? `<p class="problems">${esc(e.errors.join(' · '))}</p>` : '';
   const canPlan = aiOn() && i.kind !== 'decision';
-  const doIt = canPlan && !compact ? `<button class="btn small ${i.plan ? 'ghost' : 'do'}" data-act="plan">${i.plan ? 'New plan' : 'Do it'}</button>` : '';
-  const jobBtns = isJob(i) ? `<button class="btn small ${rv ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
-  const radarBtns = rad ? `<button class="btn small" data-act="blog">Draft blog post</button><button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
+  const doIt = canPlan && !compact && !isJob(i) ? `<button class="btn small ${i.plan ? 'ghost' : 'do'}" data-act="plan">${i.plan ? 'New plan' : 'Do it'}</button>` : '';
+  const jobBtns = isJob(i) ? `${aiOn() ? '<button class="btn small accent" data-act="kit">Apply kit</button>' : ''}<button class="btn small ${rv || aiOn() ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
+  const radarBtns = rad ? `${i.blog ? '' : '<button class="btn small" data-act="blog">Draft blog post</button>'}<button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
   const stepsDone = (i.done_steps || []).length;
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
     ${i.status === 'inbox' && mode === 'list' ? `<span class="stamp">${esc(i.kind)}</span>` : ''}
@@ -382,7 +382,7 @@ function card(i, idx, mode = 'list') {
     ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
     ${radarBody}
     ${mode !== 'board' ? mediaBlock(i) : ''}
-    ${kp}${compact ? '' : planBlock(i)}${more}${problems}
+    ${kp}${followBlock(i)}${compact ? '' : planBlock(i) + blogBlock(i)}${more}${problems}
     <div class="next"><span class="arrow">→</span><span class="txt" contenteditable="true" spellcheck="false" data-act="next">${esc(i.next_action)}</span></div>
     ${compact || mode === 'lib' || !steps ? '' : `<details class="checklist"${stepsDone ? ' open' : ''}><summary>${(i.actions || []).length} small steps${stepsDone ? ` · ${stepsDone} done` : ''}</summary><ul class="steps">${steps}</ul></details>`}
     <div class="bar">
@@ -397,6 +397,7 @@ function card(i, idx, mode = 'list') {
         <span class="sp"></span>
         ${(i.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join(' ')}
         ${useApi() && i.url ? '<button class="linkish" data-act="enrich" title="Read the link again">refresh</button>' : ''}
+        ${aiOn() && !compact ? '<button class="linkish" data-act="blog" title="Write a blog post about this">blog</button>' : ''}
         <button class="linkish" data-act="archive">archive</button>
         <button class="linkish" data-act="delete">delete</button>
       </div>
@@ -455,13 +456,14 @@ function render() {
     }).join('')}</div>`;
     wireBoard();
   } else {
-    const head = current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? todayBrief() : current === 'library' ? libChips() : '';
+    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? todayBrief() : current === 'library' ? libChips() : '';
     const body = list.length
       ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
       : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
     view.innerHTML = head + body;
     if (current === 'decisions') wireDecisionForm();
     if (current === 'radar') wireRadar();
+    if (current === 'inbox' && $('#tri-go')) $('#tri-go').onclick = openTriage;
     if (current === 'library') $$('[data-lib]', view).forEach((b) => (b.onclick = () => { libFilter = b.dataset.lib; render(); }));
   }
   freshIds = new Set();
@@ -611,11 +613,16 @@ $('#view').addEventListener('click', async (e) => {
   if (act === 'pdraft') {
     const s = i.plan.steps[+el.dataset.i];
     if (server?.gmail) {
-      try { await api('/api/gmail/draft', { method: 'POST', body: JSON.stringify({ to: s.to, subject: s.subject, body: s.body, item_id: i.id }) }); toast('Queued: it appears in your Gmail drafts within 10 minutes.'); await markStep(i, +el.dataset.i); }
+      try { const r = await api('/api/gmail/draft', { method: 'POST', body: JSON.stringify({ to: s.to, subject: s.subject, body: s.body, item_id: i.id }) }); toast(r.gmail ? 'Saved in your Gmail drafts.' : 'Queued: it appears in your Gmail drafts within 10 minutes.'); await markStep(i, +el.dataset.i); }
       catch (x) { toast(x.message); }
     } else { location.href = `mailto:${encodeURIComponent(s.to || '')}?subject=${encodeURIComponent(s.subject || '')}&body=${encodeURIComponent(s.body || '')}`; await markStep(i, +el.dataset.i); }
     return;
   }
+  if (act === 'kit') return openKit(i);
+  if (act === 'fu-copy') return copy(`Subject: ${i.followup.subject}\n\n${i.followup.body}`, 'Follow-up copied');
+  if (act === 'fu-mail') { location.href = `mailto:${encodeURIComponent(i.followup.to || '')}?subject=${encodeURIComponent(i.followup.subject || '')}&body=${encodeURIComponent(i.followup.body || '')}`; return; }
+  if (act === 'fu-sent') return logEvent(i, 'followed');
+  if (act === 'blog-open') return openBlog(i);
   if (act === 'more') return moreSheet(i, c);
   if (act === 'blog') return draftBlog(i, el);
   if (act === 'copy-reply') return copy(i.enrich?.radar?.helpful_reply || '', 'Reply copied; post it in the thread');
@@ -627,11 +634,11 @@ async function markStep(i, n, on = true) {
 }
 /* phones: the secondary actions live in a sheet */
 function moreSheet(i, c) {
-  const acts = [['done', i.kind === 'decision' ? 'Settled' : 'Done'], ['snooze', 'Push 3 days'], ['remind', 'Remind me…'], ...(useApi() && i.url ? [['enrich', 'Read the link again']] : []), ['archive', 'Archive'], ['delete', 'Delete']];
+  const acts = [['done', i.kind === 'decision' ? 'Settled' : 'Done'], ['snooze', 'Push 3 days'], ['remind', 'Remind me…'], ...(useApi() && i.url ? [['enrich', 'Read the link again']] : []), ...(aiOn() ? [['write-blog', i.blog ? 'Open the blog post' : 'Write a blog post about this']] : []), ['archive', 'Archive'], ['delete', 'Delete']];
   openSheet(`<h3 class="sheet-title">${esc(i.title)}</h3>
     <label class="sheet-field">Type <select id="sh-kind">${KINDS.map((k) => `<option ${k === i.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
     <div class="sheet-list">${acts.map(([a, l]) => `<button data-do="${a}" class="${a === 'delete' ? 'danger' : ''}"><span>${l}</span></button>`).join('')}</div>`, (body) => {
-    $$('[data-do]', body).forEach((b) => (b.onclick = () => { closeSheet(); const t = c.querySelector(`.secondary [data-act="${b.dataset.do}"]`); if (t) t.click(); }));
+    $$('[data-do]', body).forEach((b) => (b.onclick = () => { closeSheet(); if (b.dataset.do === 'write-blog') return openBlog(i); const t = c.querySelector(`.secondary [data-act="${b.dataset.do}"]`); if (t) t.click(); }));
     $('#sh-kind', body).onchange = (e) => { closeSheet(); const s = c.querySelector('select[data-act="kind"]'); s.value = e.target.value; s.dispatchEvent(new Event('change', { bubbles: true })); };
   });
 }
@@ -764,28 +771,14 @@ function openReview(i) {
 }
 $$('dialog [data-close]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
 
-/* ================= radar → blog draft ================= */
-async function draftBlog(i, btn) {
-  btn.disabled = true; btn.innerHTML = '<span class="thinking">Writing</span>';
-  try {
-    const r = await api(`/api/items/${i.id}/blog`, { method: 'POST' });
-    $('#blog-body').innerHTML = `<h2>Blog draft</h2><p class="muted" style="margin:0 0 8px">Save it as <code>site/posts/${esc(r.filename)}</code>, edit it in your own words, then set <code>draft: false</code>. Share it in the thread only if the rules there allow links.</p>
-      <div class="copybox"><textarea id="blog-md" style="min-height:380px;font:13px/1.5 var(--f-mono)">${esc(r.markdown)}</textarea></div>
-      <div class="row"><button class="btn ghost" id="blog-copy">Copy</button><button class="btn" id="blog-dl">Download .md</button></div>`;
-    $('#blog').showModal();
-    $('#blog-copy').onclick = () => copy($('#blog-md').value);
-    $('#blog-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('#blog-md').value], { type: 'text/markdown' })); a.download = r.filename; a.click(); URL.revokeObjectURL(a.href); };
-    if (!i.done_steps?.includes(2)) { i.done_steps = [...(i.done_steps || []), 2]; await store.put(i); }
-  } catch (x) { toast(x.message); } finally { btn.disabled = false; btn.textContent = 'Draft blog post'; }
-}
-
 /* ================= sheets (phones) ================= */
+let sheetT;
 function openSheet(html, wire) {
-  const s = $('#sheet'); $('#sheet-body').innerHTML = html; s.hidden = false;
+  const s = $('#sheet'); clearTimeout(sheetT); $('#sheet-body').innerHTML = html; s.hidden = false;
   requestAnimationFrame(() => s.classList.add('on'));
   wire?.($('#sheet-body'));
 }
-function closeSheet() { const s = $('#sheet'); s.classList.remove('on'); setTimeout(() => (s.hidden = true), 250); }
+function closeSheet() { const s = $('#sheet'); s.classList.remove('on'); clearTimeout(sheetT); sheetT = setTimeout(() => (s.hidden = true), 250); }
 $('#sheet').addEventListener('click', (e) => { if (e.target.closest('[data-close-sheet]')) closeSheet(); });
 const isPhone = () => matchMedia('(max-width: 760px)').matches;
 const openCapture = () => { document.body.classList.add('capture-open'); setTimeout(() => $('#cap-text').focus(), 120); };
@@ -801,8 +794,8 @@ document.addEventListener('keydown', (e) => {
 });
 $('#m-menu').onclick = () => openSheet(`<h3 class="sheet-title">Orbit</h3>
   <p class="sheet-note">${useApi() ? (server ? `Synced · AI ${server.ai ? 'on' : 'off'}${server.gmail ? ' · Gmail connected' : ''}` : 'Server not reachable') : 'This device only'}</p>
-  <div class="sheet-list"><a href="/orbit/resume.html"><span>Resume</span></a>${useApi() && server?.ai !== undefined ? '<button data-m="gmail"><span>Connect Gmail</span></button>' : ''}<button data-m="settings"><span>Settings</span></button><button data-m="export"><span>Export everything</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`,
-  (body) => $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ gmail: openGmail, settings: openSettings, export: () => $('#b-export').click(), lock: () => $('#b-lock').click() })[b.dataset.m](); })));
+  <div class="sheet-list"><a href="/orbit/resume.html"><span>Resume</span></a>${useApi() && server ? `<button data-m="gmail"><span>Gmail</span><b>${server.gmail ? 'connected' : ''}</b></button><button data-m="phone"><span>Phone shortcuts</span></button><button data-m="auto"><span>Autopilot and notifications</span></button>` : ''}<button data-m="settings"><span>Settings</span></button><button data-m="export"><span>Export everything</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`,
+  (body) => $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ gmail: openGmail, phone: openShortcuts, auto: openAutopilot, settings: openSettings, export: () => $('#b-export').click(), lock: () => $('#b-lock').click() })[b.dataset.m](); })));
 
 /* swipe a card right for Done, left for Archive (phones) */
 (function swipe() {
@@ -862,13 +855,13 @@ function checkReminders() {
     const key = i.id + '|' + i.remind_at; if (seen[key]) continue;
     seen[key] = 1; changed = true;
     toast('⏰ ' + i.title);
-    if ('Notification' in window && Notification.permission === 'granted' && !server?.telegram) new Notification('Orbit: ' + i.title, { body: i.next_action || '', icon: '/orbit/icon-192.png', tag: key });
+    if ('Notification' in window && Notification.permission === 'granted' && !server?.telegram && !LS.get('desk.push', false)) new Notification('Orbit: ' + i.title, { body: i.next_action || '', icon: '/orbit/icon-192.png', tag: key });
   }
   if (changed) { LS.set('desk.notified', seen); render(); }
 }
 
 /* ================= Gmail ================= */
-async function openGmail(rotate = false) {
+async function openGmailScript(rotate = false) {
   if (!useApi()) return toast('Gmail needs your Orbit server.');
   let s; try { s = await api('/api/gmail/setup', { method: rotate ? 'POST' : 'GET' }); } catch (x) { return toast(x.message); }
   $('#gmail-body').innerHTML = `<h2>Connect Gmail</h2>
@@ -879,7 +872,7 @@ async function openGmail(rotate = false) {
     <div class="row"><button class="btn ghost" id="gm-rotate">New key (old script stops)</button><button class="btn" id="gm-copy">Copy script</button></div>`;
   if (!$('#gmail').open) $('#gmail').showModal();
   $('#gm-copy').onclick = () => copy($('#gm-script').value, 'Script copied');
-  $('#gm-rotate').onclick = () => { if (confirm('Make a new key? The script you installed stops working until you paste the new one.')) openGmail(true); };
+  $('#gm-rotate').onclick = () => { if (confirm('Make a new key? The script you installed stops working until you paste the new one.')) openGmailScript(true); };
 }
 
 /* ================= settings, export, import ================= */
@@ -935,6 +928,316 @@ async function drainShared() {
   for (const raw of q) await capture(raw);
 }
 
+
+/* ================= the agent: what Orbit does for you ================= */
+const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const lastEv = (i) => (i.timeline || []).reduce((a, e) => (!a || String(e.at) > String(a.at) ? e : a), null);
+const fuReady = (i) => !!i.followup && lastEv(i)?.at === i.followup.for;
+const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+/* ---- follow-up and blog blocks on cards ---- */
+function followBlock(i) {
+  if (!fuReady(i)) return '';
+  const f = i.followup;
+  return `<section class="agent-block fu"><header><span class="plabel">Follow-up ready</span>${f.drafted ? '<span class="aflag">in Gmail drafts</span>' : ''}</header>
+    <blockquote class="ptext">${f.to ? `<b>To:</b> ${esc(f.to)}<br>` : ''}<b>${esc(f.subject)}</b><br>${esc(f.body).replace(/\n/g, '<br>')}</blockquote>
+    <div class="pacts"><button class="pact" data-act="fu-copy">Copy</button>${f.drafted ? '<a class="pact" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noopener">Open Gmail drafts ↗</a>' : '<button class="pact" data-act="fu-mail">Open as email</button>'}<button class="pact" data-act="fu-sent">I sent it</button></div></section>`;
+}
+function blogBlock(i) {
+  const b = i.blog; if (!b) return '';
+  return b.status === 'published'
+    ? `<section class="agent-block blogb"><header><span class="plabel">On your site</span><span class="pgoal">${esc(b.title)}</span></header><div class="pacts"><a class="pact" href="${esc(b.url)}" target="_blank" rel="noopener">Read it ↗</a><button class="pact" data-act="blog-open">Edit</button></div></section>`
+    : `<section class="agent-block blogb"><header><span class="plabel">Blog draft</span><span class="pgoal">${esc(b.title)}</span></header><div class="pacts"><button class="pact" data-act="blog-open">Read, edit and publish</button></div></section>`;
+}
+
+/* ---- apply kit: review + tailored resume + messages, then "I applied" ---- */
+async function openKit(i, { jd, fresh } = {}) {
+  const d = $('#kit'); d.dataset.id = i.id;
+  const steps = ['Reading the job', 'Checking it against your resume', 'Tailoring your resume (same layout)'];
+  $('#kit-body').innerHTML = `<h2>Apply kit</h2><p class="muted" style="margin:0 0 12px">${esc(i.title)}</p><ol class="kit-progress">${steps.map((s, n) => `<li data-n="${n}">${s}</li>`).join('')}</ol><p class="muted" style="font-size:.82rem">About a minute. You can close this; the kit stays on the card.</p>`;
+  if (!d.open) d.showModal();
+  let n = i.review && !jd ? 2 : 0;
+  const tick = () => $$('.kit-progress li', d).forEach((li) => (li.className = +li.dataset.n < n ? 'ok' : +li.dataset.n === n ? 'on' : ''));
+  tick(); const timer = setInterval(() => { if (n < 2) { n++; tick(); } }, 8000);
+  try {
+    const k = await api(`/api/items/${i.id}/kit`, { method: 'POST', body: JSON.stringify({ jd_text: jd || undefined, fresh: !!fresh }) });
+    clearInterval(timer);
+    i.review = k.review; i.resume_version = k.resume_version; i.kit = { resume_version: k.resume_version };
+    if (i.status === 'inbox') i.status = 'next';
+    await store.put(i); refreshCard(i.id);
+    if (d.open && d.dataset.id === i.id) renderKit(i, k);
+  } catch (x) {
+    clearInterval(timer);
+    $('#kit-body').insertAdjacentHTML('beforeend', `<p class="problems">${esc(x.message === 'add your master resume first' ? 'Add your master resume first (Resume page).' : x.message)}</p>`);
+  }
+}
+function renderKit(i, k) {
+  const rv = k.review || {};
+  const applied = (i.timeline || []).some((e) => e.type === 'applied');
+  $('#kit-body').innerHTML = `<h2>${esc(rv.role || i.title)}${rv.company ? ' · ' + esc(rv.company) : ''}</h2>
+    ${rv.verdict ? `<div class="verdict" style="font-size:.85rem"><span class="v v-${esc(rv.verdict)}">${esc(rv.verdict)}</span><span>fit ${rv.fit_score}/100</span><span class="fit" style="width:120px"><i style="width:${rv.fit_score}%"></i></span></div><p style="margin:6px 0 12px">${esc(rv.verdict_reason || '')}</p>` : ''}
+    <div class="kit-actions">
+      <a class="btn accent" href="/orbit/resume.html?v=${esc(k.resume_version)}" target="_blank" rel="noopener">Tailored resume (PDF) ↗</a>
+      ${rv.outreach_message ? '<button class="btn ghost" data-kcopy="outreach_message">Copy DM</button>' : ''}
+      ${rv.cover_note ? '<button class="btn ghost" data-kcopy="cover_note">Copy cover note</button>' : ''}
+      ${i.url ? `<a class="btn ghost" href="${esc(i.url)}" target="_blank" rel="noopener">Open the job post ↗</a>` : ''}
+    </div>
+    ${rv.what_to_submit?.length ? `<div class="rv-sec"><h3>Send them</h3><ul>${li(rv.what_to_submit)}</ul></div>` : ''}
+    ${rv.red_flags?.length ? `<div class="rv-sec"><h3 style="color:var(--bad)">Watch out</h3><ul>${li(rv.red_flags)}</ul></div>` : ''}
+    ${rv.questions_to_expect?.length ? `<details class="more"><summary>Questions they may ask</summary><ul>${li(rv.questions_to_expect)}</ul></details>` : ''}
+    <details class="more"><summary>Paste the full job description for a sharper kit</summary><textarea id="kit-jd" rows="4" class="kit-jd"></textarea><button class="btn small" id="kit-redo">Redo the kit with this</button></details>
+    <div class="kit-foot">${applied ? '<p class="muted">You applied. If there is no reply, Orbit drafts a follow-up for you.</p>' : '<button class="btn do big" id="kit-applied">I applied</button><p class="muted">Orbit then drafts a follow-up if there is no reply in a few days.</p>'}</div>`;
+  $$('[data-kcopy]', $('#kit-body')).forEach((b) => (b.onclick = () => copy(rv[b.dataset.kcopy], b.dataset.kcopy === 'cover_note' ? 'Cover note copied' : 'DM copied')));
+  if ($('#kit-applied')) $('#kit-applied').onclick = async () => { await logEvent(i, 'applied'); renderKit(i, k); };
+  $('#kit-redo').onclick = () => { const jd = $('#kit-jd').value.trim(); if (!jd) return $('#kit-jd').focus(); openKit(i, { jd, fresh: true }); };
+}
+
+/* ---- blog: write, edit, publish to the Writing page ---- */
+async function draftBlog(i, btn) { return i.blog ? openBlog(i) : writeBlogNow(i, btn); }
+async function writeBlogNow(i, btn, instructions) {
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="thinking">Writing</span>'; } else toast('Writing the post. About a minute.');
+  try {
+    i.blog = await api(`/api/items/${i.id}/blog`, { method: 'POST', body: JSON.stringify({ instructions: instructions || undefined }) });
+    if (i.enrich?.radar && !i.done_steps?.includes(2)) { i.done_steps = [...(i.done_steps || []), 2]; await store.put(i); }
+    refreshCard(i.id); openBlog(i);
+  } catch (x) { toast(x.message); } finally { if (btn) { btn.disabled = false; btn.textContent = label; } }
+}
+function openBlog(i) {
+  const b = i.blog; if (!b) return writeBlogNow(i);
+  const words = (s) => (s.replace(/^---[\s\S]*?\n---/, '').match(/\S+/g) || []).length;
+  const pub = b.status === 'published';
+  $('#blog-body').innerHTML = `<h2>${pub ? 'Your post' : 'Blog draft'}</h2>
+    <p class="muted" style="margin:0 0 8px">${pub ? `Live at <a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>. Edit and publish again to update it.` : 'Read it the way a client would. Change anything that is not how you would say it, then publish. It appears on your Writing page in about a minute.'}</p>
+    <textarea id="blog-md" class="blog-md" spellcheck="true">${esc(b.markdown)}</textarea>
+    <p class="muted" id="blog-wc" style="font-size:.8rem;margin:4px 0 10px"></p>
+    <div class="blog-redo"><input id="blog-ins" placeholder="Rewrite it: shorter, more about Spring Boot, add a code sample…"><button class="btn ghost small" id="blog-rewrite">Rewrite</button></div>
+    <div class="row"><button class="btn ghost" id="blog-copy">Copy</button><button class="btn ghost" id="blog-save">Save draft</button>${server?.publish ? `<button class="btn accent" id="blog-pub">${pub ? 'Update on my site' : 'Publish to my site'}</button>` : '<span class="muted" style="font-size:.82rem;align-self:center">Publishing needs GITHUB_TOKEN on the server (docs/ORBIT.md).</span>'}</div>`;
+  if (!$('#blog').open) $('#blog').showModal();
+  const ta = $('#blog-md'); const wc = () => ($('#blog-wc').textContent = words(ta.value) + ' words'); ta.oninput = wc; wc();
+  $('#blog-copy').onclick = () => copy(ta.value);
+  $('#blog-save').onclick = async () => { try { i.blog = await api(`/api/items/${i.id}/blog`, { method: 'PUT', body: JSON.stringify({ markdown: ta.value }) }); toast('Draft saved.'); } catch (x) { toast(x.message); } };
+  $('#blog-rewrite').onclick = async () => { const ins = $('#blog-ins').value.trim(); if (!ins) return $('#blog-ins').focus(); $('#blog').close(); await writeBlogNow(i, null, ins); };
+  if ($('#blog-pub')) $('#blog-pub').onclick = async () => {
+    const t = (ta.value.match(/^title:\s*(.+)$/m) || [])[1] || 'this post';
+    if (!confirm(`Publish "${t}" on aicoworkerr.si? It goes live on your Writing page in about a minute.`)) return;
+    const btn = $('#blog-pub'); btn.disabled = true; btn.innerHTML = '<span class="thinking">Publishing</span>';
+    try { const r = await api(`/api/items/${i.id}/publish`, { method: 'POST', body: JSON.stringify({ markdown: ta.value }) }); i.blog = r.blog; refreshCard(i.id); openBlog(i); toast('Published. Live in about a minute.'); }
+    catch (x) { toast(x.message); btn.disabled = false; btn.textContent = pub ? 'Update on my site' : 'Publish to my site'; }
+  };
+}
+
+/* ---- Gmail: Continue with Google → Allow → connected ---- */
+const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.2 0-11.5-4.2-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+async function openGmail() {
+  if (!useApi()) return toast('Gmail needs your Orbit server.');
+  let g; try { g = await api('/api/google/status'); } catch (x) { return toast(x.message); }
+  if (g.connected) server.gmail = true;
+  const body = $('#gmail-body'); const apiBase = cfg.api || location.origin;
+  if (g.connected) body.innerHTML = `<h2>Gmail is connected</h2><p class="muted" style="margin-top:0">${esc(g.email)} · ${g.last_sync ? 'last checked ' + esc(when(g.last_sync)) : 'first check within 10 minutes'}</p>
+    <ul class="howto"><li><b>Star</b> an email, or label it <b>orbit</b>, and it lands in Orbit within 10 minutes.</li><li>Email steps from plans, and follow-ups, go straight into your Gmail <b>Drafts</b>. Orbit never sends anything.</li></ul>
+    <div class="row"><button class="btn ghost" id="gm-off">Disconnect</button><button class="btn" id="gm-sync">Check Gmail now</button></div>`;
+  else if (g.ready) body.innerHTML = `<h2>Connect Gmail</h2><p class="muted" style="margin-top:0">Sign in with Google and press Allow. That is all.</p>
+    ${g.problem ? `<p class="problems">${esc(g.problem)}</p>` : ''}
+    <button class="gbtn" id="gm-go">${G_LOGO}<span>Continue with Google</span></button>
+    <p class="muted" style="font-size:.85rem;margin-top:14px">Google may say <i>"Google hasn't verified this app"</i>. It is your own private Orbit: tap <b>Advanced</b>, then <b>Go to Orbit</b>, then <b>Allow</b>. Orbit can read emails and write drafts. It cannot send.</p>`;
+  else body.innerHTML = `<h2>Connect Gmail</h2>
+    <p class="muted" style="margin-top:0">Google asks every app that reads Gmail to have its own sign-in ID. Make it once (about 5 minutes, free, easiest on a laptop) and the <b>Continue with Google</b> button appears here.</p>
+    <ol class="howto">
+      <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud → New project</a>, name it <b>Orbit</b>.</li>
+      <li><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Enable the Gmail API</a>.</li>
+      <li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> → Get started: app name <b>Orbit</b>, your email, audience <b>External</b>. Then under <b>Audience</b> press <b>Publish app</b> (in "Testing", Google signs you out every 7 days).</li>
+      <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a> → Create client → <b>Web application</b>. Authorised redirect URI:<div class="kv"><code>${esc(apiBase)}/api/google/callback</code><button class="pact" id="gm-uri">Copy</button></div></li>
+      <li>In the <code>orbit-server</code> folder run <code>npx wrangler secret put GOOGLE_CLIENT_ID</code>, paste the Client ID; then <code>npx wrangler secret put GOOGLE_CLIENT_SECRET</code>, paste the secret.</li>
+    </ol>
+    <details class="more"><summary>No Google Cloud? Use the script way instead</summary><p class="muted">A small script runs in your own Google account instead. <button class="linkish" id="gm-script">Show the script</button></p></details>`;
+  if (!$('#gmail').open) $('#gmail').showModal();
+  if ($('#gm-go')) $('#gm-go').onclick = async () => { try { const r = await api('/api/google/start', { method: 'POST' }); location.href = r.url; } catch (x) { toast(x.message); } };
+  if ($('#gm-uri')) $('#gm-uri').onclick = () => copy(apiBase + '/api/google/callback', 'Redirect URI copied');
+  if ($('#gm-script')) $('#gm-script').onclick = () => openGmailScript();
+  if ($('#gm-sync')) $('#gm-sync').onclick = async () => { try { const r = await api('/api/google/sync', { method: 'POST' }); toast(r.added ? `${r.added} new email${r.added > 1 ? 's' : ''} saved.` : 'Nothing new. Star an email to send it here.'); if (r.added) { items = await store.list(); render(); } openGmail(); } catch (x) { toast(x.message); } };
+  if ($('#gm-off')) $('#gm-off').onclick = async () => { if (!confirm('Disconnect Gmail? Orbit stops reading starred emails and writing drafts.')) return; await api('/api/google/disconnect', { method: 'POST' }); server.gmail = false; openGmail(); };
+}
+
+/* ---- phone: save from any app without opening Orbit ---- */
+async function openShortcuts(rotate = false) {
+  if (!useApi()) return toast('Phone shortcuts need your Orbit server.');
+  let s; try { s = await api('/api/capture/setup', { method: rotate ? 'POST' : 'GET' }); } catch (x) { return toast(x.message); }
+  openSheet(`<h3 class="sheet-title">Save from any app, in one tap</h3>
+    <p class="sheet-note">Share a reel to <b>Save to Orbit</b> and it is saved in the background: you stay in Instagram. Say <b>"Hey Siri, Orbit note"</b> to save a thought.</p>
+    <div class="kv"><span>Address</span><code>${esc(s.endpoint)}</code><button class="pact" data-c="endpoint">Copy</button></div>
+    <div class="kv"><span>Your key</span><code>${esc(s.key.slice(0, 9))}…</code><button class="pact" data-c="key">Copy</button></div>
+    <h4 class="sc-h">1 · "Save to Orbit" in the share sheet</h4>
+    <ol class="howto">
+      <li>Open <b>Shortcuts</b>, tap <b>+</b>, name it <b>Save to Orbit</b>.</li>
+      <li>Tap <b>ⓘ</b> and turn on <b>Show in Share Sheet</b>.</li>
+      <li>Add <b>Get Contents of URL</b> and paste the address. Tap <b>Show More</b>: Method <b>POST</b>; Headers: add <code>x-orbit-key</code> with your key; Request Body <b>JSON</b>: add a field <code>text</code> and set it to <b>Shortcut Input</b>.</li>
+      <li>Add <b>Get Dictionary Value</b> for the key <code>message</code>, then <b>Show Notification</b>.</li>
+    </ol>
+    <h4 class="sc-h">2 · "Orbit note" for Siri</h4>
+    <ol class="howto"><li>Long-press <b>Save to Orbit</b> → Duplicate. Rename it <b>Orbit note</b> and turn off Share Sheet.</li><li>Add <b>Dictate Text</b> at the top and set the <code>text</code> field to <b>Dictated Text</b>.</li><li>Say <b>"Hey Siri, Orbit note"</b>, speak in Hindi or English, done.</li></ol>
+    <h4 class="sc-h">3 · Faster than Siri</h4>
+    <ul class="howto"><li><b>Back Tap:</b> Settings → Accessibility → Touch → Back Tap → Double Tap → <b>Orbit note</b>. Tap the back of the phone twice and talk.</li><li><b>Action button</b> (iPhone 15 Pro and later): Settings → Action Button → Shortcut → Orbit note.</li><li>Inside Orbit: <b>hold the + button</b> to record; let go to save.</li></ul>
+    <div class="row"><button class="btn ghost small" id="sc-test">Send a test</button><button class="btn ghost small" id="sc-new">New key</button></div>
+    <p class="sheet-note">The key can only save things into your Orbit. The Gmail script uses the same key, so a new key stops the old one everywhere.</p>`, (b) => {
+    $$('[data-c]', b).forEach((x) => (x.onclick = () => copy(s[x.dataset.c], x.dataset.c === 'key' ? 'Key copied' : 'Address copied')));
+    $('#sc-test', b).onclick = async () => {
+      try { const r = await fetch(s.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', 'x-orbit-key': s.key }, body: JSON.stringify({ text: 'note: test from the phone shortcut screen' }) }); const j = await r.json(); toast(j.message || j.error); items = await store.list(); render(); }
+      catch (x) { toast(x.message); }
+    };
+    $('#sc-new', b).onclick = () => { if (confirm('Make a new key? Shortcuts and the Gmail script that use the old key stop working until you paste the new one.')) { closeSheet(); setTimeout(() => openShortcuts(true), 300); } };
+  });
+}
+
+/* ---- notifications: reminders, the 9am brief, follow-ups, even with Orbit closed ---- */
+async function enablePush() {
+  if (ios() && !standalone()) return toast('On iPhone: Share → Add to Home Screen, open Orbit from there, then turn on notifications.');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return toast('This browser cannot get notifications.');
+  if ((await Notification.requestPermission()) !== 'granted') return toast('Notifications are blocked. Allow them for Orbit in Settings.');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const { key } = await api('/api/push/key');
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && btoa(String.fromCharCode(...new Uint8Array(sub.options?.applicationServerKey || []))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') !== key) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(key) });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), label: ios() ? 'iPhone' : /android/i.test(navigator.userAgent) ? 'Android' : 'Computer' }) });
+    LS.set('desk.push', true);
+    const t = await api('/api/push/test', { method: 'POST' });
+    toast(t.sent ? 'Notifications on. A test is on its way.' : 'Saved, but the test did not arrive. Try again in a minute.');
+  } catch (x) { toast('Could not turn on notifications: ' + x.message); }
+}
+
+/* ---- autopilot: what runs on its own ---- */
+async function openAutopilot() {
+  if (!useApi()) return toast('Autopilot needs your Orbit server.');
+  let s; try { s = await api('/api/agent/settings'); } catch (x) { return toast(x.message); }
+  const tg = (k, title, sub) => `<label class="tg"><input type="checkbox" data-k="${k}" ${s[k] ? 'checked' : ''}><span><b>${title}</b><em>${sub}</em></span></label>`;
+  openSheet(`<h3 class="sheet-title">Autopilot</h3>
+    <p class="sheet-note">What Orbit does while you are busy. It never sends email or posts anywhere except your own site.</p>
+    <div class="toggles">
+      <label class="tg"><input type="checkbox" data-k="brief_on" ${s.brief_on ? 'checked' : ''}><span><b>Morning brief</b><em>Every day at <input type="time" id="ap-time" value="${esc(s.brief_time)}">: today's top 3, follow-ups, new radar finds.</em></span></label>
+      <label class="tg"><input type="checkbox" checked disabled><span><b>Follow-ups</b><em>When an application is quiet for <select id="ap-fu">${[3, 4, 5, 7, 10].map((n) => `<option ${n === s.followup_days ? 'selected' : ''}>${n}</option>`).join('')}</select> days, a draft is ready${server?.gmail ? ' in Gmail' : ''}.</em></span></label>
+      ${tg('radar_auto', 'Radar on its own', 'Scans Reddit, Hacker News, Stack Exchange and DEV twice a week.')}
+      ${tg('blog_auto', 'A blog draft every week', 'From the best problem the radar found. You read it, then publish.')}
+      ${s.publish ? tg('blog_autopublish', 'Publish without asking me', 'Off is safer: you read every post before it carries your name.') : ''}
+    </div>
+    <p class="sheet-note">Notifications: ${s.push_devices ? `on for ${s.push_devices} device${s.push_devices > 1 ? 's' : ''}` : 'off'}.${ios() && !standalone() ? ' On iPhone they work once Orbit is on your Home Screen.' : ''}</p>
+    <div class="row"><button class="btn small" id="ap-push">${s.push_devices ? 'Add this device' : 'Turn on notifications'}</button><button class="btn ghost small" id="ap-brief">Brief me now</button><button class="btn ghost small" id="ap-fu-now">Check follow-ups</button></div>`, (b) => {
+    const save = async () => {
+      const body = { brief_time: $('#ap-time', b).value || '09:00', followup_days: +$('#ap-fu', b).value, tz_minutes: -new Date().getTimezoneOffset() };
+      $$('[data-k]', b).forEach((x) => (body[x.dataset.k] = x.checked));
+      try { await api('/api/agent/settings', { method: 'PUT', body: JSON.stringify(body) }); toast('Saved.'); } catch (x) { toast(x.message); }
+    };
+    $$('[data-k]', b).forEach((x) => (x.onchange = () => { if (x.dataset.k === 'blog_autopublish' && x.checked && !confirm('Publish weekly posts without you reading them first? They go out under your name.')) { x.checked = false; return; } save(); }));
+    $('#ap-time', b).onchange = save; $('#ap-fu', b).onchange = save;
+    $('#ap-push', b).onclick = enablePush;
+    $('#ap-brief', b).onclick = async () => { try { const r = await api('/api/agent/run', { method: 'POST', body: JSON.stringify({ job: 'brief' }) }); toast(r.sent ? 'Brief sent to your devices.' : r.brief.title + '. ' + r.brief.body.split('\n')[0]); } catch (x) { toast(x.message); } };
+    $('#ap-fu-now', b).onclick = async () => { try { const r = await api('/api/agent/run', { method: 'POST', body: JSON.stringify({ job: 'followups' }) }); toast(r.drafted ? `${r.drafted} follow-up${r.drafted > 1 ? 's' : ''} ready.` : 'No application is waiting for a follow-up.'); if (r.drafted) { items = await store.list(); render(); } } catch (x) { toast(x.message); } };
+  });
+}
+
+/* ---- inbox triage: one card at a time, swipe to sort ---- */
+function inboxHead(n) {
+  return n >= 2 ? `<div class="tri-open"><button class="btn accent" id="tri-go">Sort all ${n}</button><span class="muted">One at a time: swipe right to keep, left to archive.</span></div>` : '';
+}
+function openTriage() {
+  const queue = items.filter(FILTERS.inbox); if (!queue.length) return toast('Inbox zero already.');
+  const total = queue.length; let n = 0; const box = $('#triage');
+  box.hidden = false; document.body.classList.add('triage-open');
+  const show = () => {
+    const i = queue[n];
+    if (!i) { box.innerHTML = `<div class="tri-done"><span class="note-hand">Inbox zero.</span><p class="muted">${total} sorted.</p><button class="btn" data-t="close">Back to Orbit</button></div>`; return; }
+    const e = i.enrich || {}; const sum = i.summary || e.ai?.summary || e.summary || '';
+    box.innerHTML = `<div class="tri-top"><span class="tri-count">${n + 1} of ${total}</span><span class="tri-bar"><i style="width:${(n / total) * 100}%"></i></span><button class="ask-x" data-t="close" aria-label="Close">×</button></div>
+      <article class="tri-card" style="--k:var(--k-${esc(i.kind)})"><span class="kind" style="--k:var(--k-${esc(i.kind)})">${esc(i.kind)}</span>
+        <h3>${esc(i.title)}</h3>${sum ? `<p>${esc(sum)}</p>` : ''}
+        ${i.review ? `<p class="muted">${esc(i.review.verdict)} · fit ${i.review.fit_score}</p>` : ''}
+        <div class="next"><span class="arrow">→</span><span class="txt">${esc(i.next_action || '')}</span></div>
+        ${i.url ? `<a class="linkish" href="${esc(i.url)}" target="_blank" rel="noopener">open the link ↗</a>` : ''}</article>
+      <div class="tri-acts"><button class="btn ghost" data-t="archive">Archive</button><button class="btn ghost" data-t="later">In 3 days</button>${aiOn() ? '<button class="btn ghost" data-t="do">Do it</button>' : ''}<button class="btn do" data-t="keep">Keep</button></div>
+      <p class="tri-hint">${isPhone() ? 'Swipe right to keep, left to archive' : 'Keys: → keep · ← archive · ↑ do it · ↓ in 3 days'}</p>`;
+  };
+  const act = async (t) => {
+    if (t === 'close') return close();
+    const i = queue[n]; if (!i) return close();
+    const cardEl = $('.tri-card', box); if (cardEl) cardEl.classList.add(t === 'archive' ? 'out-l' : 'out-r');
+    if (t === 'archive') i.status = 'archived';
+    if (t === 'keep') i.status = ['note', 'idea', 'decision'].includes(i.kind) ? 'kept' : 'next';
+    if (t === 'later') { i.status = 'next'; i.due = addDays(3); }
+    if (t === 'do') { i.status = 'next'; api(`/api/items/${i.id}/plan`, { method: 'POST' }).then((r) => { i.plan = r.plan; toast('Plan ready: ' + i.title); }).catch((x) => toast(x.message)); }
+    await store.put(i); await sleep(200); n++; show();
+  };
+  const key = (e) => { const m = { ArrowLeft: 'archive', ArrowRight: 'keep', ArrowUp: 'do', ArrowDown: 'later', Escape: 'close' }[e.key]; if (m) { e.preventDefault(); act(m); } };
+  const close = () => { box.hidden = true; box.innerHTML = ''; document.body.classList.remove('triage-open'); document.removeEventListener('keydown', key); render(); };
+  box.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) act(b.dataset.t); };
+  let x0 = null, dx = 0;
+  box.ontouchstart = (e) => { if (e.target.closest('.tri-card')) { x0 = e.touches[0].clientX; dx = 0; } };
+  box.ontouchmove = (e) => { if (x0 === null) return; dx = e.touches[0].clientX - x0; const c = $('.tri-card', box); if (c) c.style.transform = `translateX(${dx}px) rotate(${dx / 30}deg)`; };
+  box.ontouchend = () => { if (x0 === null) return; x0 = null; const c = $('.tri-card', box); if (Math.abs(dx) > 90) act(dx > 0 ? 'keep' : 'archive'); else if (c) c.style.transform = ''; };
+  document.addEventListener('keydown', key);
+  show();
+}
+
+/* ---- hold + to talk: release to save the voice note straight away ---- */
+(function holdToTalk() {
+  const fab = $('#fab'), ov = $('#hold'); if (!fab || !ov) return;
+  let timer = null, holding = false, rec2 = null, parts = [], cancelled = false, y0 = 0;
+  const say = (t) => (ov.querySelector('.hold-t').textContent = t);
+  const can = () => useApi() && server?.transcribe && navigator.mediaDevices && window.MediaRecorder;
+  fab.addEventListener('pointerdown', (e) => { if (!can()) return; y0 = e.clientY; cancelled = false; timer = setTimeout(start, 380); });
+  async function start() {
+    holding = true; ov.hidden = false; ov.classList.remove('cancel'); say('Listening… let go to save'); navigator.vibrate?.(15);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!holding) { stream.getTracks().forEach((t) => t.stop()); finish(); return; }
+      parts = []; rec2 = new MediaRecorder(stream);
+      rec2.ondataavailable = (e) => parts.push(e.data);
+      rec2.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop()); rec2 = null;
+        if (cancelled || !parts.length) { ov.hidden = true; return toast('Voice note cancelled.'); }
+        say('Writing it down…');
+        try {
+          const blob = new Blob(parts, { type: parts[0]?.type || 'audio/webm' });
+          const r = await fetch(cfg.api + '/api/voice', { method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': blob.type.split(';')[0] }, body: blob });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error);
+          if (!String(j.text || '').trim()) throw new Error('nothing was heard');
+          ov.hidden = true; await capture(j.text);
+        } catch (x) { ov.hidden = true; toast('Could not save the voice note: ' + x.message); }
+      };
+      rec2.start();
+    } catch { holding = false; ov.hidden = true; toast('Microphone permission is needed.'); }
+  }
+  function finish() { holding = false; if (rec2 && rec2.state !== 'inactive') rec2.stop(); else ov.hidden = true; }
+  const end = (e) => { clearTimeout(timer); if (!holding) return; fab.dataset.held = '1'; if (e.type === 'pointercancel') cancelled = true; finish(); };
+  fab.addEventListener('pointerup', end); fab.addEventListener('pointercancel', end);
+  fab.addEventListener('pointermove', (e) => { if (holding) { const c = y0 - e.clientY > 70; if (c !== cancelled) { cancelled = c; ov.classList.toggle('cancel', c); say(c ? 'Let go to cancel' : 'Listening… let go to save'); } } });
+  fab.addEventListener('contextmenu', (e) => e.preventDefault());
+  fab.addEventListener('click', (e) => { if (fab.dataset.held) { delete fab.dataset.held; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+})();
+
+/* ---- links from notifications, home-screen shortcuts and Google's return trip ---- */
+function takeIntent() {
+  const p = new URLSearchParams(location.search); const o = {};
+  for (const k of ['do', 'item', 'blog', 'gmail']) if (p.get(k)) o[k] = p.get(k);
+  if (Object.keys(o).length) sessionStorage.setItem('desk.intent', JSON.stringify(o));
+}
+function runIntent() {
+  const o = JSON.parse(sessionStorage.getItem('desk.intent') || 'null'); sessionStorage.removeItem('desk.intent');
+  if (!o) {
+    if (useApi() && server && !LS.get('desk.pushTip', false) && 'PushManager' in window && Notification.permission === 'default' && (!ios() || standalone())) { LS.set('desk.pushTip', true); setTimeout(() => toast('Tip: menu → Autopilot → Turn on notifications, for your 9am brief.'), 2500); }
+    if (useApi() && server?.transcribe && isPhone() && !LS.get('desk.holdTip', false)) { LS.set('desk.holdTip', true); setTimeout(() => toast('Tip: hold the + button to record a voice note.'), 5000); }
+    return;
+  }
+  if (o.gmail) {
+    if (o.gmail === 'connected') { server && (server.gmail = true); toast('Gmail connected. Star an email and it lands here within 10 minutes.'); }
+    else toast(o.gmail === 'cancelled' ? 'Gmail was not connected: you cancelled on Google.' : `Gmail did not connect (${o.gmail}). Try again from the menu.`);
+  }
+  if (o.item) { const i = byId(o.item); if (i) setTimeout(() => { jump(i.id); if (o.blog && i.blog) openBlog(i); }, 350); }
+  if (o.do === 'note' || o.do === 'voice') { if (isPhone()) openCapture(); else $('#cap-text').focus(); if (o.do === 'voice') toast('Tap the mic, or hold + to talk.'); }
+  if (o.do === 'ask') openAsk();
+}
+
 /* ================= boot ================= */
 async function enter() {
   try { items = await store.list(); } catch (x) { if (x.message === 'Signed out') return; toast('Could not load: ' + x.message); items = []; }
@@ -957,7 +1260,9 @@ async function enter() {
   await drainShared();
   if (items.some(working)) watch();
   // is the Gmail script connected? (it checks in every 10 minutes)
-  if (useApi() && server) api('/api/gmail/setup').then((s) => { server.gmail = !!s.last_seen && Date.now() - Date.parse(s.last_seen) < 864e5; }).catch(() => {});
+  if (useApi() && server) api('/api/gmail/setup').then((s) => { server.gmail = server.gmail || (!!s.last_seen && Date.now() - Date.parse(s.last_seen) < 864e5); }).catch(() => {});
+  if (useApi() && server) api('/api/google/status').then((g) => { if (g.connected) server.gmail = true; }).catch(() => {});
+  runIntent();
   checkReminders(); setInterval(checkReminders, 30000);
   syncPill(); flushOutbox(); setInterval(flushOutbox, 30000);
   $('#fab').hidden = false;
@@ -967,7 +1272,9 @@ async function enter() {
   if (ios && !navigator.standalone && !LS.get('desk.iosTip', false)) { LS.set('desk.iosTip', true); setTimeout(() => toast('Install Orbit: tap Share, then "Add to Home Screen".'), 1500); }
 }
 
+takeIntent();
 takeShared();
+if (location.search && sessionStorage.getItem('desk.intent')) history.replaceState(null, '', location.pathname + location.hash);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
 window.addEventListener('resize', moveInk);
 (async () => {

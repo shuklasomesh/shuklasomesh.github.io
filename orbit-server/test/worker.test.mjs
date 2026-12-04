@@ -8,12 +8,15 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { fakeD1 } from './shim/d1.mjs';
+import crypto from 'node:crypto';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${srv.address().port}`)));
 const readAll = (req) => new Promise((r) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => r(Buffer.concat(c))); });
 const send = (res, obj, status = 200, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(obj)); };
-const seen = { claude: [], uploads: 0, telegram: [] };
+const seen = { claude: [], uploads: 0, telegram: [], pushes: [], github: [] };
+let githubHas = false;
+const google = { tokens: [], drafts: [], revoked: 0 };
 
 function claude(b) {
   const sys = String(b.system); const user = JSON.stringify(b.messages[0].content);
@@ -30,6 +33,8 @@ function claude(b) {
     { type: 'email_draft', title: 'Email the founder', detail: '', url: '', text: '', to: 'founder@acme.example', subject: 'Backend role', body: 'Hi,...', in_days: -1 },
   ] };
   if (sys.includes('tailor a developer')) return { headline: 'Backend Engineer', summary: 'Backend developer, 671 tests.', skills: [{ label: 'Backend', items: 'Java' }], experience: [{ id: 'e1', bullets: ['Wrote 671 backend tests'] }], project_order: ['p1'], projects: [], notes: ['ok'] };
+  if (sys.includes('polite follow-up')) return { subject: 'Following up on the Backend Engineer role', body: 'Hi, checking in on my application for the Backend Engineer role. Happy to share more.' };
+  if (sys.includes('practical blog post')) return { title: 'How to stop double charges from webhook retries', description: 'A practical guide to idempotent payment webhooks.', slug: 'Stop Double Charges!', series: 'backend', tags: ['webhooks', 'payments'], body: '## The problem\n\n' + 'Payment providers retry webhooks. '.repeat(30) + '\n\n## FAQ\n\n### Why do retries happen?\n\nNetworks fail.' };
   return { error: 'unknown' };
 }
 
@@ -63,6 +68,28 @@ before(async () => {
     if (u.startsWith('https://cdn.example/v.mp4')) return new Response('reel-video-bytes', { headers: { 'content-type': 'video/mp4' } });
     if (u.startsWith('https://good.example/')) return html('<title>ok</title>');
     if (u.startsWith('https://dead.example/')) return new Response('gone', { status: 404 });
+    if (u.startsWith('https://fcm.googleapis.com/')) { seen.pushes.push({ url: u, headers: init.headers, body: Buffer.from(init.body) }); return new Response('', { status: u.endsWith('/gone') ? 410 : 201 }); }
+    if (u === 'https://oauth2.googleapis.com/token') {
+      const p = new URLSearchParams(String(init.body)); google.tokens.push(Object.fromEntries(p));
+      if (p.get('grant_type') === 'authorization_code' && p.get('code') !== 'good-code') return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
+      const idt = 'x.' + Buffer.from(JSON.stringify({ email: 'owner@gmail.example' })).toString('base64url') + '.y';
+      return new Response(JSON.stringify({ access_token: 'at-' + google.tokens.length, refresh_token: 'rt-1', expires_in: 3600, id_token: idt, scope: 'gmail' }), { status: 200 });
+    }
+    if (u.startsWith('https://oauth2.googleapis.com/revoke')) { google.revoked++; return new Response('{}'); }
+    if (u.startsWith('https://gmail.googleapis.com/gmail/v1/users/me/messages?')) {
+      assert.match(init.headers.authorization, /^Bearer at-/);
+      return new Response(JSON.stringify({ messages: [{ id: 'm1', threadId: 'th-g1' }] }));
+    }
+    if (u === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/m1?format=full') {
+      const body = Buffer.from('Hi, can you start Monday? We loved your payments work.').toString('base64url');
+      return new Response(JSON.stringify({ id: 'm1', threadId: 'th-g1', payload: { mimeType: 'multipart/alternative', headers: [{ name: 'Subject', value: 'Offer: Backend Engineer' }, { name: 'From', value: 'Asha <asha@acme.example>' }, { name: 'Date', value: 'Mon, 7 Dec 2026 10:00:00 +0530' }], parts: [{ mimeType: 'text/plain', body: { data: body } }, { mimeType: 'text/html', body: { data: '' } }] } }));
+    }
+    if (u === 'https://gmail.googleapis.com/gmail/v1/users/me/drafts') { google.drafts.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 'r-1' })); }
+    if (u.startsWith('https://api.github.com/')) {
+      const method = init?.method || 'GET'; seen.github.push({ url: u, method, auth: init.headers.authorization, body: init.body ? JSON.parse(init.body) : null });
+      if (method === 'GET') return githubHas ? new Response(JSON.stringify({ sha: 'old-sha' }), { status: 200 }) : new Response('{}', { status: 404 });
+      return new Response(JSON.stringify({ commit: { sha: 'c0ffee' } }), { status: 201 });
+    }
     if (u.includes('linkedin.com/posts/')) return html('<p class="attributed-text-segment-list__content">We are hiring a backend engineer, Java and Postgres, remote.</p>');
     return realFetch(input, init);
   };
@@ -150,6 +177,7 @@ test('Telegram webhook: only with the secret, and it saves what the owner sends'
 });
 
 test('the cron sends due reminders once', async () => {
+  await call('PUT', '/api/agent/settings', { brief_on: false, radar_auto: false, blog_auto: false });
   await call('PUT', '/api/items/remind-001', { title: 'Call Rahul', kind: 'task', next_action: 'Call', status: 'next', remind_at: new Date(Date.now() - 60000).toISOString(), created_at: new Date().toISOString() });
   seen.telegram.length = 0;
   await worker.scheduled({}, env, ctx); await settle();
@@ -211,4 +239,169 @@ test('Gmail: setup gives a script with a key; starred emails come in once; draft
   const rotated = await call('POST', '/api/gmail/setup');
   assert.notEqual(rotated.body.script.match(/const KEY = '(ok_[0-9a-f]+)'/)[1], key);
   assert.equal((await send('/api/gmail/drafts', undefined, key, 'GET')).status, 401, 'old key stops working');
+});
+
+/* ---------------- the agent ---------------- */
+const IST = (day, hm) => Date.parse(`${day}T${hm}:00+05:30`);
+async function raw(p, body, headers) {
+  const r = await worker.fetch(new Request('https://orbit.test' + p, { method: 'POST', headers: { 'cf-connecting-ip': '5.5.5.5', ...headers }, body }), env, ctx);
+  return { status: r.status, body: await r.json() };
+}
+
+test('phone shortcut: saves with the key (JSON, form or plain text), refuses a bad key', async () => {
+  const s = await call('GET', '/api/capture/setup');
+  assert.equal(s.body.endpoint, 'https://orbit.test/api/in'); assert.match(s.body.key, /^ok_[0-9a-f]{48}$/);
+  const key = s.body.key;
+  const a = await raw('/api/in', JSON.stringify({ text: 'idea: WhatsApp bot for school fees' }), { 'content-type': 'application/json', 'x-orbit-key': key });
+  assert.equal(a.status, 201); assert.match(a.body.message, /^Saved to Orbit · idea/);
+  const b = await raw('/api/in', 'remind me tomorrow 9am to call the CA', { 'content-type': 'text/plain', 'x-orbit-key': key });
+  assert.equal(b.status, 201); assert.equal(b.body.items[0].kind, 'task');
+  const c = await raw('/api/in', 'text=' + encodeURIComponent('a thought about pricing'), { 'content-type': 'application/x-www-form-urlencoded', 'x-orbit-key': key });
+  assert.equal(c.status, 201);
+  assert.equal((await raw('/api/in', JSON.stringify({ text: 'x' }), { 'content-type': 'application/json', 'x-orbit-key': 'ok_' + '1'.repeat(48) })).status, 401);
+  assert.equal((await raw('/api/in', JSON.stringify({ text: '  ' }), { 'content-type': 'application/json', 'x-orbit-key': key })).status, 400);
+  const items = (await call('GET', '/api/items')).body;
+  assert.ok(items.some((i) => i.id === a.body.items[0].id));
+});
+
+function decryptPush(body, ua, auth) {
+  const salt = body.subarray(0, 16), idlen = body[20], asPub = body.subarray(21, 21 + idlen), ct = body.subarray(21 + idlen);
+  const h = (k, d) => crypto.createHmac('sha256', k).update(d).digest();
+  const shared = ua.computeSecret(asPub);
+  const ikm = h(h(auth, shared), Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPub, Buffer.from([1])]));
+  const prk = h(salt, ikm);
+  const cek = h(prk, Buffer.from('Content-Encoding: aes128gcm\0\x01')).subarray(0, 16), nonce = h(prk, Buffer.from('Content-Encoding: nonce\0\x01')).subarray(0, 12);
+  const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce); d.setAuthTag(ct.subarray(ct.length - 16));
+  const out = Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);
+  assert.equal(out[out.length - 1], 2, 'last-record delimiter');
+  return JSON.parse(out.subarray(0, -1).toString());
+}
+
+test('push: only real push services; messages are encrypted and signed so the phone can read them', async () => {
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const sub = (endpoint) => ({ endpoint, keys: { p256dh: ua.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } });
+  assert.equal((await call('POST', '/api/push/subscribe', { subscription: sub('https://evil.example/push') })).status, 400);
+  assert.equal((await call('POST', '/api/push/subscribe', { subscription: sub('https://fcm.googleapis.com/fcm/send/phone-1') })).status, 201);
+  assert.equal((await call('POST', '/api/push/subscribe', { subscription: sub('https://fcm.googleapis.com/fcm/send/gone') })).status, 201);
+  const vapid = (await call('GET', '/api/push/key')).body.key;
+  seen.pushes.length = 0;
+  assert.equal((await call('POST', '/api/push/test')).body.sent, 1);
+  const p = seen.pushes.find((x) => x.url.endsWith('phone-1'));
+  assert.equal(p.headers['content-encoding'], 'aes128gcm');
+  const msg = decryptPush(p.body, ua, auth);
+  assert.equal(msg.title, 'Orbit is connected');
+  const [, jwt, k] = p.headers.authorization.match(/^vapid t=([^,]+), k=(.+)$/);
+  assert.equal(k, vapid);
+  const [hd, cl, sig] = jwt.split('.');
+  assert.equal(JSON.parse(Buffer.from(cl, 'base64url')).aud, 'https://fcm.googleapis.com');
+  const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: Buffer.from(vapid, 'base64url').subarray(1, 33).toString('base64url'), y: Buffer.from(vapid, 'base64url').subarray(33).toString('base64url') }, format: 'jwk' });
+  assert.ok(crypto.verify('sha256', Buffer.from(hd + '.' + cl), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')), 'VAPID signature checks out');
+  assert.equal((await call('GET', '/api/agent/settings')).body.push_devices, 1, 'the dead device (410) was dropped');
+});
+
+test('apply kit: review and tailored resume in one call, reused after that', async () => {
+  await call('PUT', '/api/items/job-kit-001', { url: '', text: 'We are hiring a backend engineer, Java and Postgres, remote.', title: 'Backend engineer at Acme', kind: 'job', stage: 'saved', status: 'next', created_at: new Date().toISOString() });
+  const a = await call('POST', '/api/items/job-kit-001/kit', {});
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(a.body.review.verdict, 'apply'); assert.match(a.body.resume_version, /^v[0-9a-f]{12}$/);
+  const tailors = seen.claude.filter((b) => String(b.system).includes('tailor a developer')).length;
+  const b = await call('POST', '/api/items/job-kit-001/kit', {});
+  assert.equal(b.body.resume_version, a.body.resume_version);
+  assert.equal(seen.claude.filter((x) => String(x.system).includes('tailor a developer')).length, tailors, 'no second tailoring');
+  assert.equal((await call('GET', '/api/items/job-kit-001')).body.kit.resume_version, a.body.resume_version);
+});
+
+test('follow-ups: a quiet application gets one draft (into Gmail) and a push', async () => {
+  const applied = new Date(Date.now() - 6 * 864e5).toISOString();
+  await call('PUT', '/api/items/job-fu-0001', { text: 'Backend role, write to hiring@acme.example', title: 'Backend Engineer at Acme', kind: 'job', stage: 'applied', status: 'next', timeline: [{ at: applied, type: 'applied' }], created_at: applied });
+  await call('PUT', '/api/items/job-fu-0002', { title: 'Fresh application', kind: 'job', stage: 'applied', status: 'next', timeline: [{ at: new Date().toISOString(), type: 'applied' }], created_at: new Date().toISOString() });
+  seen.pushes.length = 0;
+  const r = await call('POST', '/api/agent/run', { job: 'followups' });
+  assert.equal(r.body.drafted, 1);
+  const it = (await call('GET', '/api/items/job-fu-0001')).body;
+  assert.match(it.followup.subject, /Following up/); assert.equal(it.followup.to, 'hiring@acme.example'); assert.equal(it.followup.for, applied);
+  assert.equal(it.followup.drafted, true, 'Gmail script checked in recently');
+  assert.ok(seen.pushes.length >= 1);
+  assert.equal((await call('POST', '/api/agent/run', { job: 'followups' })).body.drafted, 0, 'once per application');
+});
+
+test('the clock: morning brief once a day at 9 (IST), then a weekly blog draft', async () => {
+  await call('PUT', '/api/agent/settings', { brief_on: true, brief_time: '09:00', radar_auto: false, blog_auto: true });
+  await db.prepare("DELETE FROM settings WHERE key = 'agent_state'").run();
+  seen.telegram.length = 0;
+  await worker.scheduled({ scheduledTime: IST('2026-12-07', '08:55') }, env, ctx); await settle();
+  assert.ok(!seen.telegram.some((m) => /Good morning/.test(m.body.text)), 'not before 9');
+  await worker.scheduled({ scheduledTime: IST('2026-12-07', '09:05') }, env, ctx); await settle();
+  assert.ok(seen.telegram.some((m) => /Good morning/.test(m.body.text)), 'brief sent');
+  assert.match((await call('GET', '/api/brief')).body.title, /^Good morning/);
+  seen.telegram.length = 0;
+  await worker.scheduled({ scheduledTime: IST('2026-12-07', '09:10') }, env, ctx); await settle(); // follow-up sweep
+  await worker.scheduled({ scheduledTime: IST('2026-12-07', '10:30') }, env, ctx); await settle(); // the weekly blog
+  assert.ok(!seen.telegram.some((m) => /Good morning/.test(m.body.text)), 'once a day');
+  await call('PUT', '/api/items/pain-blog-01', { title: 'Webhooks charge customers twice', kind: 'pain', status: 'inbox', priority: 1, created_at: new Date().toISOString() });
+  await db.prepare("UPDATE settings SET value = json_remove(value, '$.blog_at') WHERE key = 'agent_state'").run();
+  await worker.scheduled({ scheduledTime: IST('2026-12-07', '10:40') }, env, ctx); await settle();
+  const it = (await call('GET', '/api/items/pain-blog-01')).body;
+  assert.equal(it.blog?.status, 'draft'); assert.match(it.blog.markdown, /^---\ntitle: How to stop double charges/);
+  assert.ok(seen.telegram.some((m) => /Blog draft ready/.test(m.body.text)));
+});
+
+test('blog: draft from any item, edit, publish to the site through GitHub (checked first), update in place', async () => {
+  assert.equal((await call('POST', '/api/items/pain-blog-01/publish', {})).status, 501, 'needs a GitHub token');
+  env.GITHUB_TOKEN = 'github_pat_test';
+  await call('PUT', '/api/items/idea-blog-01', { title: 'Idempotency keys', kind: 'idea', text: 'idempotency keys for APIs', status: 'kept', created_at: new Date().toISOString() });
+  const d = await call('POST', '/api/items/idea-blog-01/blog', { instructions: 'keep it short' });
+  assert.equal(d.status, 200, JSON.stringify(d.body)); assert.match(d.body.markdown, /draft: true/);
+  assert.equal((await call('POST', '/api/items/idea-blog-01/publish', { markdown: 'no front matter here' })).status, 400);
+  const edited = d.body.markdown.replace('series: backend', 'series: cooking');
+  assert.equal((await call('POST', '/api/items/idea-blog-01/publish', { markdown: edited })).status, 400, 'a post the build would reject is refused');
+  assert.equal((await call('PUT', '/api/items/idea-blog-01/blog', { markdown: d.body.markdown + '\nOne more line from me.\n' })).status, 200);
+  seen.github.length = 0; githubHas = false;
+  const p = await call('POST', '/api/items/idea-blog-01/publish', {});
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.equal(p.body.url, 'https://aicoworkerr.si/blog/stop-double-charges/');
+  const put = seen.github.find((x) => x.method === 'PUT');
+  assert.match(put.url, /\/repos\/shuklasomesh\/shuklasomesh\.github\.io\/contents\/site\/posts\/stop-double-charges\.md$/);
+  assert.equal(put.auth, 'Bearer github_pat_test'); assert.equal(put.body.branch, 'main'); assert.equal(put.body.sha, undefined);
+  const md = Buffer.from(put.body.content, 'base64').toString();
+  assert.match(md, /^---\ntitle: How to stop double charges/); assert.match(md, /\ndraft: false\n/); assert.match(md, /One more line from me/);
+  githubHas = true; seen.github.length = 0;
+  assert.equal((await call('POST', '/api/items/idea-blog-01/publish', {})).status, 200);
+  assert.equal(seen.github.find((x) => x.method === 'PUT').body.sha, 'old-sha', 'updates the same post');
+  await call('PUT', '/api/items/idea-blog-02', { title: 'Another', kind: 'idea', text: 'x', status: 'kept', created_at: new Date().toISOString() });
+  await call('POST', '/api/items/idea-blog-02/blog', {});
+  assert.equal((await call('POST', '/api/items/idea-blog-02/publish', {})).status, 409, 'never overwrites a post it did not make');
+  delete env.GITHUB_TOKEN;
+});
+
+test('Gmail by Google sign-in: Connect → Allow → connected; starred mail comes in once; drafts land in Gmail', async () => {
+  assert.equal((await call('POST', '/api/google/start')).status, 501, 'needs the Google client first');
+  env.GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com'; env.GOOGLE_CLIENT_SECRET = 'csecret';
+  assert.equal((await call('GET', '/api/health', undefined, null)).body.google, true);
+  const start = await call('POST', '/api/google/start');
+  const u = new URL(start.body.url);
+  assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://orbit.test/api/google/callback');
+  assert.match(u.searchParams.get('scope'), /gmail\.readonly/); assert.match(u.searchParams.get('scope'), /gmail\.compose/);
+  assert.equal(u.searchParams.get('access_type'), 'offline');
+  const state = u.searchParams.get('state');
+  const cb = async (q) => { const r = await worker.fetch(new Request('https://orbit.test/api/google/callback?' + new URLSearchParams(q), { headers: { 'cf-connecting-ip': '6.6.6.6' } }), env, ctx); return r.headers.get('location'); };
+  assert.equal(await cb({ code: 'good-code', state: state.slice(0, -2) + 'xx' }), 'https://aicoworkerr.si/orbit/?gmail=failed', 'a forged state is refused');
+  assert.equal(await cb({ error: 'access_denied', state }), 'https://aicoworkerr.si/orbit/?gmail=cancelled');
+  assert.equal(await cb({ code: 'good-code', state }), 'https://aicoworkerr.si/orbit/?gmail=connected');
+  const st = (await call('GET', '/api/google/status')).body;
+  assert.equal(st.connected, true); assert.equal(st.email, 'owner@gmail.example');
+  const sync = await call('POST', '/api/google/sync'); await settle();
+  assert.equal(sync.body.added, 1);
+  assert.equal((await call('POST', '/api/google/sync')).body.added, 0, 'each thread once');
+  const it = (await call('GET', '/api/items')).body.find((i) => i.email?.thread_id === 'th-g1');
+  assert.equal(it.email.subject, 'Offer: Backend Engineer'); assert.match(it.text, /start Monday/);
+  const d = await call('POST', '/api/gmail/draft', { to: 'asha@acme.example', subject: 'Re: Offer — थैंक यू', body: 'Monday works.' });
+  assert.equal(d.status, 201); assert.equal(d.body.gmail, true);
+  const raw = Buffer.from(google.drafts.at(-1).message.raw, 'base64url').toString();
+  assert.match(raw, /^To: asha@acme\.example\r\nSubject: =\?UTF-8\?B\?/); assert.match(raw, /\r\n\r\nMonday works\.$/);
+  assert.equal((await call('POST', '/api/google/disconnect')).body.ok, true);
+  assert.equal(google.revoked, 1); assert.equal((await call('GET', '/api/google/status')).body.connected, false);
+  delete env.GOOGLE_CLIENT_ID; delete env.GOOGLE_CLIENT_SECRET;
 });

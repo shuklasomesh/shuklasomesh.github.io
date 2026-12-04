@@ -114,7 +114,7 @@ const put = (item) => call('PUT', '/api/items/' + item.id, item);
 /* ---------------- accounts ---------------- */
 test('health shows what is switched on', async () => {
   const r = await call('GET', '/api/health', undefined, null);
-  assert.deepEqual(r.body, { orbit: true, desk: true, signup: true, ai: true, transcribe: true, telegram: true, reddit: false });
+  assert.deepEqual(r.body, { orbit: true, desk: true, signup: true, ai: true, transcribe: true, telegram: true, reddit: false, push: true, publish: false, google: false });
 });
 
 test('first account can sign up, then sign-ups close; login works; passwords are hashed', async () => {

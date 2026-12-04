@@ -24,11 +24,13 @@ import { openDb, makeRepo } from './db.mjs';
 import { createPipeline, resumeOf } from './pipeline.mjs';
 import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
-import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
+import { scanRadar, DEFAULT_RADAR } from './radar.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
 import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
+import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
+import { googleCallback, googleReady } from './google.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.join(here, '..', 'site', 'static', 'orbit');
@@ -65,6 +67,8 @@ export function createOrbit(opts = {}) {
     redditId: opts.redditId ?? env('REDDIT_CLIENT_ID', ''),
     redditSecret: opts.redditSecret ?? env('REDDIT_CLIENT_SECRET', ''),
     portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'),
+    googleId: opts.googleId ?? env('GOOGLE_CLIENT_ID', ''), googleSecret: opts.googleSecret ?? env('GOOGLE_CLIENT_SECRET', ''),
+    githubToken: opts.githubToken ?? env('GITHUB_TOKEN', ''), githubRepo: opts.githubRepo ?? env('GITHUB_REPO', 'shuklasomesh/shuklasomesh.github.io'),
     fetchImpl: opts.fetchImpl ?? fetch,
     resolveHost: async (host) => (await dns.lookup(host, { all: true })).map((x) => x.address), // what a link's name really points to
     allowPrivateFetch: !!opts.allowPrivateFetch, // tests only
@@ -96,7 +100,9 @@ export function createOrbit(opts = {}) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: (q) => ask(cfg, repo, repo.firstUserId(), q), log })
     : null;
-  const reminders = createReminders({ repo, telegram, log });
+  const agent = { cfg, repo, capture, profileFor, telegram, log, enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd) };
+  const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log });
+  let agentTimer = null;
 
   const signToken = (uid) => { const p = b64u(JSON.stringify({ sub: uid, exp: Date.now() + 30 * 864e5 })); return p + '.' + hmac(secret, p); };
   function readToken(req) {
@@ -148,7 +154,7 @@ export function createOrbit(opts = {}) {
     const origin = req.headers.origin;
     if (origin && cfg.origins.includes(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, x-orbit-key'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     }
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const url = new URL(req.url, 'http://x'); const p = url.pathname; const M = req.method;
@@ -160,12 +166,27 @@ export function createOrbit(opts = {}) {
       }
 
       if (p === '/api/health' && M === 'GET') {
-        return send(res, 200, { orbit: true, desk: true, signup: cfg.allowSignup || repo.userCount() === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
+        return send(res, 200, { orbit: true, desk: true, signup: cfg.allowSignup || repo.userCount() === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret), push: true, publish: !!cfg.githubToken, google: googleReady(cfg) });
       }
 
       if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
         if (limited(req, 'gmail', 300, 60 * 60_000)) return fail(res, 429, 'slow down');
         const r = await gmailKeyed(repo, { path: p, method: M, key: req.headers['x-orbit-key'], body: M === 'POST' ? await readJson(req, 64 * 1024) : null, enqueue: async (u, i) => pipeline.enqueue(u, i) });
+        return send(res, r.status, r.body);
+      }
+
+      /* Google sends the browser back here after "Allow" */
+      if (p === '/api/google/callback' && M === 'GET') {
+        if (limited(req, 'google', 30, 60 * 60_000)) return fail(res, 429, 'slow down');
+        const origin = (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787');
+        res.writeHead(302, { Location: await googleCallback(agent, { code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), origin }) }); return res.end();
+      }
+
+      /* Shortcuts, Siri and anything else that holds the owner's key: save without opening the app */
+      if (p === '/api/in' && M === 'POST') {
+        if (limited(req, 'in', 120, 60 * 60_000)) return fail(res, 429, 'slow down');
+        const type = String(req.headers['content-type'] || '');
+        const r = await keyedCapture(agent, { key: req.headers['x-orbit-key'], type, bytes: await readBody(req, /^(audio|video)\//.test(type) ? BIG_BODY : 64 * 1024) });
         return send(res, r.status, r.body);
       }
 
@@ -191,6 +212,10 @@ export function createOrbit(opts = {}) {
       const uid = readToken(req);
       if (!uid) return fail(res, 401, 'sign in first');
       const aiLimited = () => limited(req, 'ai', 150, 60 * 60_000);
+
+      const here = (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787');
+      const ar = await agentRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
+      if (ar) return send(res, ar.status, ar.body);
 
       /* ---- items ---- */
       if (p === '/api/items' && M === 'GET') return send(res, 200, repo.list(uid));
@@ -224,11 +249,6 @@ export function createOrbit(opts = {}) {
       }
       if (p === '/api/gmail/setup' && (M === 'GET' || M === 'POST')) { const host = req.headers.host || 'localhost:8787'; const r = await gmailSetup(repo, uid, (cfg.trustProxy ? 'https://' : 'http://') + host, { rotate: M === 'POST' }); return send(res, r.status, r.body); }
       if (p === '/api/gmail/draft' && M === 'POST') { const r = await gmailDraft(repo, uid, await readJson(req, 32 * 1024)); return send(res, r.status, r.body); }
-      if (m && m[2] === 'blog' && M === 'POST') {
-        if (aiLimited()) return fail(res, 429, 'AI limit reached for this hour');
-        const it = repo.get(uid, m[1]); if (!it) return fail(res, 404, 'not found');
-        return aiCall(res, () => draftBlog({ cfg, item: it, profile: profileFor(uid), portfolioUrl: cfg.portfolioUrl }));
-      }
 
       /* ---- search and ask ---- */
       if (p === '/api/search' && M === 'GET') {
@@ -332,9 +352,13 @@ export function createOrbit(opts = {}) {
   });
 
   return {
-    server, db, repo, cfg, pipeline, telegram, reminders, capture,
-    start() { if (telegram) { telegram.start(); reminders.start(); } },
-    close: () => new Promise((r) => { telegram?.stop(); reminders.stop(); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
+    server, db, repo, cfg, pipeline, telegram, reminders, capture, agent,
+    start() {
+      if (telegram) telegram.start();
+      reminders.start();
+      agentTimer = setInterval(() => agentTick(agent).then((d) => d.length && log('agent: ' + d.join(', '))).catch((e) => log('agent: ' + e.message)), 5 * 60_000);
+    },
+    close: () => new Promise((r) => { telegram?.stop(); reminders.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
   };
 }
 

@@ -189,6 +189,7 @@ $('#paper').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preven
 
 /* ---------- load ---------- */
 async function load() {
+  if (base === null && !cfg.local) { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) base = c.api.replace(/\/+$/, ''); } catch {} }
   if (base !== null) server = await fetch(base + '/api/health').then((r) => r.json()).catch(() => null);
   else { const h = await fetch('/api/health').then((r) => r.json()).catch(() => null); if (h?.orbit) { base = ''; server = h; } }
   const online = base !== null && server && token();

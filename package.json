@@ -13,6 +13,7 @@
     "serve": "node serve.mjs",
     "test": "node --test test/orbit-triage.test.mjs",
     "test:server": "node --test orbit-server/test/server.test.mjs",
-    "orbit": "node orbit-server/server.mjs"
+    "orbit": "node orbit-server/server.mjs",
+    "test:worker": "node --import ./orbit-server/test/shim/register.mjs --test orbit-server/test/worker.test.mjs"
   }
 }

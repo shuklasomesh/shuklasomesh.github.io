@@ -16,6 +16,7 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import dns from 'node:dns/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -63,6 +64,7 @@ export function createOrbit(opts = {}) {
     redditSecret: opts.redditSecret ?? env('REDDIT_CLIENT_SECRET', ''),
     portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'),
     fetchImpl: opts.fetchImpl ?? fetch,
+    resolveHost: async (host) => (await dns.lookup(host, { all: true })).map((x) => x.address), // what a link's name really points to
     allowPrivateFetch: !!opts.allowPrivateFetch, // tests only
     ...(opts.extra || {}),
   };

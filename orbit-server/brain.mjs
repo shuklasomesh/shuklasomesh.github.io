@@ -33,9 +33,9 @@ export async function ask(cfg, repo, uid, question) {
       terms = [...new Set([...terms, ...t.terms])];
     } catch { /* plain words still work */ }
   }
-  let hits = repo.search(uid, terms, { any: false, limit: 25 });
-  if (hits.length < 5) { const more = repo.search(uid, terms, { any: true, limit: 25 }); const seen = new Set(hits.map((h) => h.id)); hits = [...hits, ...more.filter((h) => !seen.has(h.id))]; }
-  const items = hits.map((h) => ({ ...repo.get(uid, h.id), snip: h.snip })).filter((x) => x.id);
+  let hits = await repo.search(uid, terms, { any: false, limit: 25 });
+  if (hits.length < 5) { const more = await repo.search(uid, terms, { any: true, limit: 25 }); const seen = new Set(hits.map((h) => h.id)); hits = [...hits, ...more.filter((h) => !seen.has(h.id))]; }
+  const items = (await Promise.all(hits.map(async (h) => ({ ...(await repo.get(uid, h.id)), snip: h.snip })))).filter((x) => x.id);
   if (!items.length) return { found: false, answer: 'Nothing saved matches that yet.', items: [], terms };
   if (!cfg.anthropicKey) return { found: true, answer: null, items: items.slice(0, 10).map((i) => ({ id: i.id, title: i.title, snip: i.snip })), terms };
 

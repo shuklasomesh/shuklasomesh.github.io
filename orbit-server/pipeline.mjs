@@ -1,12 +1,16 @@
 // What happens after a link is saved: read it, transcribe any video, let Claude file it,
 // and if it is a job, review it against the master resume. Results go into item.enrich and item.review;
 // the browser applies Claude's suggestions to the visible fields, so it never fights the user's edits.
+//
+// The work is split into steps (read, transcribe, file, review, finish). On Node they run one after
+// another in a small in-memory queue; on Cloudflare each one is a durable Workflow step.
+// Every repo call is awaited, so the same code works with node:sqlite (sync) and D1 (async).
 import { readLink, safeFetch, platformOf } from './fetchers.mjs';
 import { claudeJSON, transcribeVideo, NoAI } from './ai.mjs';
 import { reviewJob } from './resume.mjs';
 
 const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note', 'pain'];
-const MAX_INLINE_VIDEO = 18_000_000; // Gemini inline limit is 20 MB per request
+const MAX_VIDEO = 18_000_000; // Gemini inline limit is 20 MB per request; uploads stay the same size to keep things quick
 
 const TRIAGE_SCHEMA = {
   type: 'object', additionalProperties: false,
@@ -35,107 +39,128 @@ For each one decide:
 Never invent details that are not in the input.`;
 }
 
-export function createPipeline({ repo, cfg, log = () => {} }) {
-  const queue = []; const running = new Set(); let active = 0; let idleWaiters = [];
-
-  const profileFor = (uid) => {
-    const r = repo.getResume(uid);
+export function makeSteps({ repo, cfg }) {
+  const net = () => ({ fetchImpl: cfg.fetchImpl, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost });
+  const set = (uid, id, patch) => repo.patchServer(uid, id, { enrich: { ...patch, at: new Date().toISOString() } });
+  const profileFor = async (uid) => {
+    const r = await repo.getResume(uid);
     return r?.summary ? `${r.name || 'the owner'}: ${r.headline}. ${r.summary}` : DEFAULT_PROFILE;
   };
 
-  async function run(uid, id) {
-    const item = repo.get(uid, id); if (!item) return;
-    const errors = [];
-    const set = (patch) => repo.patchServer(uid, id, { enrich: { ...patch, at: new Date().toISOString() } });
-    set({ status: 'reading' });
-
-    // 1. read the link
-    let got = {};
-    if (item.url) {
-      try { got = await readLink(item.url, { fetchImpl: cfg.fetchImpl, allowPrivate: cfg.allowPrivateFetch }); }
-      catch (e) { errors.push('Could not read the link: ' + e.message); }
+  /* 1. read the link. Returns what later steps need (small, serializable). */
+  async function read(uid, id) {
+    const item = await repo.get(uid, id); if (!item) return null;
+    await set(uid, id, { status: 'reading', errors: [] });
+    if (!item.url) return { errors: [] };
+    try {
+      const got = await readLink(item.url, net());
       const { video_url, ...keep } = got;
-      set({ status: 'reading', ...keep });
+      await set(uid, id, { status: 'reading', ...keep });
+      return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, url: item.url, errors: [] };
+    } catch (e) {
+      return { platform: platformOf(item.url), url: item.url, errors: ['Could not read the link: ' + e.message] };
     }
-
-    // 2. transcribe video (Instagram file, or YouTube by link)
-    const platform = got.platform || (item.url ? platformOf(item.url) : null);
-    if (cfg.geminiKey && (got.video_url || platform === 'youtube')) {
-      set({ status: 'transcribing' });
-      try {
-        let media;
-        if (platform === 'youtube') media = await transcribeVideo(cfg, { youtubeUrl: got.watch_url || item.url });
-        else {
-          const v = await safeFetch(got.video_url, { accept: 'video/*', maxBytes: MAX_INLINE_VIDEO, timeout: 60000, fetchImpl: cfg.fetchImpl, allowPrivate: cfg.allowPrivateFetch });
-          media = await transcribeVideo(cfg, { bytes: v.buf, mime: (v.headers.get('content-type') || 'video/mp4').split(';')[0] });
-        }
-        set({ transcript: String(media.transcript || '').slice(0, 20000), on_screen_text: String(media.on_screen_text || '').slice(0, 8000), summary: String(media.summary || '').slice(0, 600), key_points: (media.key_points || []).slice(0, 30).map((s) => String(s).slice(0, 200)), language: media.language || '' });
-      } catch (e) { errors.push(e instanceof NoAI ? e.message : 'Transcription failed: ' + e.message); }
-    }
-
-    // 3. let Claude file it, using everything we now know
-    const now = repo.get(uid, id); const en = now.enrich || {};
-    if (cfg.anthropicKey) {
-      set({ status: 'thinking' });
-      try {
-        const input = [
-          `Today: ${new Date().toISOString().slice(0, 10)}`,
-          now.url ? `URL: ${now.url}` : 'No URL.',
-          `What they saved or wrote:\n${String(now.text || '').slice(0, 4000)}`,
-          en.author ? `Posted by: ${en.author}` : '', en.title ? `Title: ${en.title}` : '',
-          en.caption ? `Caption:\n${en.caption.slice(0, 3000)}` : '', en.description ? `Description: ${en.description}` : '',
-          en.transcript ? `What the video says:\n${en.transcript.slice(0, 6000)}` : '', en.on_screen_text ? `Text on screen:\n${en.on_screen_text.slice(0, 3000)}` : '',
-          en.page_text ? `Page text:\n${en.page_text.slice(0, 6000)}` : '',
-          errors.length ? `Problems: ${errors.join('; ')}` : '',
-          `The quick rule-based guess was "${now.kind}".`,
-        ].filter(Boolean).join('\n\n');
-        const ai = await claudeJSON(cfg, { tier: 'fast', system: triagePrompt(profileFor(uid)), content: input, schema: TRIAGE_SCHEMA, effort: 'low', maxTokens: 4096 });
-        if (!KINDS.includes(ai.kind)) ai.kind = now.kind;
-        ai.due = Number.isInteger(ai.due_in_days) && ai.due_in_days >= 0 && ai.due_in_days < 366 ? new Date(Date.now() + ai.due_in_days * 864e5).toISOString().slice(0, 10) : null;
-        delete ai.due_in_days;
-        ai.tags = (ai.tags || []).slice(0, 5).map((t) => String(t).toLowerCase().slice(0, 24));
-        ai.at = new Date().toISOString();
-        set({ ai });
-
-        // 4. jobs get a review against the resume
-        const kind = now.by === 'me' ? now.kind : ai.kind;
-        if ((kind === 'job' || kind === 'lead') && repo.getResume(uid)) {
-          set({ status: 'reviewing' });
-          await runReview(uid, id);
-        }
-      } catch (e) { errors.push(e instanceof NoAI ? e.message : 'AI: ' + e.message); }
-    }
-    set({ status: errors.length ? 'partial' : 'done', errors });
-    log(`enriched ${id}${errors.length ? ' with problems: ' + errors.join('; ') : ''}`);
   }
 
-  async function runReview(uid, id, jdText) {
-    const item = repo.get(uid, id); const resume = repo.getResume(uid);
+  /* 2. transcribe a reel (by its video file) or a YouTube video (by its link). */
+  async function transcribe(uid, id, info) {
+    if (!info || !cfg.geminiKey || !(info.video_url || info.platform === 'youtube')) return [];
+    await set(uid, id, { status: 'transcribing' });
+    try {
+      let media;
+      if (info.platform === 'youtube') media = await transcribeVideo(cfg, { youtubeUrl: info.watch_url || info.url });
+      else {
+        const v = await safeFetch(info.video_url, { ...net(), accept: 'video/*', maxBytes: MAX_VIDEO, timeout: 60000 });
+        media = await transcribeVideo(cfg, { bytes: v.buf, mime: (v.headers.get('content-type') || 'video/mp4').split(';')[0] });
+      }
+      await set(uid, id, {
+        transcript: String(media.transcript || '').slice(0, 20000), on_screen_text: String(media.on_screen_text || '').slice(0, 8000),
+        summary: String(media.summary || '').slice(0, 600), key_points: (media.key_points || []).slice(0, 30).map((s) => String(s).slice(0, 200)), language: media.language || '',
+      });
+      return [];
+    } catch (e) { return [e instanceof NoAI ? e.message : 'Transcription failed: ' + e.message]; }
+  }
+
+  /* 3. let Claude file it, using everything known so far. Returns whether a job review should follow. */
+  async function file(uid, id, errors = []) {
+    if (!cfg.anthropicKey) return { review: false, errors: [] };
+    await set(uid, id, { status: 'thinking' });
+    const now = await repo.get(uid, id); if (!now) return { review: false, errors: [] };
+    const en = now.enrich || {};
+    try {
+      const input = [
+        `Today: ${new Date().toISOString().slice(0, 10)}`,
+        now.url ? `URL: ${now.url}` : 'No URL.',
+        `What they saved or wrote:\n${String(now.text || '').slice(0, 4000)}`,
+        en.author ? `Posted by: ${en.author}` : '', en.title ? `Title: ${en.title}` : '',
+        en.caption ? `Caption:\n${en.caption.slice(0, 3000)}` : '', en.description ? `Description: ${en.description}` : '',
+        en.transcript ? `What the video says:\n${en.transcript.slice(0, 6000)}` : '', en.on_screen_text ? `Text on screen:\n${en.on_screen_text.slice(0, 3000)}` : '',
+        en.page_text ? `Page text:\n${en.page_text.slice(0, 6000)}` : '',
+        errors.length ? `Problems: ${errors.join('; ')}` : '',
+        `The quick rule-based guess was "${now.kind}".`,
+      ].filter(Boolean).join('\n\n');
+      const ai = await claudeJSON(cfg, { tier: 'fast', system: triagePrompt(await profileFor(uid)), content: input, schema: TRIAGE_SCHEMA, effort: 'low', maxTokens: 4096 });
+      if (!KINDS.includes(ai.kind)) ai.kind = now.kind;
+      ai.due = Number.isInteger(ai.due_in_days) && ai.due_in_days >= 0 && ai.due_in_days < 366 ? new Date(Date.now() + ai.due_in_days * 864e5).toISOString().slice(0, 10) : null;
+      delete ai.due_in_days;
+      ai.tags = (ai.tags || []).slice(0, 5).map((t) => String(t).toLowerCase().slice(0, 24));
+      ai.at = new Date().toISOString();
+      await set(uid, id, { ai });
+      const kind = now.by === 'me' ? now.kind : ai.kind;
+      return { review: (kind === 'job' || kind === 'lead') && !!(await repo.getResume(uid)), errors: [] };
+    } catch (e) { return { review: false, errors: [e instanceof NoAI ? e.message : 'AI: ' + e.message] }; }
+  }
+
+  /* 4. a job gets reviewed against the master resume. Also used directly by "Review this job". */
+  async function review(uid, id, jdText) {
+    const item = await repo.get(uid, id); const resume = await repo.getResume(uid);
     if (!resume) throw Object.assign(new Error('add your resume first'), { status: 409 });
-    if (jdText) repo.patchServer(uid, id, { enrich: { page_text: String(jdText).slice(0, 15000), jd_pasted: true } });
-    const en = repo.get(uid, id).enrich || {};
+    if (jdText) await repo.patchServer(uid, id, { enrich: { page_text: String(jdText).slice(0, 15000), jd_pasted: true } });
+    const en = (await repo.get(uid, id)).enrich || {};
     const jd = [en.title, en.author && `Company or poster: ${en.author}`, en.location, en.caption, en.page_text, item.text].filter(Boolean).join('\n\n');
     if (jd.trim().length < 40) throw Object.assign(new Error('not enough job text; paste the job description'), { status: 422 });
     const { updated_at, ...cleanResume } = resume;
-    const review = await reviewJob(cfg, { resume: cleanResume, jd, url: item.url, source: en.platform });
-    return repo.patchServer(uid, id, { review }).review;
+    if (!jdText) await set(uid, id, { status: 'reviewing' });
+    const r = await reviewJob(cfg, { resume: cleanResume, jd, url: item.url, source: en.platform });
+    return (await repo.patchServer(uid, id, { review: r })).review;
   }
 
+  async function finish(uid, id, errors = []) { await set(uid, id, { status: errors.length ? 'partial' : 'done', errors }); }
+
+  /* all steps in a row (Node) */
+  async function runAll(uid, id) {
+    const info = await read(uid, id); if (!info) return [];
+    const errors = [...info.errors, ...(await transcribe(uid, id, info))];
+    const f = await file(uid, id, errors); errors.push(...f.errors);
+    if (f.review) { try { await review(uid, id); } catch (e) { errors.push('Review: ' + e.message); } }
+    await finish(uid, id, errors);
+    return errors;
+  }
+
+  return { read, transcribe, file, review, finish, runAll };
+}
+
+/* Node: a tiny in-memory queue in front of the steps. */
+export function createPipeline({ repo, cfg, log = () => {} }) {
+  const steps = makeSteps({ repo, cfg });
+  const queue = []; const running = new Set(); let active = 0; let idleWaiters = [];
   function pump() {
     while (active < (cfg.pipelineConcurrency || 2) && queue.length) {
       const [uid, id] = queue.shift(); const key = uid + ':' + id;
       active++; running.add(key);
-      run(uid, id).catch((e) => log('pipeline error ' + id + ': ' + e.message)).finally(() => {
-        active--; running.delete(key);
-        if (!active && !queue.length) { idleWaiters.forEach((f) => f()); idleWaiters = []; }
-        pump();
-      });
+      steps.runAll(uid, id)
+        .then((errs) => log(`enriched ${id}${errs.length ? ' with problems: ' + errs.join('; ') : ''}`))
+        .catch((e) => log('pipeline error ' + id + ': ' + e.message))
+        .finally(() => {
+          active--; running.delete(key);
+          if (!active && !queue.length) { idleWaiters.forEach((f) => f()); idleWaiters = []; }
+          pump();
+        });
     }
   }
-
   return {
     enqueue(uid, id) { const key = uid + ':' + id; if (running.has(key) || queue.some(([u, i]) => u === uid && i === id)) return; queue.push([uid, id]); pump(); },
     idle: () => (!active && !queue.length ? Promise.resolve() : new Promise((r) => idleWaiters.push(r))),
-    run, runReview,
+    run: steps.runAll, runReview: steps.review,
   };
 }

@@ -79,7 +79,7 @@ const ANALYSIS_SCHEMA = {
 export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const s = { ...DEFAULT_RADAR, ...(settings || {}) };
   const [rd, hn] = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s)]);
-  const seen = new Set(repo.list(uid).map((i) => i.url).filter(Boolean));
+  const seen = new Set((await repo.list(uid)).map((i) => i.url).filter(Boolean));
   const fresh = [...rd.posts, ...hn.posts].filter((p, i, a) => p.url && !seen.has(p.url) && a.findIndex((x) => x.url === p.url) === i)
     .sort((a, b) => (b.comments || 0) - (a.comments || 0)).slice(0, 30);
   const errors = [...rd.errors, ...hn.errors];
@@ -105,7 +105,7 @@ Return one result per post, using its index. For irrelevant posts set relevant f
       by: 'radar', done_steps: [], created_at: new Date().toISOString(),
       enrich: { status: 'done', at: new Date().toISOString(), platform: p.source, author: p.where, caption: p.text, radar: { ...r, where: p.where, score: p.score, comments: p.comments, posted: p.created } },
     };
-    repo.insertServer(uid, item); added.push(item);
+    await repo.insertServer(uid, item); added.push(item);
   }
   return { added, checked: fresh.length, errors };
 }

@@ -655,11 +655,11 @@ $('#s-close').onclick = () => $('#settings').close();
 $('#s-save').onclick = () => {
   const a = $('#s-api').value.trim().replace(/\/+$/, '');
   if (a && !/^https?:\/\/[^\s/]+(:\d+)?(\/.*)?$/i.test(a)) { toast('That does not look like a web address.'); return; }
-  cfg = a ? { api: a, ai: $('#s-ai').checked } : {};
+  cfg = a ? { api: a, ai: $('#s-ai').checked } : { local: true };
   LS.set('desk.cfg', cfg); localStorage.removeItem('desk.token'); $('#settings').close(); toast('Saved. Reloading.');
   setTimeout(() => location.reload(), 600);
 };
-$('#s-clear').onclick = () => { if (!confirm('Go back to this browser only? Items on your server stay there.')) return; LS.set('desk.cfg', {}); localStorage.removeItem('desk.token'); location.reload(); };
+$('#s-clear').onclick = () => { if (!confirm('Go back to this browser only? Items on your server stay there.')) return; LS.set('desk.cfg', { local: true }); localStorage.removeItem('desk.token'); location.reload(); };
 $('#b-export').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ exported_at: new Date().toISOString(), items }, null, 2)], { type: 'application/json' }));
   a.download = `orbit-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href);
@@ -722,6 +722,8 @@ takeShared();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
 window.addEventListener('resize', moveInk);
 (async () => {
+  // the site's own backend (orbit/config.json), unless you chose 'this browser only' or another server in Settings
+  if (!useApi() && !cfg.local) { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) cfg = { api: c.api.replace(/\/+$/, ''), ai: true }; } catch { /* no config: this browser only */ } }
   if (useApi()) server = await probe(cfg.api);
   else { const j = await probe('', 1500); if (j) { cfg = { ...cfg, api: '' }; server = j; } } // served by the Orbit server itself
   if (useApi()) {

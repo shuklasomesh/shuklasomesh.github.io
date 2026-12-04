@@ -1,0 +1,35 @@
+# Orbit's backend on Cloudflare Workers. The app lives on aicoworkerr.si/orbit/ and calls this.
+# Secrets (never in this file): npx wrangler secret put <NAME>
+#   ORBIT_SECRET        long random string (signs logins and hashes the password)
+#   ANTHROPIC_API_KEY   Claude: filing, job reviews, tailored resumes, Ask, radar
+#   GEMINI_API_KEY      reading reels and voice notes
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID, REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET   optional
+name = "orbit"
+main = "worker.mjs"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+ORBIT_OWNER_EMAIL = "someshshukla263@gmail.com"
+ORBIT_ORIGINS = "https://aicoworkerr.si,http://localhost:4321"
+ORBIT_PORTFOLIO_URL = "https://aicoworkerr.si"
+ORBIT_MODEL = "claude-opus-5-5"
+ORBIT_FAST_MODEL = "claude-haiku-5-5"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "orbit"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[workflows]]
+name = "orbit-enrich"
+binding = "ENRICH"
+class_name = "EnrichFlow"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true

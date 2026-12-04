@@ -7,7 +7,7 @@ let AnthropicMod = null;
 async function anthropic(cfg) {
   if (!cfg.anthropicKey) throw new NoAI('The Claude agent (ANTHROPIC_API_KEY)');
   AnthropicMod ??= (await import('@anthropic-ai/sdk')).default;
-  cfg._claude ??= new AnthropicMod({ apiKey: cfg.anthropicKey });
+  cfg._claude ??= new AnthropicMod({ apiKey: cfg.anthropicKey, ...(cfg.anthropicBase ? { baseURL: cfg.anthropicBase } : {}) });
   return cfg._claude;
 }
 
@@ -89,10 +89,30 @@ const MEDIA_SCHEMA = {
 };
 const MEDIA_PROMPT = 'This is a short video someone saved to their personal knowledge base so they can find it later by searching. Transcribe the speech, copy every piece of on-screen text (lists, tool names, commands, links), and list the concrete takeaways. Be complete: if the video lists 10 items, include all 10. Do not invent anything that is not in the video.';
 
+/* Upload bytes with the Gemini Files API (no base64 in our process: light on CPU, used on Cloudflare). */
+export async function geminiUpload(cfg, bytes, mime) {
+  const start = await fetch(`${G(cfg)}/upload/v1beta/files`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': cfg.geminiKey, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(bytes.byteLength), 'X-Goog-Upload-Header-Content-Type': mime, 'content-type': 'application/json' },
+    body: JSON.stringify({ file: { display_name: 'orbit-media' } }),
+  });
+  const upUrl = start.headers.get('x-goog-upload-url');
+  if (!start.ok || !upUrl) throw Object.assign(new Error('Gemini upload could not start: ' + start.status), { status: 502 });
+  const up = await fetch(upUrl, { method: 'POST', headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body: bytes });
+  let { file } = await up.json().catch(() => ({}));
+  if (!file?.uri) throw Object.assign(new Error('Gemini upload failed: ' + up.status), { status: 502 });
+  for (let i = 0; i < 30 && file.state && file.state !== 'ACTIVE'; i++) { // videos are processed before they can be used
+    if (file.state === 'FAILED') throw Object.assign(new Error('Gemini could not process the video'), { status: 502 });
+    await new Promise((r) => setTimeout(r, 2000));
+    file = await (await fetch(`${G(cfg)}/v1beta/${file.name}`, { headers: { 'x-goog-api-key': cfg.geminiKey } })).json();
+  }
+  return { file_uri: file.uri, mime_type: file.mimeType || mime };
+}
+
 /* Video bytes (Instagram) or a YouTube link -> transcript, on-screen text, summary, key points. */
 export async function transcribeVideo(cfg, { bytes, mime = 'video/mp4', youtubeUrl }) {
-  const media = youtubeUrl
-    ? { file_data: { file_uri: youtubeUrl, mime_type: 'video/*' } }
+  const media = youtubeUrl ? { file_data: { file_uri: youtubeUrl, mime_type: 'video/*' } }
+    : cfg.geminiUpload ? { file_data: await geminiUpload(cfg, bytes, mime) }
     : { inline_data: { mime_type: mime, data: Buffer.from(bytes).toString('base64') } };
   return geminiJSON(cfg, [media, { text: MEDIA_PROMPT }], MEDIA_SCHEMA);
 }

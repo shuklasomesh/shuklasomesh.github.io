@@ -1,12 +1,13 @@
 // Reading links: a guarded fetch (public internet only) and one reader per kind of site.
-import dns from 'node:dns/promises';
-import net from 'node:net';
+// No Node-only imports: this file runs on Node (orbit-server) and on Cloudflare Workers.
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
 const PREVIEW_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'; // what link previews send
 
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const isIp = (h) => IPV4.test(h) || h.includes(':');
 export function isPrivateIp(ip) {
-  if (net.isIPv6(ip)) {
+  if (ip.includes(':')) {
     const l = ip.toLowerCase();
     if (l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80')) return true;
     const m = l.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
@@ -16,23 +17,30 @@ export function isPrivateIp(ip) {
   return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
 }
 
-/* fetch() for user-supplied links: http(s) only, public addresses only, every redirect re-checked, size capped. */
-export async function safeFetch(raw, { ua = BROWSER_UA, accept = 'text/html,*/*', maxBytes = 3_000_000, timeout = 15000, fetchImpl = fetch, allowPrivate = false } = {}) {
+/* fetch() for user-supplied links: http(s) only, public addresses only, every redirect re-checked, size capped.
+   resolveHost (Node passes a DNS lookup) also checks what a name points to; Workers cannot reach private networks anyway.
+   stream: true returns the response body unread (for passing a video straight on without holding it). */
+export async function safeFetch(raw, { ua = BROWSER_UA, accept = 'text/html,*/*', maxBytes = 3_000_000, timeout = 15000, fetchImpl = fetch, allowPrivate = false, resolveHost = null, stream = false } = {}) {
   let url = new URL(raw);
   for (let hop = 0; hop < 5; hop++) {
     if (!/^https?:$/.test(url.protocol)) throw new Error('only http and https links');
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (!allowPrivate) {
-      if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) throw new Error('internal address');
-      const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
-      if (!addrs.length || addrs.some((a) => isPrivateIp(a.address))) throw new Error('internal address');
+      if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localhost')) throw new Error('internal address');
+      const addrs = isIp(host) ? [host] : resolveHost ? await resolveHost(host) : [];
+      if ((isIp(host) || resolveHost) && (!addrs.length || addrs.some(isPrivateIp))) throw new Error('internal address');
     }
     const r = await fetchImpl(url, { redirect: 'manual', signal: AbortSignal.timeout(timeout), headers: { 'user-agent': ua, accept, 'accept-language': 'en-IN,en;q=0.9' } });
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), url); continue; }
+    if (stream) {
+      const len = Number(r.headers.get('content-length') || 0);
+      if (len > maxBytes) { r.body?.cancel(); throw new Error('too large'); }
+      return { status: r.status, ok: r.ok, headers: r.headers, url: url.href, body: r.body, size: len };
+    }
     const reader = r.body?.getReader(); const chunks = []; let n = 0;
     if (reader) for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; if (n > maxBytes) { reader.cancel(); throw new Error('too large'); } chunks.push(value); }
-    const buf = Buffer.concat(chunks);
-    return { status: r.status, ok: r.ok, headers: r.headers, url: url.href, buf, text: () => buf.toString('utf8') };
+    const buf = new Uint8Array(n); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+    return { status: r.status, ok: r.ok, headers: r.headers, url: url.href, buf, text: () => new TextDecoder().decode(buf) };
   }
   throw new Error('too many redirects');
 }

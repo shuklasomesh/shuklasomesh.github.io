@@ -1,0 +1,303 @@
+// Orbit on Cloudflare: the same API as server.mjs, running as a Worker with D1 (SQLite),
+// Workflows for the long steps (reading links, transcribing reels, Claude), a cron for reminders,
+// and a webhook for Telegram. The app itself stays on aicoworkerr.si/orbit/ and calls this.
+import { WorkflowEntrypoint } from 'cloudflare:workers';
+import { makeD1Repo } from './d1.mjs';
+import { makeSteps } from './pipeline.mjs';
+import { ask } from './brain.mjs';
+import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
+import { scanRadar, draftBlog, DEFAULT_RADAR } from './radar.mjs';
+import { createTelegram, createReminders } from './telegram.mjs';
+import { transcribeVoice, explainAIError } from './ai.mjs';
+import { triage } from '../site/static/orbit/triage.js';
+
+const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
+
+function cfgFrom(env) {
+  return {
+    anthropicKey: env.ANTHROPIC_API_KEY || '', anthropicBase: env.ANTHROPIC_BASE_URL || '',
+    model: env.ORBIT_MODEL || 'claude-opus-5-5', fastModel: env.ORBIT_FAST_MODEL || 'claude-haiku-5-5',
+    geminiKey: env.GEMINI_API_KEY || '', geminiModel: env.GEMINI_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
+    telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
+    redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '',
+    portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si',
+    fetchImpl: (...a) => fetch(...a), allowPrivateFetch: env.ALLOW_PRIVATE_FETCH === '1', resolveHost: null,
+    owner: String(env.ORBIT_OWNER_EMAIL || '').trim().toLowerCase(),
+    origins: String(env.ORBIT_ORIGINS || 'https://aicoworkerr.si').split(',').map((s) => s.trim()).filter(Boolean),
+  };
+}
+
+/* ---------------- small crypto helpers (Web Crypto; cheap on CPU) ---------------- */
+const enc = new TextEncoder();
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function hmac(secret, text) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+}
+const sameText = (a, b) => { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
+/* Passwords: HMAC with a server-only secret (ORBIT_SECRET) and a per-user salt. A leaked database alone
+   cannot be cracked without the secret, and guessing online is rate limited. Slow hashes do not fit the
+   free plan's 10 ms CPU budget, which is why it is a keyed hash instead. */
+const hashPassword = async (secret, pw) => { const salt = b64u(crypto.getRandomValues(new Uint8Array(16))); return `hmac$${salt}$${await hmac(secret, salt + ':' + pw)}`; };
+const checkPassword = async (secret, pw, stored) => { const [kind, salt, h] = String(stored).split('$'); return kind === 'hmac' && sameText(await hmac(secret, salt + ':' + pw), h); };
+
+/* ---------------- request helpers ---------------- */
+const json = (status, body, cors) => new Response(body === undefined ? '' : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors } });
+async function readBody(req, limit = MAX_BODY) {
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > limit) throw Object.assign(new Error('request too large'), { status: 413 });
+  const buf = new Uint8Array(await req.arrayBuffer());
+  if (buf.length > limit) throw Object.assign(new Error('request too large'), { status: 413 });
+  return buf;
+}
+async function readJson(req, limit) {
+  const b = await readBody(req, limit);
+  try { return b.length ? JSON.parse(new TextDecoder().decode(b)) : {}; } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
+}
+
+function setup(env) {
+  if (!env.ORBIT_SECRET) throw new Error('ORBIT_SECRET is not set');
+  const cfg = cfgFrom(env);
+  const repo = makeD1Repo(env.DB);
+  const steps = makeSteps({ repo, cfg });
+  const enqueue = (uid, id) => env.ENRICH.create({ params: { uid, id } });
+  const profileFor = async (uid) => { const r = await repo.getResume(uid); return r?.summary ? `${r.name}, ${r.headline}. ${r.summary}` : 'a full-stack developer (Java, Spring Boot, React, AI agents and automations) in India'; };
+  async function capture(uid, raw, source) {
+    const out = [];
+    for (const t of triage(raw)) {
+      const item = { id: crypto.randomUUID(), ...t, source: source === 'voice' || t.source === 'manual' ? source : t.source, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
+      await repo.insertServer(uid, item);
+      if (item.url) await enqueue(uid, item.id);
+      out.push(item);
+    }
+    return out;
+  }
+  const telegram = cfg.telegramToken && cfg.telegramOwner
+    ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
+    : null;
+  const reminders = createReminders({ repo, telegram, log: console.log });
+  return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders };
+}
+
+/* ---------------- the background work: one durable step at a time ---------------- */
+export class EnrichFlow extends WorkflowEntrypoint {
+  async run(event, step) {
+    const { uid, id } = event.payload;
+    const { steps } = setup(this.env);
+    const info = await step.do('read the link', () => steps.read(uid, id));
+    if (!info) return;
+    const tErr = await step.do('transcribe', { retries: { limit: 1, delay: '15 seconds' }, timeout: '6 minutes' }, () => steps.transcribe(uid, id, info));
+    const f = await step.do('file it', { retries: { limit: 1, delay: '10 seconds' }, timeout: '3 minutes' }, () => steps.file(uid, id, [...info.errors, ...tErr]));
+    const rErr = f.review
+      ? await step.do('review the job', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.review(uid, id); return []; } catch (e) { return ['Review: ' + e.message]; } })
+      : [];
+    await step.do('finish', () => steps.finish(uid, id, [...info.errors, ...tErr, ...f.errors, ...rErr]));
+  }
+}
+
+export default {
+  async scheduled(controller, env, ctx) {
+    const { reminders } = setup(env);
+    ctx.waitUntil(reminders.tick());
+  },
+
+  async fetch(req, env, ctx) {
+    let app;
+    try { app = setup(env); } catch (e) { return json(500, { error: e.message }); }
+    const { cfg, repo, steps, enqueue, profileFor, capture, telegram } = app;
+    const origin = req.headers.get('origin');
+    const cors = origin && cfg.origins.includes(origin)
+      ? { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400' }
+      : {};
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const send = (status, body) => json(status, body, cors);
+    const fail = (status, error) => send(status, { error });
+    const aiCall = async (fn) => { try { return send(200, await fn()); } catch (e) { const x = explainAIError(e); return fail(x.status, x.error); } };
+    const url = new URL(req.url); const p = url.pathname; const M = req.method;
+    const ip = req.headers.get('cf-connecting-ip') || '?';
+    try {
+      if (!p.startsWith('/api/')) return Response.redirect(cfg.portfolioUrl + '/orbit/', 302);
+
+      if (p === '/api/health' && M === 'GET') {
+        const owner = cfg.owner ? await repo.userByEmail(cfg.owner) : null;
+        return send(200, { orbit: true, signup: cfg.owner ? !owner : (await repo.userCount()) === 0, ai: !!cfg.anthropicKey, transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret) });
+      }
+
+      /* Telegram calls this; the secret path and header make sure it is Telegram */
+      if (p.startsWith('/api/telegram/hook/') && M === 'POST') {
+        if (!telegram) return fail(404, 'not found');
+        const expect = await hmac(env.ORBIT_SECRET, 'telegram-hook');
+        if (!sameText(p.slice('/api/telegram/hook/'.length), expect.slice(0, 32)) || req.headers.get('x-telegram-bot-api-secret-token') !== expect.slice(0, 32)) return fail(403, 'forbidden');
+        const update = await readJson(req);
+        ctx.waitUntil(telegram.handle(update.message).catch((e) => console.log('telegram: ' + e.message)));
+        return send(200, { ok: true });
+      }
+
+      if ((p === '/api/signup' || p === '/api/login') && M === 'POST') {
+        if (await repo.limited('auth:' + ip, 10, 10 * 60_000)) return fail(429, 'too many attempts, wait a few minutes');
+        const { email: raw, password } = await readJson(req);
+        const email = String(raw || '').trim().toLowerCase(); const pw = String(password || '');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return fail(400, 'enter a valid email');
+        if (cfg.owner && email !== cfg.owner) return fail(p === '/api/signup' ? 403 : 401, p === '/api/signup' ? 'This Orbit is private.' : 'wrong email or password');
+        if (p === '/api/signup') {
+          if (await repo.userByEmail(email)) return fail(409, 'that email already has an account; sign in instead');
+          if (!cfg.owner && (await repo.userCount()) > 0) return fail(403, 'sign-ups are closed');
+          if (pw.length < 8 || pw.length > 200) return fail(400, 'password must be at least 8 characters');
+          const uid = await repo.addUser(email, await hashPassword(env.ORBIT_SECRET, pw));
+          return send(201, { token: await signToken(env, uid), email });
+        }
+        const u = await repo.userByEmail(email);
+        if (!u || !(await checkPassword(env.ORBIT_SECRET, pw, u.pass_hash))) return fail(401, 'wrong email or password');
+        return send(200, { token: await signToken(env, u.id), email });
+      }
+
+      const uid = await readToken(env, req, repo, cfg);
+      if (!uid) return fail(401, 'sign in first');
+      const aiLimited = () => repo.limited('ai:' + uid, 150, 60 * 60_000);
+
+      /* ---- items ---- */
+      if (p === '/api/items' && M === 'GET') return send(200, await repo.list(uid));
+      let m = /^\/api\/items\/([\w-]{8,64})(?:\/(enrich|review|blog))?$/.exec(p);
+      if (m && !m[2] && M === 'PUT') {
+        const body = await readJson(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'item must be an object');
+        if (JSON.stringify(body).length > MAX_ITEM) return fail(413, 'item too large');
+        if (!(await repo.get(uid, m[1])) && (await repo.count(uid)) >= MAX_ITEMS) return fail(409, 'item limit reached');
+        const r = await repo.putFromClient(uid, m[1], body);
+        if (!r.ok) return fail(r.status, 'id is taken');
+        if (r.created && r.data.url) await enqueue(uid, m[1]);
+        return send(200, { ok: true, item: r.data });
+      }
+      if (m && !m[2] && M === 'GET') { const it = await repo.get(uid, m[1]); return it ? send(200, it) : fail(404, 'not found'); }
+      if (m && !m[2] && M === 'DELETE') { await repo.del(uid, m[1]); return send(200, { ok: true }); }
+      if (m && m[2] === 'enrich' && M === 'POST') { if (!(await repo.get(uid, m[1]))) return fail(404, 'not found'); await enqueue(uid, m[1]); return send(202, { ok: true }); }
+      if (m && m[2] === 'review' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const { jd_text } = await readJson(req, 64 * 1024);
+        if (!(await repo.get(uid, m[1]))) return fail(404, 'not found');
+        return aiCall(async () => ({ review: await steps.review(uid, m[1], jd_text) }));
+      }
+      if (m && m[2] === 'blog' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const it = await repo.get(uid, m[1]); if (!it) return fail(404, 'not found');
+        return aiCall(async () => draftBlog({ cfg, item: it, profile: await profileFor(uid), portfolioUrl: cfg.portfolioUrl }));
+      }
+
+      /* ---- search and ask ---- */
+      if (p === '/api/search' && M === 'GET') {
+        const words = [url.searchParams.get('q') || ''];
+        let r = await repo.search(uid, words, { any: false, limit: 50 });
+        if (!r.length) r = await repo.search(uid, words, { any: true, limit: 50 });
+        return send(200, r.map(({ id, snip }) => ({ id, snip })));
+      }
+      if (p === '/api/ask' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const { question } = await readJson(req);
+        if (!String(question || '').trim()) return fail(400, 'ask something');
+        return aiCall(() => ask(cfg, repo, uid, question));
+      }
+      if (p === '/api/voice' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const mime = String(req.headers.get('content-type') || 'audio/webm').split(';')[0];
+        if (!/^(audio|video)\//.test(mime)) return fail(415, 'send audio');
+        const bytes = await readBody(req, BIG_BODY);
+        return aiCall(() => transcribeVoice(cfg, { bytes, mime }));
+      }
+
+      /* ---- resume ---- */
+      if (p === '/api/resume' && M === 'GET') return send(200, { resume: await repo.getResume(uid) });
+      if (p === '/api/resume' && M === 'PUT') {
+        const { resume } = await readJson(req); const n = normalizeResume(resume);
+        if (!n.name) return fail(400, 'the resume needs a name');
+        await repo.setResume(uid, n); return send(200, { resume: n });
+      }
+      if (p === '/api/resume/import' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const { pdf_base64, text } = await readJson(req, BIG_BODY);
+        if (!pdf_base64 && !String(text || '').trim()) return fail(400, 'send a PDF or the resume text');
+        return aiCall(async () => ({ resume: await importResume(cfg, { pdfBase64: pdf_base64, text }) }));
+      }
+      if (p === '/api/resume/versions' && M === 'GET') return send(200, await repo.listVersions(uid));
+      if (p === '/api/resume/versions' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const { item_id, instructions, jd_text } = await readJson(req, 64 * 1024);
+        const master = await repo.getResume(uid); if (!master) return fail(409, 'add your master resume first');
+        const item = item_id ? await repo.get(uid, item_id) : null; const en = item?.enrich || {};
+        const jd = jd_text || [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
+        if (!jd.trim()) return fail(400, 'no job text to tailor for');
+        return aiCall(async () => {
+          const { updated_at, ...mst } = master;
+          const t = await tailorResume(cfg, { master: mst, jd, review: item?.review, instructions });
+          const label = [item?.review?.role, item?.review?.company].filter(Boolean).join(' · ') || item?.title || 'Tailored';
+          return repo.addVersion(uid, { id: newVersionId(), item_id: item?.id, label, data: t.resume, notes: [...t.notes, ...t.warnings.map((w) => '⚠ ' + w)] });
+        });
+      }
+      m = /^\/api\/resume\/versions\/(v[0-9a-f]{12})(?:\/(revise))?$/.exec(p);
+      if (m && !m[2] && M === 'GET') { const v = await repo.getVersion(uid, m[1]); return v ? send(200, v) : fail(404, 'not found'); }
+      if (m && !m[2] && M === 'PUT') {
+        const v = await repo.getVersion(uid, m[1]); if (!v) return fail(404, 'not found');
+        const { resume, label } = await readJson(req);
+        await repo.setVersion(uid, m[1], normalizeResume(resume), v.notes, String(label || v.label).slice(0, 120));
+        return send(200, await repo.getVersion(uid, m[1]));
+      }
+      if (m && !m[2] && M === 'DELETE') { await repo.delVersion(uid, m[1]); return send(200, { ok: true }); }
+      if (m && m[2] === 'revise' && M === 'POST') {
+        if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
+        const v = await repo.getVersion(uid, m[1]); if (!v) return fail(404, 'not found');
+        const { instructions } = await readJson(req);
+        if (!String(instructions || '').trim()) return fail(400, 'say what to change');
+        const master = await repo.getResume(uid); if (!master) return fail(409, 'add your master resume first');
+        const { updated_at, ...mst } = master;
+        const item = v.item_id ? await repo.get(uid, v.item_id) : null; const en = item?.enrich || {};
+        const jd = [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
+        return aiCall(async () => {
+          const t = await tailorResume(cfg, { master: mst, current: v.data, jd, review: item?.review, instructions });
+          await repo.setVersion(uid, m[1], t.resume, [...t.notes, ...t.warnings.map((w) => '⚠ ' + w)], v.label);
+          return repo.getVersion(uid, m[1]);
+        });
+      }
+
+      /* ---- radar ---- */
+      if (p === '/api/radar/settings' && M === 'GET') return send(200, { ...DEFAULT_RADAR, ...(await repo.getSetting(uid, 'radar', {})) });
+      if (p === '/api/radar/settings' && M === 'PUT') {
+        const b = await readJson(req); const list = (x, n) => [].concat(x || []).map((s) => String(s).trim()).filter(Boolean).slice(0, n);
+        const s = { subreddits: list(b.subreddits, 15).map((x) => x.replace(/^r\//, '')), queries: list(b.queries, 15), hn_queries: list(b.hn_queries, 8), days: Math.min(30, Math.max(1, b.days | 0 || 7)) };
+        await repo.setSetting(uid, 'radar', s); return send(200, s);
+      }
+      if (p === '/api/radar/scan' && M === 'POST') {
+        if (await repo.limited('radar:' + uid, 6, 60 * 60_000)) return fail(429, 'radar limit reached for this hour');
+        return aiCall(async () => {
+          const r = await scanRadar({ cfg, repo, uid, profile: await profileFor(uid), settings: await repo.getSetting(uid, 'radar', {}) });
+          return { added: r.added.length, checked: r.checked, errors: r.errors };
+        });
+      }
+
+      /* ---- connect Telegram: points the bot's webhook at this Worker ---- */
+      if (p === '/api/telegram/connect' && M === 'POST') {
+        if (!telegram) return fail(501, 'set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID first');
+        const s = (await hmac(env.ORBIT_SECRET, 'telegram-hook')).slice(0, 32);
+        const r = await fetch(`${cfg.telegramBase || 'https://api.telegram.org'}/bot${cfg.telegramToken}/setWebhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: `${url.origin}/api/telegram/hook/${s}`, secret_token: s, allowed_updates: ['message'] }) });
+        const j = await r.json();
+        return j.ok ? send(200, { ok: true }) : fail(502, 'Telegram said: ' + (j.description || r.status));
+      }
+
+      if (p === '/api/triage/rules' && M === 'POST') { const b = await readJson(req); return send(200, triage(String(b.text ?? '').slice(0, 4000))); }
+      return fail(404, 'not found');
+    } catch (e) {
+      if (e.status) return fail(e.status, e.message);
+      console.log('error: ' + (e.stack || e.message));
+      return fail(500, 'server error');
+    }
+  },
+};
+
+async function signToken(env, uid) { const p = b64u(enc.encode(JSON.stringify({ sub: uid, exp: Date.now() + 30 * 864e5 }))); return p + '.' + (await hmac(env.ORBIT_SECRET, p)); }
+async function readToken(env, req, repo, cfg) {
+  const m = /^Bearer (.+)$/.exec(req.headers.get('authorization') || ''); if (!m) return null;
+  const [p, sig] = m[1].split('.'); if (!p || !sig || !sameText(sig, await hmac(env.ORBIT_SECRET, p))) return null;
+  let d; try { d = JSON.parse(new TextDecoder().decode(fromB64u(p))); } catch { return null; }
+  if (!(d.exp > Date.now())) return null;
+  if (cfg.owner) { const u = await repo.userById(d.sub); if (!u || u.email !== cfg.owner) return null; }
+  return d.sub;
+}

@@ -1,4 +1,6 @@
 _site/
 node_modules/
 orbit-server/data/
+orbit-server/.dev.vars
+orbit-server/.wrangler/
 desk-server/data/

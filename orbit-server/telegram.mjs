@@ -18,7 +18,7 @@ export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
       await call('sendMessage', { chat_id: msg.chat.id, text: `This bot is private. Your Telegram user id is ${from}.` });
       return;
     }
-    const uid = repo.firstUserId();
+    const uid = await repo.firstUserId();
     if (!uid) return send('Create your Orbit account first, then send things here.');
     let text = String(msg.text || msg.caption || '').trim();
 
@@ -31,7 +31,7 @@ export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
     }
     if (/^\/today\b/.test(text)) {
       const today = new Date().toISOString().slice(0, 10);
-      const due = repo.list(uid).filter((i) => !['done', 'archived', 'kept'].includes(i.status) && ((i.due && i.due <= today) || i.priority === 1)).slice(0, 12);
+      const due = (await repo.list(uid)).filter((i) => !['done', 'archived', 'kept'].includes(i.status) && ((i.due && i.due <= today) || i.priority === 1)).slice(0, 12);
       return send(due.length ? 'Today:\n' + due.map((i) => `• ${i.title}\n  → ${i.next_action}`).join('\n') : 'Nothing due today.');
     }
 
@@ -45,7 +45,7 @@ export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
       if (!text) return send('I could not hear anything in that.');
     }
     if (!text) return send('Send a link, some text or a voice note.');
-    const made = capture(uid, text, voice ? 'voice' : 'telegram');
+    const made = await capture(uid, text, voice ? 'voice' : 'telegram');
     return send(made.map((i) => `Saved as ${i.kind}: ${i.title}\n→ ${i.next_action}${i.remind_at ? `\n⏰ ${new Date(i.remind_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`).join('\n\n'));
   }
 
@@ -64,11 +64,11 @@ export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
 /* Every minute: send due reminders (Telegram if set up) and mark them sent. */
 export function createReminders({ repo, telegram, log = () => {} }) {
   async function tick(now = new Date()) {
-    const due = repo.dueReminders(now.toISOString());
+    const due = await repo.dueReminders(now.toISOString());
     for (const r of due) {
       try { if (telegram) await telegram.send(`⏰ ${r.data.title}\n→ ${r.data.next_action || ''}${r.data.url ? '\n' + r.data.url : ''}`); }
       catch (e) { log('reminder: ' + e.message); continue; }
-      repo.patchServer(r.user_id, r.id, { remind_sent_for: r.data.remind_at });
+      await repo.patchServer(r.user_id, r.id, { remind_sent_for: r.data.remind_at });
     }
     return due.length;
   }

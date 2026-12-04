@@ -1,0 +1,100 @@
+// The same repo as db.mjs, on Cloudflare D1. Every method is async.
+import { SERVER_KEYS, searchText } from './search-text.mjs';
+
+export function makeD1Repo(DB) {
+  const one = (sql, ...a) => DB.prepare(sql).bind(...a).first();
+  const all = async (sql, ...a) => (await DB.prepare(sql).bind(...a).all()).results;
+  const run = (sql, ...a) => DB.prepare(sql).bind(...a).run();
+  const indexStmts = (id, uid, d) => [
+    DB.prepare('DELETE FROM items_fts WHERE item_id = ?').bind(id),
+    DB.prepare('INSERT INTO items_fts (item_id, user_id, body) VALUES (?, ?, ?)').bind(id, uid, searchText(d)),
+  ];
+  const getRaw = (uid, id) => one('SELECT data FROM items WHERE id = ? AND user_id = ?', id, uid);
+
+  return {
+    async userCount() { return (await one('SELECT COUNT(*) AS n FROM users')).n; },
+    async firstUserId() { return (await one('SELECT id FROM users ORDER BY id LIMIT 1'))?.id ?? null; },
+    userByEmail: (email) => one('SELECT id, email, pass_hash FROM users WHERE email = ?', email),
+    userById: (id) => one('SELECT id, email FROM users WHERE id = ?', id),
+    async addUser(email, hash) { const r = await run('INSERT INTO users (email, pass_hash) VALUES (?, ?)', email, hash); return r.meta.last_row_id; },
+    setPassword: (id, hash) => run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, id),
+
+    async list(uid) { return (await all('SELECT id, data FROM items WHERE user_id = ? ORDER BY created_at DESC, rowid DESC', uid)).map((r) => ({ ...JSON.parse(r.data), id: r.id })); },
+    async get(uid, id) { const r = await getRaw(uid, id); return r ? { ...JSON.parse(r.data), id } : null; },
+    async count(uid) { return (await one('SELECT COUNT(*) AS n FROM items WHERE user_id = ?', uid)).n; },
+
+    async putFromClient(uid, id, body) {
+      const own = await one('SELECT user_id, data FROM items WHERE id = ?', id);
+      if (own && own.user_id !== uid) return { ok: false, status: 409 };
+      const prev = own ? JSON.parse(own.data) : {};
+      const data = { ...body, id };
+      for (const k of SERVER_KEYS) { if (k in prev) data[k] = prev[k]; else delete data[k]; }
+      const s = JSON.stringify(data);
+      const write = own
+        ? DB.prepare("UPDATE items SET data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?").bind(s, id, uid)
+        : DB.prepare('INSERT INTO items (id, user_id, data) VALUES (?, ?, ?)').bind(id, uid, s);
+      await DB.batch([write, ...indexStmts(id, uid, data)]);
+      return { ok: true, created: !own, data };
+    },
+
+    async patchServer(uid, id, patch) {
+      const r = await getRaw(uid, id); if (!r) return null;
+      const data = JSON.parse(r.data);
+      for (const [k, v] of Object.entries(patch)) {
+        if (!SERVER_KEYS.includes(k)) throw new Error('not a server key: ' + k);
+        data[k] = k === 'enrich' && v && typeof v === 'object' ? { ...(data.enrich || {}), ...v } : v;
+      }
+      await DB.batch([DB.prepare("UPDATE items SET data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?").bind(JSON.stringify(data), id, uid), ...indexStmts(id, uid, data)]);
+      return { ...data, id };
+    },
+
+    async insertServer(uid, data) {
+      await DB.batch([DB.prepare('INSERT INTO items (id, user_id, data) VALUES (?, ?, ?)').bind(data.id, uid, JSON.stringify(data)), ...indexStmts(data.id, uid, data)]);
+      return data;
+    },
+
+    async del(uid, id) {
+      const r = await run('DELETE FROM items WHERE id = ? AND user_id = ?', id, uid);
+      if (r.meta.changes) await run('DELETE FROM items_fts WHERE item_id = ?', id);
+    },
+
+    async search(uid, words, { any = false, limit = 20 } = {}) {
+      const toks = [...new Set(words.flatMap((w) => String(w).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []))].filter((t) => t.length > 1).slice(0, 24);
+      if (!toks.length) return [];
+      const match = toks.map((t) => `"${t}"*`).join(any ? ' OR ' : ' ');
+      try {
+        return await all(`SELECT item_id AS id, snippet(items_fts, 2, '[', ']', ' … ', 14) AS snip, bm25(items_fts) AS rank
+          FROM items_fts WHERE items_fts MATCH ? AND user_id = ? ORDER BY rank LIMIT ?`, match, uid, limit);
+      } catch { return []; }
+    },
+
+    async getResume(uid) { const r = await one('SELECT data, updated_at FROM resumes WHERE user_id = ?', uid); return r ? { ...JSON.parse(r.data), updated_at: r.updated_at } : null; },
+    async setResume(uid, data) {
+      const { updated_at, ...clean } = data;
+      await run(`INSERT INTO resumes (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`, uid, JSON.stringify(clean));
+    },
+    async addVersion(uid, v) { await run('INSERT INTO resume_versions (id, user_id, item_id, label, data, notes) VALUES (?, ?, ?, ?, ?, ?)', v.id, uid, v.item_id ?? null, v.label, JSON.stringify(v.data), JSON.stringify(v.notes || [])); return v; },
+    async setVersion(uid, id, data, notes, label) { return (await run('UPDATE resume_versions SET data = ?, notes = ?, label = ? WHERE id = ? AND user_id = ?', JSON.stringify(data), JSON.stringify(notes || []), label, id, uid)).meta.changes > 0; },
+    async getVersion(uid, id) { const r = await one('SELECT id, item_id, label, data, notes, created_at FROM resume_versions WHERE id = ? AND user_id = ?', id, uid); return r ? { ...r, data: JSON.parse(r.data), notes: JSON.parse(r.notes) } : null; },
+    async listVersions(uid) { return (await all('SELECT id, item_id, label, notes, created_at FROM resume_versions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC', uid)).map((r) => ({ ...r, notes: JSON.parse(r.notes) })); },
+    delVersion: (uid, id) => run('DELETE FROM resume_versions WHERE id = ? AND user_id = ?', id, uid),
+
+    async getSetting(uid, key, dflt = null) { const r = await one('SELECT value FROM settings WHERE user_id = ? AND key = ?', uid, key); return r ? JSON.parse(r.value) : dflt; },
+    setSetting: (uid, key, value) => run('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value', uid, key, JSON.stringify(value)),
+
+    async dueReminders(nowIso) {
+      return (await all(`SELECT id, user_id, data FROM items WHERE json_extract(data, '$.remind_at') IS NOT NULL
+        AND json_extract(data, '$.remind_at') <= ? AND json_extract(data, '$.remind_sent_for') IS NOT json_extract(data, '$.remind_at')
+        AND json_extract(data, '$.status') NOT IN ('done', 'archived')`, nowIso)).map((r) => ({ id: r.id, user_id: r.user_id, data: JSON.parse(r.data) }));
+    },
+
+    /* rate limit: true when over the limit */
+    async limited(key, max, windowMs) {
+      const now = Date.now();
+      const r = await one('SELECT n, reset FROM hits WHERE key = ?', key);
+      if (!r || r.reset < now) { await run('INSERT INTO hits (key, n, reset) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET n = 1, reset = excluded.reset', key, now + windowMs); return false; }
+      await run('UPDATE hits SET n = n + 1 WHERE key = ?', key);
+      return r.n + 1 > max;
+    },
+  };
+}

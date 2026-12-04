@@ -22,8 +22,20 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM 
 a { color: inherit; }
 button, input, textarea, select { font: inherit; color: inherit; }
 .layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; padding: 20px; align-items: start; }
-@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
 .side { position: sticky; top: 16px; display: grid; gap: 14px; }
+/* phones and tablets: one column, the page right under the Save box, the rest after it */
+@media (max-width: 1000px) {
+  .layout { display: flex; flex-direction: column; gap: 14px; padding: 12px; }
+  .side { display: contents; }
+  .side > .box { order: 2; }
+  .side > .box:first-child { order: 0; position: sticky; top: 0; z-index: 5; box-shadow: 0 10px 24px -18px rgba(40, 30, 10, .5); }
+  .stage { order: 1; }
+}
+/* the A4 page shrinks to fit a narrow screen; the PDF is still full size */
+.stage { min-width: 0; }
+.fit { margin: 0 auto; overflow: hidden; }
+@media (max-width: 1000px) { .stage { width: 100%; overflow: hidden; } }
+.fit .paper { transform-origin: top left; margin: 0; }
 .box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; animation: rise .5s var(--ease) both; }
 .box:nth-child(2) { animation-delay: .05s; } .box:nth-child(3) { animation-delay: .1s; } .box:nth-child(4) { animation-delay: .15s; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
@@ -74,7 +86,8 @@ textarea, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid v
   body { background: #fff; }
   .side, .overflow-line { display: none !important; }
   .layout { display: block; padding: 0; }
-  .paper { box-shadow: none; margin: 0; animation: none; }
+  .paper { box-shadow: none; margin: 0; animation: none; transform: none !important; }
+  .fit { width: auto !important; height: auto !important; }
   .paper .changed { background: none; box-shadow: none; }
 }
 </style>
@@ -116,7 +129,7 @@ textarea, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid v
     </div>
   </aside>
 
-  <main class="stage"><article class="paper" id="paper" aria-label="Resume preview"></article></main>
+  <main class="stage"><div class="fit" id="fit"><article class="paper" id="paper" aria-label="Resume preview"></article></div></main>
 </div>
 
 <script type="module">
@@ -167,9 +180,20 @@ function render() {
 }
 
 /* one page or not: draw a red line where page 2 would start */
+/* shrink the A4 page to the screen width (phones) without changing the layout itself */
+function scaleToScreen() {
+  const paper = $('#paper'), fit = $('#fit'), stage = paper.closest('.stage');
+  paper.style.transform = 'none';
+  const pad = innerWidth <= 1000 ? 24 : 0;
+  const w = paper.offsetWidth, h = paper.offsetHeight, room = Math.min(stage.clientWidth, document.documentElement.clientWidth - pad);
+  const s = Math.min(1, room / w);
+  paper.style.transform = s < 1 ? `scale(${s})` : 'none';
+  fit.style.width = Math.floor(w * s) + 'px'; fit.style.height = Math.ceil(h * s) + 'px';
+}
 function checkFit() {
   const paper = $('#paper'); paper.querySelector('.overflow-line')?.remove();
-  const pageH = paper.getBoundingClientRect().width * 297 / 210;
+  scaleToScreen();
+  const pageH = paper.offsetWidth * 297 / 210; // unscaled size, so the check is the same on every screen
   if (paper.scrollHeight > pageH + 2) {
     const over = Math.ceil((paper.scrollHeight - pageH) / 15);
     paper.insertAdjacentHTML('beforeend', `<div class="overflow-line"><span>page 2 starts here · about ${over} lines too long</span></div>`);
@@ -189,9 +213,13 @@ $('#paper').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preven
 
 /* ---------- load ---------- */
 async function load() {
-  if (base === null && !cfg.local) { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) base = c.api.replace(/\/+$/, ''); } catch {} }
-  if (base !== null) server = await fetch(base + '/api/health').then((r) => r.json()).catch(() => null);
-  else { const h = await fetch('/api/health').then((r) => r.json()).catch(() => null); if (h?.orbit) { base = ''; server = h; } }
+  // same order as the app: a server chosen in Settings, then the server that served this page, then orbit/config.json
+  if (base === null && !cfg.local) {
+    const h = await fetch('/api/health').then((r) => r.json()).catch(() => null);
+    if (h?.orbit) { base = ''; server = h; }
+    else { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) base = c.api.replace(/\/+$/, ''); } catch {} }
+  }
+  if (base !== null && !server) server = await fetch(base + '/api/health').then((r) => r.json()).catch(() => null);
   const online = base !== null && server && token();
   if (online) master = (await api('/api/resume')).resume;
   else master = LS.get('desk.resume', null);

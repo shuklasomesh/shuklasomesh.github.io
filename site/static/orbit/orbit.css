@@ -233,3 +233,18 @@ small.muted, .muted { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---- daily brief, job stats, library chips, sync state, floating + ---- */
+.brief { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin-bottom: 12px; font-size: .95rem; color: var(--ink-2); animation: card-in .45s var(--ease) both; }
+.brief .note-hand { font-size: 1.35rem; margin-right: 4px; }
+.brief b { font: 400 1.35rem/1 var(--f-serif); color: var(--ink); }
+.jstats { display: flex; gap: 22px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.jstats div { display: grid; } .jstats b { font: 400 1.6rem/1 var(--f-serif); } .jstats span { font-size: .74rem; color: var(--muted); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.chip { border: 1px solid var(--line-strong); background: transparent; border-radius: 999px; padding: 4px 12px; font-size: .82rem; color: var(--ink-2); transition: background .2s, color .2s, border-color .2s; }
+.chip:hover { border-color: var(--accent); }
+.chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.pill.wait { color: var(--warn); border-color: var(--warn); }
+.fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font: 300 2rem/1 var(--f-sans); box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .55); z-index: 30; display: none; place-items: center; transition: transform .2s cubic-bezier(.3, 1.6, .5, 1); }
+.fab:active { transform: scale(.92); }
+@media (max-width: 760px) { .fab:not([hidden]) { display: grid; } .wrap { padding-bottom: 110px; } .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); } }

@@ -38,18 +38,47 @@ async function probe(base, ms = 5000) {
   try { const r = await fetch(base + '/api/health', { signal: AbortSignal.timeout(ms) }); const j = await r.json(); return j && (j.orbit || j.desk) ? j : null; } catch { return null; }
 }
 
+/* No signal? Writes wait in this browser (the outbox) and go out as soon as the server is reachable. */
+const offline = (e) => e instanceof TypeError || /failed to fetch|load failed|networkerror|network request failed/i.test(e?.message || '');
+const outbox = { get: () => LS.get('desk.outbox', {}), set: (o) => { LS.set('desk.outbox', o); syncPill(); } };
+function syncPill() {
+  const n = Object.keys(outbox.get()).length; const p = $('#mode-pill'); if (!p || !useApi()) return;
+  p.textContent = n ? `${n} waiting to sync` : 'synced'; p.classList.toggle('on', !n); p.classList.toggle('wait', !!n);
+}
+let flushing = false;
+async function flushOutbox() {
+  if (flushing || !useApi() || !token()) return; const box = outbox.get(); const ids = Object.keys(box); if (!ids.length) return;
+  flushing = true; let sent = 0;
+  try {
+    for (const id of ids) {
+      const op = box[id];
+      try {
+        if (op.del) await api('/api/items/' + encodeURIComponent(id), { method: 'DELETE' });
+        else await api('/api/items/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(op.item) });
+        const b = outbox.get(); delete b[id]; outbox.set(b); sent++;
+      } catch (e) { if (offline(e)) break; if (e.message === 'Signed out') break; const b = outbox.get(); delete b[id]; outbox.set(b); toast('Could not sync one item: ' + e.message); }
+    }
+  } finally { flushing = false; }
+  if (sent) { toast(`Synced ${sent} item${sent > 1 ? 's' : ''} saved while offline.`); if (items.some(working)) watch(); }
+}
 const store = {
   async list() { return useApi() ? api('/api/items') : LS.get('desk.items', []); },
   async put(item) {
     item.updated_at = new Date().toISOString();
-    if (useApi()) { try { await api('/api/items/' + encodeURIComponent(item.id), { method: 'PUT', body: JSON.stringify(item) }); } catch (e) { if (e.message !== 'Signed out') toast('Not saved: ' + e.message); } }
-    else LS.set('desk.items', items);
+    if (!useApi()) return LS.set('desk.items', items);
+    try { await api('/api/items/' + encodeURIComponent(item.id), { method: 'PUT', body: JSON.stringify(item) }); }
+    catch (e) {
+      if (offline(e)) { const b = outbox.get(); b[item.id] = { item }; outbox.set(b); }
+      else if (e.message !== 'Signed out') toast('Not saved: ' + e.message);
+    }
   },
   async del(id) {
-    if (useApi()) { try { await api('/api/items/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { if (e.message !== 'Signed out') toast('Not deleted: ' + e.message); } }
-    else LS.set('desk.items', items);
+    if (!useApi()) return LS.set('desk.items', items);
+    try { await api('/api/items/' + encodeURIComponent(id), { method: 'DELETE' }); }
+    catch (e) { if (offline(e)) { const b = outbox.get(); b[id] = { del: true }; outbox.set(b); } else if (e.message !== 'Signed out') toast('Not deleted: ' + e.message); }
   },
 };
+window.addEventListener('online', () => flushOutbox());
 const byId = (id) => items.find((x) => x.id === id);
 
 /* ================= sign in: email + password, owner only ================= */
@@ -122,9 +151,29 @@ $('#b-lock').onclick = () => { localStorage.removeItem('desk.token'); localStora
 
 /* ================= capture ================= */
 let freshIds = new Set();
+/* The same link written differently (tracking tags, www, a trailing slash, reel vs reels) is still the same link. */
+function sameLink(u) {
+  try {
+    const x = new URL(u); x.hash = '';
+    for (const k of [...x.searchParams.keys()]) if (/^(utm_|igsh|igshid|si$|fbclid|ref|ref_src|trk|trackingId|refId|lipi|rcm|feature)/i.test(k)) x.searchParams.delete(k);
+    const host = x.hostname.replace(/^(www\.|m\.)/, '').toLowerCase();
+    const path = x.pathname.replace(/^\/reels\//, '/reel/').replace(/\/+$/, '');
+    const yt = host === 'youtu.be' ? path.slice(1) : /youtube\.com$/.test(host) ? (x.searchParams.get('v') || (path.match(/^\/(?:shorts|live|embed)\/([\w-]+)/) || [])[1]) : null;
+    if (yt) return 'youtube:' + yt;
+    return host + path + (x.searchParams.toString() ? '?' + x.searchParams.toString() : '');
+  } catch { return String(u).trim(); }
+}
 async function capture(raw) {
-  const made = triage(raw);
-  if (!made.length) return;
+  const all = triage(raw);
+  if (!all.length) return;
+  const known = new Map(items.filter((i) => i.url).map((i) => [sameLink(i.url), i]));
+  const dups = all.filter((t) => t.url && known.has(sameLink(t.url))).map((t) => known.get(sameLink(t.url)));
+  const made = all.filter((t) => !(t.url && known.has(sameLink(t.url))));
+  if (!made.length) {
+    const d = dups[0];
+    toast(`Already saved${d.created_at ? ' on ' + new Date(d.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}: ${d.title}`);
+    return jump(d.id);
+  }
   const fresh = [];
   for (const t of made) {
     const item = { id: uid(), ...t, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
@@ -135,7 +184,9 @@ async function capture(raw) {
   if (!['inbox', 'today'].includes(current)) select('inbox'); else render();
   $('#capture').classList.remove('flash'); void $('#capture').offsetWidth; $('#capture').classList.add('flash');
   const r = made.find((m) => m.remind_at);
-  toast(made.length > 1 ? `Saved ${made.length} items` : r ? `Reminder set for ${when(r.remind_at)}` : `Saved as ${made[0].kind}: ${made[0].next_action}`);
+  const queued = useApi() && fresh.some((id) => outbox.get()[id]);
+  toast(queued ? 'No connection: saved on this device. It will sync by itself.'
+    : (made.length > 1 ? `Saved ${made.length} items` : r ? `Reminder set for ${when(r.remind_at)}` : `Saved as ${made[0].kind}: ${made[0].next_action}`) + (dups.length ? ` (${dups.length} already saved, skipped)` : ''));
   if (made.some((m) => m.remind_at)) askNotify();
   if (useApi() && made.some((m) => m.url)) watch();
 }
@@ -350,22 +401,62 @@ function render() {
   if (current === 'today') list.sort((a, b) => (a.remind_at || a.due || '9').localeCompare(b.remind_at || b.due || '9') || a.priority - b.priority);
   if (current === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
 
+  if (current === 'library' && libFilter !== 'all') list = list.filter(LIB_FILTERS[libFilter] || ((i) => (i.tags || []).includes(libFilter.slice(4))));
   if (current === 'jobs') {
-    view.innerHTML = `<div class="board">${STAGES.map(([k, l]) => {
+    view.innerHTML = jobStats() + `<div class="board">${STAGES.map(([k, l]) => {
       const col = list.filter((i) => (i.stage || 'saved') === k);
       return `<section class="col" data-stage="${k}"><h4>${l}<span>${col.length}</span></h4><div class="list">${col.map((i, n) => card(i, n, 'board')).join('')}</div></section>`;
     }).join('')}</div>`;
     wireBoard();
   } else {
-    const head = current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : '';
+    const head = current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? todayBrief() : current === 'library' ? libChips() : '';
     const body = list.length
       ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
       : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
     view.innerHTML = head + body;
     if (current === 'decisions') wireDecisionForm();
     if (current === 'radar') wireRadar();
+    if (current === 'library') $$('[data-lib]', view).forEach((b) => (b.onclick = () => { libFilter = b.dataset.lib; render(); }));
   }
   freshIds = new Set();
+}
+
+/* ---- Today: one line that says what the day looks like ---- */
+function todayBrief() {
+  const t = todayISO(), live = items.filter(open);
+  const due = live.filter((i) => i.status !== 'kept' && i.due === t).length;
+  const late = live.filter((i) => i.due && i.due < t).length;
+  const follow = live.filter((i) => isJob(i) && ['applied'].includes(i.stage) && i.due && i.due <= t).length;
+  const interviews = live.filter((i) => isJob(i) && i.stage === 'interview').length;
+  const rems = live.filter((i) => i.remind_at && i.remind_at.slice(0, 10) === t).length;
+  const h = new Date().getHours(); const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const onList = items.filter(FILTERS.today).length;
+  const bits = [[onList, onList === 1 ? 'thing on today\'s list' : 'things on today\'s list'], [due, 'due today'], [late, 'overdue'], [follow, 'follow-up' + (follow === 1 ? '' : 's') + ' to send'], [interviews, 'interview' + (interviews === 1 ? '' : 's') + ' to prepare'], [rems, 'reminder' + (rems === 1 ? '' : 's') + ' today']].filter(([n]) => n);
+  return `<div class="brief"><span class="note-hand">${hello}.</span> ${bits.length ? bits.map(([n, l]) => `<b>${n}</b> ${l}`).join(' · ') : 'Nothing is pressing. Good day to apply somewhere new.'}</div>`;
+}
+/* ---- Jobs: how the search is going ---- */
+function jobStats() {
+  const jobs = items.filter((i) => isJob(i) && i.status !== 'archived');
+  const ev = (type) => jobs.filter((i) => (i.timeline || []).some((e) => e.type === type)).length;
+  const applied = jobs.filter((i) => i.applied_at || (i.timeline || []).some((e) => ['applied', 'messaged'].includes(e.type))).length;
+  const replies = ev('replied') + jobs.filter((i) => ['interview', 'offer'].includes(i.stage) && !(i.timeline || []).some((e) => e.type === 'replied')).length;
+  const rate = applied ? Math.round((replies / applied) * 100) : 0;
+  return `<div class="jstats"><div><b>${jobs.length}</b><span>saved</span></div><div><b>${applied}</b><span>applied or messaged</span></div><div><b>${replies}</b><span>replies${applied ? ` (${rate}%)` : ''}</span></div><div><b>${jobs.filter((i) => i.stage === 'interview').length + ev('offer')}</b><span>interviews</span></div><div><b>${jobs.filter((i) => i.stage === 'offer').length}</b><span>offers</span></div></div>`;
+}
+/* ---- Library: filter by kind or tag ---- */
+let libFilter = 'all';
+const LIB_FILTERS = {
+  all: () => true,
+  video: (i) => ['instagram', 'youtube', 'x'].includes(i.enrich?.platform) || /instagram\.com|youtu/.test(i.url || ''),
+  read: (i) => i.kind === 'read',
+  tool: (i) => i.kind === 'tool',
+};
+function libChips() {
+  const lib = items.filter(FILTERS.library);
+  const counts = new Map(); lib.forEach((i) => (i.tags || []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1)));
+  const tags = [...counts].filter(([t]) => !['learn', 'read', 'tool'].includes(t)).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t]) => ['tag:' + t, '#' + t]);
+  const chips = [['all', 'All'], ['video', 'Reels & videos'], ['read', 'Articles'], ['tool', 'Tools'], ...tags];
+  return `<div class="chips">${chips.map(([k, l]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
 }
 
 function weekStrip() {
@@ -507,9 +598,9 @@ function wireBoard() {
 
 /* ================= job tracking: every step leaves a trace ================= */
 const EVENTS = {
-  applied: { label: 'I applied', stage: 'applied', next: 'Follow up if there is no reply by the due date', due: 5 },
-  messaged: { label: 'I messaged them', next: 'Wait for a reply; follow up once if silent', due: 4 },
-  followed: { label: 'I followed up', next: 'Last follow-up sent; move on if silent', due: 7 },
+  applied: { label: 'I applied', stage: 'applied', next: 'Follow up if there is no reply by the due date', due: 5, remind: 5 },
+  messaged: { label: 'I messaged them', next: 'Wait for a reply; follow up once if silent', due: 4, remind: 4 },
+  followed: { label: 'I followed up', next: 'Last follow-up sent; move on if silent', due: 7, remind: 7 },
   replied: { label: 'They replied', next: 'Reply within 24 hours', due: 0 },
   interview: { label: 'Interview set', stage: 'interview', next: 'Prepare: 3 stories, 2 questions, their product', due: 1 },
   offer: { label: 'Offer', stage: 'offer', next: 'Compare against my target and reply within 48 hours', due: 2 },
@@ -525,8 +616,10 @@ async function logEvent(i, type, { note, stageOnly } = {}) {
   i.next_action = ev.next; i.by = 'me';
   i.due = ev.due == null ? null : addDays(ev.due);
   if (type === 'applied') i.applied_at = i.applied_at || new Date().toISOString();
+  if (ev.remind) { const d = new Date(); d.setDate(d.getDate() + ev.remind); d.setHours(10, 0, 0, 0); i.remind_at = d.toISOString(); }
+  else if (['replied', 'interview', 'offer', 'rejected'].includes(type)) delete i.remind_at; // they answered: no nagging
   if (ev.stage === 'closed') { i.status = 'done'; i.done_at = new Date().toISOString(); } else i.status = 'next';
-  await store.put(i); render(); toast(`${ev.label}. Next: ${ev.next}`);
+  await store.put(i); render(); toast(`${ev.label}. Next: ${ev.next}${ev.remind ? ` · reminder on ${when(i.remind_at)}` : ''}`);
   if ($('#review').open && $('#review').dataset.id === i.id) openReview(i);
 }
 
@@ -708,7 +801,7 @@ async function enter() {
     for (const i of items) if (applyAI(i)) store.put(i);
   }
   $('#gate').hidden = true; $('#app').hidden = false;
-  $('#mode-pill').textContent = useApi() ? 'server' : 'local'; $('#mode-pill').classList.toggle('on', useApi());
+  $('#mode-pill').textContent = useApi() ? 'synced' : 'this device'; $('#mode-pill').classList.toggle('on', useApi());
   $('#ai-pill').textContent = aiOn() ? 'ai' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
   $('#ask').hidden = !aiOn();
   if (useApi() && server?.transcribe) $('#cap-hint').textContent = 'Ctrl + Enter to save. The mic writes down what you say (Hindi, English or both).';
@@ -717,6 +810,9 @@ async function enter() {
   await drainShared();
   if (items.some(working)) watch();
   checkReminders(); setInterval(checkReminders, 30000);
+  syncPill(); flushOutbox(); setInterval(flushOutbox, 30000);
+  $('#fab').hidden = false;
+  $('#fab').onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => $('#cap-text').focus(), 250); };
   // iPhone: Safari has no install button, so say how once
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && !navigator.standalone && !LS.get('desk.iosTip', false)) { LS.set('desk.iosTip', true); setTimeout(() => toast('Install Orbit: tap Share, then "Add to Home Screen".'), 1500); }
@@ -726,10 +822,14 @@ takeShared();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
 window.addEventListener('resize', moveInk);
 (async () => {
-  // the site's own backend (orbit/config.json), unless you chose 'this browser only' or another server in Settings
-  if (!useApi() && !cfg.local) { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) cfg = { api: c.api.replace(/\/+$/, ''), ai: true }; } catch { /* no config: this browser only */ } }
-  if (useApi()) server = await probe(cfg.api);
-  else { const j = await probe('', 1500); if (j) { cfg = { ...cfg, api: '' }; server = j; } } // served by the Orbit server itself
+  // Which backend? 1) one you chose in Settings, 2) the Orbit server that served this page, 3) the site's own (orbit/config.json).
+  // "This browser only" in Settings turns all of that off.
+  if (!useApi() && !cfg.local) {
+    const here = await probe('', 1500);
+    if (here) { cfg = { ...cfg, api: '' }; server = here; }
+    else { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) cfg = { api: c.api.replace(/\/+$/, ''), ai: true }; } catch { /* no config: this browser only */ } }
+  }
+  if (useApi() && !server) server = await probe(cfg.api);
   if (useApi()) {
     if (!server) toast('Cannot reach the Orbit server right now.');
     if (token() && server) return enter();

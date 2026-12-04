@@ -89,6 +89,7 @@ export function makeRepo(db) {
     q,
     userCount: () => q.userCount.get().n,
     firstUserId: () => q.firstUser.get()?.id ?? null,
+    userIds: () => db.prepare('SELECT id FROM users ORDER BY id').all().map((r) => r.id),
     list: (uid) => q.list.all(uid).map((r) => ({ ...JSON.parse(r.data), id: r.id })),
     get(uid, id) { const r = q.get.get(id, uid); return r ? { ...JSON.parse(r.data), id } : null; },
     count: (uid) => q.count.get(uid).n,

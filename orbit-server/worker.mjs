@@ -28,6 +28,7 @@ function cfgFrom(env) {
     githubToken: env.GITHUB_TOKEN || '', githubRepo: env.GITHUB_REPO || 'shuklasomesh/shuklasomesh.github.io',
     fetchImpl: (...a) => fetch(...a), allowPrivateFetch: env.ALLOW_PRIVATE_FETCH === '1', resolveHost: null,
     owner: String(env.ORBIT_OWNER_EMAIL || '').trim().toLowerCase(),
+    openSignup: env.ORBIT_SIGNUP === 'open', // anyone can create an account; the owner keeps the owner-only parts
     origins: String(env.ORBIT_ORIGINS || 'https://aicoworkerr.si').split(',').map((s) => s.trim()).filter(Boolean),
   };
 }
@@ -67,7 +68,7 @@ function setup(env) {
   const repo = makeD1Repo(env.DB);
   const steps = makeSteps({ repo, cfg });
   const enqueue = (uid, id) => env.ENRICH.create({ params: { uid, id } });
-  const profileFor = async (uid) => { const r = await repo.getResume(uid); return r?.summary ? `${r.name}, ${r.headline}. ${r.summary}` : 'a full-stack developer (Java, Spring Boot, React, AI agents and automations) in India'; };
+  const profileFor = async (uid) => { const r = await repo.getResume(uid); return r?.summary ? `${r.name}, ${r.headline}. ${r.summary}` : String(uid) === String(await repo.firstUserId()) ? 'a full-stack developer (Java, Spring Boot, React, AI agents and automations) in India' : 'a person who uses Orbit to keep their links, ideas, learning and job search in one place'; };
   async function capture(uid, raw, source) {
     const out = [];
     for (const t of triage(raw)) {
@@ -81,7 +82,7 @@ function setup(env) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
     : null;
-  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: (uid) => repo.limited('ai:' + uid, 150, 60 * 60_000) };
+  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: async (uid) => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000) };
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log: console.log });
   return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders, agent };
 }
@@ -136,7 +137,7 @@ export default {
 
       if (p === '/api/health' && M === 'GET') {
         const owner = cfg.owner ? await repo.userByEmail(cfg.owner) : null;
-        return send(200, { orbit: true, signup: cfg.owner ? !owner : (await repo.userCount()) === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret), push: true, publish: !!cfg.githubToken, google: googleReady(cfg) });
+        return send(200, { orbit: true, signup: cfg.openSignup || (cfg.owner ? !owner : (await repo.userCount()) === 0), ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret), push: true, publish: !!cfg.githubToken, google: googleReady(cfg) });
       }
 
       /* Telegram calls this; the secret path and header make sure it is Telegram */
@@ -175,10 +176,11 @@ export default {
         const { email: raw, password } = await readJson(req);
         const email = String(raw || '').trim().toLowerCase(); const pw = String(password || '');
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) return fail(400, 'enter a valid email');
-        if (cfg.owner && email !== cfg.owner) return fail(p === '/api/signup' ? 403 : 401, p === '/api/signup' ? 'This Orbit is private.' : 'wrong email or password');
+        if (cfg.owner && !cfg.openSignup && email !== cfg.owner) return fail(p === '/api/signup' ? 403 : 401, p === '/api/signup' ? 'This Orbit is private.' : 'wrong email or password');
         if (p === '/api/signup') {
+          if (await repo.limited('signup:' + ip, 5, 60 * 60_000)) return fail(429, 'too many new accounts from here; try again in an hour');
           if (await repo.userByEmail(email)) return fail(409, 'that email already has an account; sign in instead');
-          if (!cfg.owner && (await repo.userCount()) > 0) return fail(403, 'sign-ups are closed');
+          if (!cfg.owner && !cfg.openSignup && (await repo.userCount()) > 0) return fail(403, 'sign-ups are closed');
           if (pw.length < 8 || pw.length > 200) return fail(400, 'password must be at least 8 characters');
           const uid = await repo.addUser(email, await hashPassword(env.ORBIT_SECRET, pw));
           return send(201, { token: await signToken(env, uid), email });
@@ -190,7 +192,7 @@ export default {
 
       const uid = await readToken(env, req, repo, cfg);
       if (!uid) return fail(401, 'sign in first');
-      const aiLimited = () => repo.limited('ai:' + uid, 150, 60 * 60_000);
+      const aiLimited = async () => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000); // others share the owner's Gemini key
 
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
       if (ar) return send(ar.status, ar.body);
@@ -247,7 +249,7 @@ export default {
       }
 
       /* ---- resume ---- */
-      if (p === '/api/resume' && M === 'GET') return send(200, { resume: await repo.getResume(uid) });
+      if (p === '/api/resume' && M === 'GET') return send(200, { resume: await repo.getResume(uid), owner: String(uid) === String(await repo.firstUserId()) });
       if (p === '/api/resume' && M === 'PUT') {
         const { resume } = await readJson(req); const n = normalizeResume(resume);
         if (!n.name) return fail(400, 'the resume needs a name');
@@ -339,6 +341,7 @@ async function readToken(env, req, repo, cfg) {
   const [p, sig] = m[1].split('.'); if (!p || !sig || !sameText(sig, await hmac(env.ORBIT_SECRET, p))) return null;
   let d; try { d = JSON.parse(new TextDecoder().decode(fromB64u(p))); } catch { return null; }
   if (!(d.exp > Date.now())) return null;
-  if (cfg.owner) { const u = await repo.userById(d.sub); if (!u || u.email !== cfg.owner) return null; }
+  const u = await repo.userById(d.sub); if (!u) return null;
+  if (cfg.owner && !cfg.openSignup && u.email !== cfg.owner) return null;
   return d.sub;
 }

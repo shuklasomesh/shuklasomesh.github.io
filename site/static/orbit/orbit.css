@@ -598,3 +598,9 @@ body.triage-open { overflow: hidden; }
 .chk-n { font-weight: 600; }
 .chk-d { color: var(--muted); }
 .chk-f { display: block; color: var(--ink-2); margin-top: 2px; }
+
+/* sign-in screen: Sign in / Create account */
+.gate-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 10px 0 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+.gate-tabs[hidden] { display: none; }
+.gate-tabs button { border: 0; background: none; padding: 9px 10px; border-radius: 9px; font: 600 .9rem var(--f-sans); color: var(--muted); cursor: pointer; }
+.gate-tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }

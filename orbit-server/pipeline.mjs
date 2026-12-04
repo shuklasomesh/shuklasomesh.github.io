@@ -12,10 +12,15 @@ import { makePlan, wantsPlan } from './plan.mjs';
 import STARTER from './starter-resume.mjs';
 
 /* The owner's master resume, or the starter one built from the portfolio until they save their own. */
+/* The owner is the first account. Other people start without a resume, and never see the owner's. */
+export const isOwner = async (repo, uid) => uid != null && String(uid) === String(await repo.firstUserId());
 export async function resumeOf(repo, uid) {
   const r = await repo.getResume(uid);
-  return r || { ...normalizeResume(STARTER), starter: true };
+  if (r) return r;
+  if (await isOwner(repo, uid)) return { ...normalizeResume(STARTER), starter: true };
+  throw Object.assign(new Error('add your master resume first'), { status: 409 });
 }
+const OTHER_PROFILE = 'a person who uses Orbit to keep their links, ideas, learning and job search in one place';
 
 const KINDS = ['job', 'lead', 'learn', 'read', 'tool', 'person', 'meeting', 'doc', 'task', 'idea', 'decision', 'note', 'pain'];
 const MAX_VIDEO = 18_000_000; // Gemini inline limit is 20 MB per request; uploads stay the same size to keep things quick
@@ -51,8 +56,8 @@ export function makeSteps({ repo, cfg }) {
   const net = () => ({ fetchImpl: cfg.fetchImpl, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost });
   const set = (uid, id, patch) => repo.patchServer(uid, id, { enrich: { ...patch, at: new Date().toISOString() } });
   const profileFor = async (uid) => {
-    const r = await resumeOf(repo, uid);
-    return r?.summary ? `${r.name || 'the owner'}: ${r.headline}. ${r.summary}` : DEFAULT_PROFILE;
+    const r = await resumeOf(repo, uid).catch(() => null);
+    return r?.summary ? `${r.name || 'the owner'}: ${r.headline}. ${r.summary}` : (await isOwner(repo, uid)) ? DEFAULT_PROFILE : OTHER_PROFILE;
   };
 
   /* 1. read the link. Returns what later steps need (small, serializable). */
@@ -143,7 +148,7 @@ export function makeSteps({ repo, cfg }) {
     const item = await repo.get(uid, id); if (!item) return null;
     if (!force && !wantsPlan(item, item.enrich?.ai)) return null;
     if (!force) await set(uid, id, { status: 'planning' });
-    const resume = await resumeOf(repo, uid);
+    const resume = (await resumeOf(repo, uid).catch(() => null)) || {};
     const p = await makePlan(cfg, { item, profile: await profileFor(uid), resume });
     return (await repo.patchServer(uid, id, { plan: p })).plan;
   }

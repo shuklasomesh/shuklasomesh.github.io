@@ -452,3 +452,40 @@ test('self-check: tries every feature and says what to fix', async () => {
   assert.equal(by['Fast model answers'].ok, true, by['Fast model answers'].detail);
   assert.equal((await call('GET', '/api/selfcheck')).body.results.length, r.body.results.length, 'kept for later');
 });
+
+test('open sign-up: anyone can create an account; each account sees only its own things', async () => {
+  env.ORBIT_SIGNUP = 'open';
+  try {
+    assert.equal((await call('GET', '/api/health', undefined, null)).body.signup, true);
+    const a = await call('POST', '/api/signup', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '7.7.7.7' });
+    assert.equal(a.status, 201); const t2 = a.body.token;
+    assert.equal((await call('POST', '/api/signup', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '7.7.7.7' })).status, 409);
+    assert.equal((await call('POST', '/api/login', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '7.7.7.8' })).status, 200);
+    // the owner still signs in as before
+    assert.equal((await call('POST', '/api/login', { email: 'owner@example.com', password: 'correct horse battery' }, null, { 'cf-connecting-ip': '7.7.7.9' })).status, 200);
+    // separate items
+    assert.equal((await call('GET', '/api/items', undefined, t2)).body.length, 0, 'no owner items');
+    assert.equal((await call('PUT', '/api/items/friend-0001', { title: 'Friend note', kind: 'note', text: 'hello', created_at: new Date().toISOString() }, t2)).status, 200);
+    assert.ok(!(await call('GET', '/api/items')).body.some((i) => i.id === 'friend-0001'), 'owner does not see it');
+    assert.equal((await call('GET', '/api/items/friend-0001')).status, 404);
+    // no owner resume, no owner publishing, no owner Telegram
+    const r = await call('GET', '/api/resume', undefined, t2);
+    assert.equal(r.body.resume, null); assert.equal(r.body.owner, false);
+    assert.equal((await call('GET', '/api/resume')).body.owner, true);
+    await call('PUT', '/api/items/friend-job-1', { title: 'A job', kind: 'job', text: 'We are hiring a backend engineer, Java and Postgres, remote, apply now please.', created_at: new Date().toISOString() }, t2);
+    const rv = await call('POST', '/api/items/friend-job-1/review', {}, t2);
+    assert.equal(rv.status, 409); assert.match(rv.body.error, /master resume/);
+    const st = (await call('GET', '/api/agent/settings', undefined, t2)).body;
+    assert.equal(st.owner, false); assert.equal(st.publish, false);
+    env.GITHUB_TOKEN = 'github_pat_test';
+    await call('PUT', '/api/items/friend-idea-1', { title: 'Idea', kind: 'idea', text: 'idempotency', status: 'kept', created_at: new Date().toISOString() }, t2);
+    await call('POST', '/api/items/friend-idea-1/blog', {}, t2);
+    assert.equal((await call('POST', '/api/items/friend-idea-1/publish', {}, t2)).status, 403);
+    delete env.GITHUB_TOKEN;
+    seen.telegram.length = 0;
+    await call('POST', '/api/agent/run', { job: 'brief' }, t2);
+    assert.equal(seen.telegram.length, 0, "a friend's brief never goes to the owner's Telegram");
+  } finally { delete env.ORBIT_SIGNUP; }
+  // back to owner-only: the friend's token stops working
+  assert.equal((await call('POST', '/api/signup', { email: 'other@example.com', password: 'other password 1' }, null, { 'cf-connecting-ip': '7.7.7.10' })).status, 403);
+});

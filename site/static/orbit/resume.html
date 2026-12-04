@@ -221,9 +221,14 @@ async function load() {
   }
   if (base !== null && !server) server = await fetch(base + '/api/health').then((r) => r.json()).catch(() => null);
   const online = base !== null && server && token();
-  if (online) master = (await api('/api/resume')).resume;
+  let owner = true;
+  if (online) { const r = await api('/api/resume'); master = r.resume; owner = r.owner !== false; }
   else master = LS.get('desk.resume', null);
-  if (!master) { master = await fetch('starter-resume.json').then((r) => r.json()); $('#starter').hidden = false; }
+  if (!master && owner) { master = await fetch('starter-resume.json').then((r) => r.json()); $('#starter').hidden = false; }
+  else if (!master) { // a new account: an empty page in the same layout, never someone else's resume
+    master = { name: 'Your name', headline: 'What you do, in one line', summary: '', contact: {}, skills: [], experience: [], projects: [], education: [] };
+    $('#starter').textContent = 'Start your master resume: import your PDF below, or write on the page, then press Save.'; $('#starter').hidden = false;
+  }
   $('#import-box').hidden = !online || !server.ai;
   if (online) await listVersions();
   if (versionId && online) { version = await api('/api/resume/versions/' + versionId); doc = structuredClone(version.data); showVersion(); }

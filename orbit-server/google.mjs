@@ -15,7 +15,10 @@ export const googleReady = (cfg) => !!(cfg.googleId && cfg.googleSecret);
 /* The Google client: the server's secrets, or the one the owner saved in Orbit (Menu → Gmail). */
 export async function clientOf(ctx, uid) {
   if (googleReady(ctx.cfg)) return { id: ctx.cfg.googleId, secret: ctx.cfg.googleSecret };
-  const c = uid != null ? await ctx.repo.getSetting(uid, 'google_client', null) : null;
+  const own = uid != null ? await ctx.repo.getSetting(uid, 'google_client', null) : null;
+  if (own?.id && own?.secret) return own;
+  const first = await ctx.repo.firstUserId(); // everyone else uses the owner's Google client
+  const c = first != null ? await ctx.repo.getSetting(first, 'google_client', null) : null;
   return c?.id && c?.secret ? c : null;
 }
 export async function saveClient(ctx, uid, body = {}) {

@@ -98,14 +98,16 @@ function showGate() {
   if (!remote) gateMode = lock ? 'in' : 'up';
   if (remote && canSignUp && !LS.get('desk.seen', false)) gateMode = 'up';
   if (remote && !canSignUp) gateMode = 'in';
-  $('#gate-mode').textContent = remote ? (server ? 'Sign in · your Orbit server' : 'Orbit server not reachable') : gateMode === 'up' ? 'First sign-in on this device' : 'Sign in';
+  $('#gate-mode').textContent = remote ? (server ? (gateMode === 'up' ? 'Create your Orbit' : 'Welcome back') : 'Orbit server not reachable') : gateMode === 'up' ? 'First sign-in on this device' : 'Sign in';
+  $('#gate-tabs').hidden = !(remote && canSignUp);
+  $$('#gate-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.gm === gateMode)));
   $('#f-email').hidden = false; $('#f-pass2').hidden = gateMode !== 'up';
   $('#g-pass-label').textContent = gateMode === 'up' ? 'Choose your password' : 'Password';
   $('#g-pass').autocomplete = gateMode === 'up' ? 'new-password' : 'current-password';
   $('#g-pass').minLength = 8;
   $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Create my account' : 'Set password and sign in') : 'Sign in';
   $('#g-switch').textContent = gateMode === 'up' ? 'I already have an account' : remote ? 'Create an account instead' : 'Forgot password? Reset it on this device';
-  $('#g-switch').hidden = remote ? (gateMode === 'in' && !canSignUp) : !lock;
+  $('#g-switch').hidden = remote ? true : !lock; // on the server the two tabs do this
   $('#gate-lede').textContent = gateMode === 'up' && !remote
     ? 'First time on this device: enter your email and choose a password. Next time, sign in with them.'
     : 'Your second brain. Links, reels, jobs and thoughts in; next actions out.';
@@ -121,12 +123,12 @@ $('#g-switch').onclick = () => {
   gateMode = gateMode === 'up' ? 'in' : 'up'; showGate();
 };
 $('#g-settings').onclick = openSettings;
+$$('#gate-tabs button').forEach((b) => (b.onclick = () => { gateMode = b.dataset.gm; LS.set('desk.seen', true); showGate(); }));
 $('#gate-form').onsubmit = async (e) => {
   e.preventDefault();
   const pass = $('#g-pass').value, pass2 = $('#g-pass2').value, email = $('#g-email').value.trim().toLowerCase();
   const err = (m) => { $('#g-err').textContent = m; $('.gate-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('Enter your email.');
-  if (email !== OWNER) return err('This Orbit is private. That email cannot sign in.');
   if (gateMode === 'up' && pass.length < 8) return err('Use at least 8 characters.');
   if (gateMode === 'up' && pass !== pass2) return err("The passwords don't match.");
   if (!useApi()) {
@@ -1281,6 +1283,7 @@ async function enter() {
   await drainShared();
   if (items.some(working)) watch();
   // is the Gmail script connected? (it checks in every 10 minutes)
+  if (useApi() && server) api('/api/agent/settings').then((s) => { server.publish = !!s.publish; server.owner = !!s.owner; }).catch(() => {});
   if (useApi() && server) api('/api/gmail/setup').then((s) => { server.gmail = server.gmail || (!!s.last_seen && Date.now() - Date.parse(s.last_seen) < 864e5); }).catch(() => {});
   if (useApi() && server) api('/api/google/status').then((g) => { if (g.connected) server.gmail = true; }).catch(() => {});
   runIntent();

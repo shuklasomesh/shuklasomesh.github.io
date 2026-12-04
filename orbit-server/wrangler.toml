@@ -13,6 +13,7 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [vars]
+ORBIT_SIGNUP = "open"          # anyone can create an account; set "owner" to allow only ORBIT_OWNER_EMAIL
 ORBIT_OWNER_EMAIL = "someshshukla263@gmail.com"
 ORBIT_ORIGINS = "https://aicoworkerr.si,http://localhost:4321"
 ORBIT_PORTFOLIO_URL = "https://aicoworkerr.si"

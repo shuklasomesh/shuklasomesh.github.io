@@ -13,6 +13,7 @@ export function makeD1Repo(DB) {
 
   return {
     async userCount() { return (await one('SELECT COUNT(*) AS n FROM users')).n; },
+    async userIds() { return (await all('SELECT id FROM users ORDER BY id')).map((r) => r.id); },
     async firstUserId() { return (await one('SELECT id FROM users ORDER BY id LIMIT 1'))?.id ?? null; },
     userByEmail: (email) => one('SELECT id, email, pass_hash FROM users WHERE email = ?', email),
     userById: (id) => one('SELECT id, email FROM users WHERE id = ?', id),

@@ -9,7 +9,7 @@ import { claudeJSON, hasAI, transcribeVoice, explainAIError, geminiModel } from 
 import { readLink } from './fetchers.mjs';
 import { wantsPlan } from './plan.mjs';
 import { draftBlog, scanRadar } from './radar.mjs';
-import { resumeOf } from './pipeline.mjs';
+import { resumeOf, isOwner } from './pipeline.mjs';
 import { tailorResume, newVersionId } from './resume.mjs';
 import { ingestKey, queueDraft } from './gmail.mjs';
 import { sendPush, saveSubscription, vapidKeys } from './push.mjs';
@@ -41,7 +41,7 @@ function cleanSettings(b = {}) {
 export async function notify(ctx, uid, msg) {
   let n = 0;
   try { n += await sendPush(ctx, uid, msg); } catch (e) { ctx.log?.('push: ' + e.message); }
-  if (ctx.telegram) { try { await ctx.telegram.send([msg.title, msg.body].filter(Boolean).join('\n')); n++; } catch (e) { ctx.log?.('telegram: ' + e.message); } }
+  if (ctx.telegram && (await isOwner(ctx.repo, uid))) { try { await ctx.telegram.send([msg.title, msg.body].filter(Boolean).join('\n')); n++; } catch (e) { ctx.log?.('telegram: ' + e.message); } }
   return n;
 }
 
@@ -202,6 +202,7 @@ export function asPublished(markdown, today) {
 const b64utf8 = (s) => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
 export async function publishPost(ctx, uid, id, { markdown } = {}) {
   const { repo, cfg } = ctx;
+  if (!(await isOwner(repo, uid))) throw fail(403, "Publishing goes to the site owner's blog only. Copy the post and publish it on your own blog.");
   if (!cfg.githubToken) throw fail(501, 'Publishing needs a GitHub token on the server (GITHUB_TOKEN). See docs/ORBIT.md.');
   const item = await repo.get(uid, id); if (!item) throw fail(404, 'not found');
   const src = markdown || item.blog?.markdown; if (!src) throw fail(400, 'Write the draft first.');
@@ -233,9 +234,23 @@ const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && 
   .sort((a, b) => (a.priority || 3) - (b.priority || 3) || (b.enrich?.radar?.comments || 0) - (a.enrich?.radar?.comments || 0))[0];
 
 /* ---------------- the clock: called every few minutes; does at most one heavy job per call ---------------- */
+/* Every account gets the clock. A different account goes first each time, and one heavy job (radar, a blog post,
+   Gmail, a repair, follow-ups) per run keeps each run inside the free plan's limits. */
 export async function agentTick(ctx, now = new Date()) {
+  const ids = ctx.repo.userIds ? await ctx.repo.userIds() : [await ctx.repo.firstUserId()].filter((x) => x != null);
+  const out = []; const first = Math.floor(now.getTime() / 300000) % Math.max(1, ids.length);
+  for (let k = 0; k < ids.length; k++) {
+    const uid = ids[(first + k) % ids.length];
+    try {
+      const d = await userTick(ctx, uid, now);
+      out.push(...d.map((x) => uid + ':' + x));
+      if (d.some((x) => /^(radar|blog|gmail|selfcheck|repair|followups:[1-9])/.test(x))) break;
+    } catch (e) { ctx.log?.(`agent ${uid}: ${e.message}`); }
+  }
+  return out;
+}
+async function userTick(ctx, uid, now) {
   const { repo, cfg } = ctx;
-  const uid = await repo.firstUserId(); if (uid == null) return [];
   const s = await agentSettings(repo, uid);
   const hm = localHM(now, s.tz_minutes), day = localDay(now, s.tz_minutes);
   const st = await repo.getSetting(uid, 'agent_state', {});
@@ -301,7 +316,7 @@ export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   if (p === '/api/push/subscribe' && M === 'POST') { const b = await json(); return (await saveSubscription(repo, uid, b.subscription, b.label)) ? { status: 201, body: { ok: true } } : { status: 400, body: { error: 'that is not a push subscription Orbit can use' } }; }
   if (p === '/api/push/test' && M === 'POST') return { status: 200, body: { sent: await sendPush(ctx, uid, { title: 'Orbit is connected', body: 'Reminders, your morning brief and ready follow-ups will arrive here.', url: '/orbit/', tag: 'test' }) } };
   if (p === '/api/capture/setup' && (M === 'GET' || M === 'POST')) return { status: 200, body: { key: await ingestKey(repo, uid, { rotate: M === 'POST' }), endpoint: origin + '/api/in' } };
-  if (p === '/api/agent/settings' && M === 'GET') return { status: 200, body: { ...(await agentSettings(repo, uid)), publish: !!cfg.githubToken, push_devices: (await repo.getSetting(uid, 'push_subs', [])).length } };
+  if (p === '/api/agent/settings' && M === 'GET') return { status: 200, body: { ...(await agentSettings(repo, uid)), owner: await isOwner(repo, uid), publish: !!cfg.githubToken && (await isOwner(repo, uid)), push_devices: (await repo.getSetting(uid, 'push_subs', [])).length } };
   if (p === '/api/agent/settings' && M === 'PUT') { const s = { ...(await repo.getSetting(uid, 'agent', {})), ...cleanSettings(await json()) }; await repo.setSetting(uid, 'agent', s); return { status: 200, body: { ...AGENT_DEFAULTS, ...s } }; }
   if (p === '/api/brief' && M === 'GET') return { status: 200, body: await buildBrief(ctx, uid) };
   if (p === '/api/google/status' && M === 'GET') return { status: 200, body: await googleStatus(ctx, uid) };

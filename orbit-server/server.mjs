@@ -274,7 +274,7 @@ export function createOrbit(opts = {}) {
       }
 
       /* ---- resume ---- */
-      if (p === '/api/resume' && M === 'GET') return send(res, 200, { resume: repo.getResume(uid) });
+      if (p === '/api/resume' && M === 'GET') return send(res, 200, { resume: repo.getResume(uid), owner: String(uid) === String(repo.firstUserId()) });
       if (p === '/api/resume' && M === 'PUT') {
         const { resume } = await readJson(req); const n = normalizeResume(resume);
         if (!n.name) return fail(res, 400, 'the resume needs a name');

@@ -85,7 +85,7 @@ export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const errors = [...rd.errors, ...hn.errors];
   if (!fresh.length) return { added: [], checked: 0, errors };
 
-  const out = await claudeJSON(cfg, {
+  const out = await claudeJSON(cfg, { tier: 'fast',
     system: `You look for business problems that ${profile} could solve for a client: custom software, backends, integrations, automations, AI agents, internal tools.
 For each post decide if it describes a real, specific pain (relevant) that this person could plausibly solve. Skip promotion, vague musings and jobs that need other skills.
 For relevant posts: pain (one sentence, concrete), who has it, severity (3 = costing them money or hours every week), how_i_would_solve (a practical approach in 2-3 sentences, honest about effort), blog_title (a title the person with this pain would search for), blog_outline (5-7 section headings), helpful_reply (a genuinely useful answer to post in the thread: practical steps first, no sales pitch, no links), tags.

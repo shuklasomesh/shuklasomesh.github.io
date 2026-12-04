@@ -321,3 +321,11 @@ test('login is rate limited', async () => {
   for (let i = 0; i < 12; i++) last = await call('POST', '/api/login', { email: 'me@example.com', password: 'nope-' + i + '-nope' }, null);
   assert.equal(last.status, 429);
 });
+
+test('cheap model files links; the strong model handles jobs and resumes', () => {
+  const filing = seen.claude.filter((b) => String(b.system).includes('filing agent'));
+  const jobs = seen.claude.filter((b) => /career coach|tailor a developer/.test(String(b.system)));
+  assert.ok(filing.length && jobs.length);
+  assert.ok(filing.every((b) => b.model === 'claude-haiku-5-5' && !b.fallbacks), 'filing on Haiku, no fallback param');
+  assert.ok(jobs.every((b) => b.model === 'claude-opus-5-5' && b.fallbacks === 'default'), 'jobs on Opus with refusal fallback');
+});

@@ -7,7 +7,9 @@
 //
 // Environment, all optional (see docs/ORBIT.md):
 //   PORT, ORBIT_DATA, ORBIT_SECRET, ORBIT_ORIGINS, ALLOW_SIGNUP, TRUST_PROXY, TZ
-//   ANTHROPIC_API_KEY, ORBIT_MODEL          Claude: filing, job reviews, resumes, answers, radar
+//   ANTHROPIC_API_KEY                       Claude
+//   ORBIT_MODEL (claude-opus-5-5)           job reviews, tailored resumes, resume import, blog drafts
+//   ORBIT_FAST_MODEL (claude-haiku-5-5)     filing links and reels, Ask, radar scans
 //   GEMINI_API_KEY, GEMINI_MODEL            transcribing reels, YouTube and voice notes
 //   TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID   capture from your phone + reminders
 //   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET  Reddit for the radar (Hacker News needs nothing)
@@ -50,6 +52,7 @@ export function createOrbit(opts = {}) {
     trustProxy: truthy(opts.trustProxy ?? env('TRUST_PROXY')),
     anthropicKey: opts.anthropicKey ?? env('ANTHROPIC_API_KEY', ''),
     model: opts.model ?? env('ORBIT_MODEL', 'claude-opus-5-5'),
+    fastModel: opts.fastModel ?? env('ORBIT_FAST_MODEL', 'claude-haiku-5-5'),
     geminiKey: opts.geminiKey ?? env('GEMINI_API_KEY', ''),
     geminiModel: opts.geminiModel ?? env('GEMINI_MODEL', ''),
     geminiBase: opts.geminiBase ?? env('GEMINI_BASE_URL', ''),
@@ -326,7 +329,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log(`Orbit on http://localhost:${port}/orbit/`);
     console.log(`  data: ${c.dataDir}`);
     console.log(`  sign-ups: ${c.allowSignup ? 'open' : 'first account only'}`);
-    console.log(`  Claude: ${c.anthropicKey ? c.model : 'off'} · transcription: ${c.geminiKey ? 'Gemini' : 'off'} · Telegram: ${orbit.telegram ? 'on' : 'off'} · Reddit: ${c.redditId ? 'signed in' : 'public pages only'}`);
+    console.log(`  Claude: ${c.anthropicKey ? c.fastModel + ' for links, ' + c.model + ' for jobs' : 'off'} · transcription: ${c.geminiKey ? 'Gemini' : 'off'} · Telegram: ${orbit.telegram ? 'on' : 'off'} · Reddit: ${c.redditId ? 'signed in' : 'public pages only'}`);
     orbit.start();
   });
 }

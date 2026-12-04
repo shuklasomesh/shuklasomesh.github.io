@@ -11,18 +11,16 @@ async function anthropic(cfg) {
   return cfg._claude;
 }
 
-/* One Claude call that must return JSON matching `schema`. `content` may be a string or content blocks. */
-export async function claudeJSON(cfg, { system, content, schema, effort = 'low', maxTokens = 16000 }) {
+/* One Claude call that must return JSON matching `schema`. `content` may be a string or content blocks.
+   tier "fast" (filing links, search, radar) uses cfg.fastModel; tier "main" (jobs, resumes, blog posts) uses cfg.model. */
+export async function claudeJSON(cfg, { system, content, schema, effort = 'low', maxTokens = 16000, tier = 'main' }) {
   const client = await anthropic(cfg);
-  const res = await client.beta.messages.create({
-    model: cfg.model,
-    max_tokens: maxTokens,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    system,
-    output_config: { effort, format: { type: 'json_schema', schema } },
-    messages: [{ role: 'user', content }],
-  });
+  const model = tier === 'fast' ? (cfg.fastModel || cfg.model) : cfg.model;
+  const body = { model, max_tokens: maxTokens, system, output_config: { effort, format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content }] };
+  // Haiku has no server-side refusal fallback; the larger models get it
+  const res = /haiku/.test(model)
+    ? await client.messages.create(body)
+    : await client.beta.messages.create({ ...body, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
   if (res.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined this request'), { status: 422 });
   if (res.stop_reason === 'max_tokens') throw Object.assign(new Error('the answer was cut off'), { status: 502 });
   const block = res.content.find((b) => b.type === 'text');

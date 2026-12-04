@@ -89,7 +89,7 @@ export function createPipeline({ repo, cfg, log = () => {} }) {
           errors.length ? `Problems: ${errors.join('; ')}` : '',
           `The quick rule-based guess was "${now.kind}".`,
         ].filter(Boolean).join('\n\n');
-        const ai = await claudeJSON(cfg, { system: triagePrompt(profileFor(uid)), content: input, schema: TRIAGE_SCHEMA, effort: 'low', maxTokens: 4096 });
+        const ai = await claudeJSON(cfg, { tier: 'fast', system: triagePrompt(profileFor(uid)), content: input, schema: TRIAGE_SCHEMA, effort: 'low', maxTokens: 4096 });
         if (!KINDS.includes(ai.kind)) ai.kind = now.kind;
         ai.due = Number.isInteger(ai.due_in_days) && ai.due_in_days >= 0 && ai.due_in_days < 366 ? new Date(Date.now() + ai.due_in_days * 864e5).toISOString().slice(0, 10) : null;
         delete ai.due_in_days;

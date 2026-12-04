@@ -26,7 +26,7 @@ export async function ask(cfg, repo, uid, question) {
   let terms = words(q);
   if (cfg.anthropicKey) {
     try {
-      const t = await claudeJSON(cfg, {
+      const t = await claudeJSON(cfg, { tier: 'fast',
         system: 'Turn a question about someone\'s saved links, notes and ideas into 6 to 15 search keywords: the important words, their synonyms, singular and plural forms, English and Hinglish variants, and likely product or tool names. One or two words each.',
         content: q, schema: TERMS_SCHEMA, effort: 'low', maxTokens: 2048,
       });
@@ -39,7 +39,7 @@ export async function ask(cfg, repo, uid, question) {
   if (!items.length) return { found: false, answer: 'Nothing saved matches that yet.', items: [], terms };
   if (!cfg.anthropicKey) return { found: true, answer: null, items: items.slice(0, 10).map((i) => ({ id: i.id, title: i.title, snip: i.snip })), terms };
 
-  const out = await claudeJSON(cfg, {
+  const out = await claudeJSON(cfg, { tier: 'fast',
     system: 'You answer questions about a person\'s own saved items (links, reels, notes, ideas, jobs). Use only the items given. Answer in two to five short sentences in the same language style as the question, naming the specific things (tools, projects, people) and roughly when they were saved. List the ids of the items you used, best first. If none of them answer it, say so and set found to false.',
     content: `QUESTION: ${q}\n\nSAVED ITEMS:\n${JSON.stringify(items.slice(0, 20).map(compact))}`,
     schema: ANSWER_SCHEMA, effort: 'low', maxTokens: 4096,

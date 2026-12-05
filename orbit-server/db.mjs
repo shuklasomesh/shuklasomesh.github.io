@@ -89,6 +89,16 @@ export function makeRepo(db) {
     q,
     userCount: () => q.userCount.get().n,
     firstUserId: () => q.firstUser.get()?.id ?? null,
+    adminUsers: (since) => db.prepare(`SELECT u.id, u.email, u.created_at,
+        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id) AS items,
+        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.created_at > ?) AS week,
+        (SELECT MAX(created_at) FROM items i WHERE i.user_id = u.id) AS last_item,
+        (SELECT value FROM settings s WHERE s.user_id = u.id AND s.key = 'last_seen') AS last_seen,
+        (SELECT value FROM settings s WHERE s.user_id = u.id AND s.key = 'push_subs') AS push,
+        (SELECT COUNT(*) FROM resumes r WHERE r.user_id = u.id) AS resume
+        FROM users u ORDER BY u.id`).all(since),
+    adminActivity: (uid, since) => db.prepare(`SELECT substr(created_at, 1, 10) AS day, json_extract(data, '$.kind') AS kind, COUNT(*) AS n
+        FROM items WHERE user_id = ? AND created_at > ? GROUP BY 1, 2 ORDER BY 1 DESC`).all(uid, since),
     userIds: () => db.prepare('SELECT id FROM users ORDER BY id').all().map((r) => r.id),
     list: (uid) => q.list.all(uid).map((r) => ({ ...JSON.parse(r.data), id: r.id })),
     get(uid, id) { const r = q.get.get(id, uid); return r ? { ...JSON.parse(r.data), id } : null; },

@@ -490,3 +490,17 @@ test('open sign-up: anyone can create an account; each account sees only its own
   // back to owner-only: the friend's token stops working
   assert.equal((await call('POST', '/api/signup', { email: 'other@example.com', password: 'other password 1' }, null, { 'cf-connecting-ip': '7.7.7.10' })).status, 403);
 });
+
+test('users page: the owner sees accounts and activity counts; nobody else can', async () => {
+  env.ORBIT_SIGNUP = 'open';
+  try {
+    const r = await call('GET', '/api/admin/users');
+    assert.equal(r.status, 200); assert.ok(r.body.users.length >= 2);
+    const owner = r.body.users.find((u) => u.owner); assert.ok(owner.items > 0);
+    const friend = r.body.users.find((u) => u.email === 'friend@example.com'); assert.ok(friend);
+    const a = await call('GET', `/api/admin/users/${friend.id}/activity`);
+    assert.ok(a.body.days.every((d) => Object.keys(d).sort().join() === 'day,kind,n'), 'counts only, no content');
+    const t2 = (await call('POST', '/api/login', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '7.7.8.1' })).body.token;
+    assert.equal((await call('GET', '/api/admin/users', undefined, t2)).status, 403);
+  } finally { delete env.ORBIT_SIGNUP; }
+});

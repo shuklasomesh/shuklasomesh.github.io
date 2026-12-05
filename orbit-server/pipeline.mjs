@@ -69,8 +69,8 @@ export function makeSteps({ repo, cfg }) {
       const got = await readLink(item.url, net());
       const { video_url, blocked, no_video, ...keep } = got;
       await set(uid, id, { status: 'reading', ...keep });
-      const errors = blocked ? ['Instagram did not let the server read this reel. Orbit tries again over the next hours.']
-        : no_video && cfg.geminiKey ? ['Instagram shared the caption but not the video, so the reel is not transcribed yet. Orbit tries again.'] : [];
+      const errors = blocked ? ['Reel not readable yet. Retrying.']
+        : no_video && cfg.geminiKey ? ['Video not shared yet. Retrying.'] : [];
       return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, thumb: got.thumb || null, url: item.url, errors };
     } catch (e) {
       return { platform: platformOf(item.url), url: item.url, errors: ['Could not read the link: ' + e.message] };

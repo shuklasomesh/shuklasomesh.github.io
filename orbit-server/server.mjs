@@ -211,6 +211,7 @@ export function createOrbit(opts = {}) {
 
       const uid = readToken(req);
       if (!uid) return fail(res, 401, 'sign in first');
+      { const ls = repo.getSetting(uid, 'last_seen', null); if (!ls || Date.now() - Date.parse(ls) > 15 * 60_000) repo.setSetting(uid, 'last_seen', new Date().toISOString()); }
       const aiLimited = () => limited(req, 'ai', 150, 60 * 60_000);
 
       const here = (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787');

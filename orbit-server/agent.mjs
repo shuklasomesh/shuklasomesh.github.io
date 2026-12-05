@@ -312,6 +312,21 @@ const run = async (fn) => {
 export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   const { repo, cfg } = ctx;
   const limited = async () => (ctx.aiLimited ? ctx.aiLimited(uid) : false);
+  if (p.startsWith('/api/admin/')) {
+    if (!(await isOwner(repo, uid))) return { status: 403, body: { error: 'only the owner can see this' } };
+    if (p === '/api/admin/users' && M === 'GET') {
+      const first = await repo.firstUserId();
+      const users = (await repo.adminUsers(new Date(Date.now() - 7 * DAY).toISOString())).map((u) => {
+        let push = 0, seen = null; try { push = JSON.parse(u.push || '[]').length; } catch { /* none */ } try { seen = u.last_seen ? JSON.parse(u.last_seen) : null; } catch { /* none */ }
+        return { id: u.id, email: u.email, created_at: u.created_at, items: u.items, week: u.week, last_item: u.last_item, last_seen: seen, push, resume: !!u.resume, owner: String(u.id) === String(first) };
+      });
+      const recent = (u) => (u.last_seen && Date.now() - Date.parse(u.last_seen) < 7 * DAY) || u.week > 0;
+      return { status: 200, body: { users, active_week: users.filter(recent).length } };
+    }
+    const am = /^\/api\/admin\/users\/(\d+)\/activity$/.exec(p);
+    if (am && M === 'GET') return { status: 200, body: { days: await repo.adminActivity(+am[1], new Date(Date.now() - 60 * DAY).toISOString()) } };
+    return { status: 404, body: { error: 'not found' } };
+  }
   if (p === '/api/push/key' && M === 'GET') return { status: 200, body: { key: (await vapidKeys(repo, uid)).pub } };
   if (p === '/api/push/subscribe' && M === 'POST') { const b = await json(); return (await saveSubscription(repo, uid, b.subscription, b.label)) ? { status: 201, body: { ok: true } } : { status: 400, body: { error: 'that is not a push subscription Orbit can use' } }; }
   if (p === '/api/push/test' && M === 'POST') return { status: 200, body: { sent: await sendPush(ctx, uid, { title: 'Orbit is connected', body: 'Reminders, your morning brief and ready follow-ups will arrive here.', url: '/orbit/', tag: 'test' }) } };

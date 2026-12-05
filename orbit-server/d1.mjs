@@ -14,6 +14,21 @@ export function makeD1Repo(DB) {
   return {
     async userCount() { return (await one('SELECT COUNT(*) AS n FROM users')).n; },
     async userIds() { return (await all('SELECT id FROM users ORDER BY id')).map((r) => r.id); },
+    /* the owner's users page: counts only, never what people saved */
+    async adminUsers(since) {
+      return all(`SELECT u.id, u.email, u.created_at,
+        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id) AS items,
+        (SELECT COUNT(*) FROM items i WHERE i.user_id = u.id AND i.created_at > ?) AS week,
+        (SELECT MAX(created_at) FROM items i WHERE i.user_id = u.id) AS last_item,
+        (SELECT value FROM settings s WHERE s.user_id = u.id AND s.key = 'last_seen') AS last_seen,
+        (SELECT value FROM settings s WHERE s.user_id = u.id AND s.key = 'push_subs') AS push,
+        (SELECT COUNT(*) FROM resumes r WHERE r.user_id = u.id) AS resume
+        FROM users u ORDER BY u.id`, since);
+    },
+    async adminActivity(uid, since) {
+      return all(`SELECT substr(created_at, 1, 10) AS day, json_extract(data, '$.kind') AS kind, COUNT(*) AS n
+        FROM items WHERE user_id = ? AND created_at > ? GROUP BY 1, 2 ORDER BY 1 DESC`, uid, since);
+    },
     async firstUserId() { return (await one('SELECT id FROM users ORDER BY id LIMIT 1'))?.id ?? null; },
     userByEmail: (email) => one('SELECT id, email, pass_hash FROM users WHERE email = ?', email),
     userById: (id) => one('SELECT id, email FROM users WHERE id = ?', id),
@@ -95,7 +110,7 @@ export function makeD1Repo(DB) {
       return (await all(`SELECT id, user_id, json_extract(data, '$.enrich.retries') AS retries FROM items
         WHERE json_extract(data, '$.enrich.status') = 'partial'
         AND (json_extract(data, '$.enrich.errors') LIKE '%busy%' OR json_extract(data, '$.enrich.errors') LIKE '%demand%' OR json_extract(data, '$.enrich.errors') LIKE '%overloaded%'
-          OR json_extract(data, '$.enrich.errors') LIKE '%tries again%' OR json_extract(data, '$.enrich.errors') LIKE '%Could not read the link%' OR json_extract(data, '$.enrich.errors') LIKE '%Transcription failed%')
+          OR json_extract(data, '$.enrich.errors') LIKE '%tries again%' OR json_extract(data, '$.enrich.errors') LIKE '%Retrying%' OR json_extract(data, '$.enrich.errors') LIKE '%Could not read the link%' OR json_extract(data, '$.enrich.errors') LIKE '%Transcription failed%')
         AND COALESCE(json_extract(data, '$.enrich.retries'), 0) < 3
         AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') LIMIT 5`));
     },

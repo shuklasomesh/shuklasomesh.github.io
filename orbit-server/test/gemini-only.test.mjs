@@ -66,7 +66,7 @@ test('filing a link uses Gemini Flash, with a converted schema', async () => {
   await orbit.pipeline.idle();
   const it = (await call('GET', '/api/items/reel-00001')).body;
   // the fake reel shares its caption but not its video: filed anyway, and marked to be read again
-  assert.equal(it.enrich.status, 'partial'); assert.match(it.enrich.errors[0], /not the video/);
+  assert.equal(it.enrich.status, 'partial'); assert.match(it.enrich.errors[0], /Video not shared/);
   assert.equal(it.enrich.ai.title, 'Antigravity extensions');
   const filing = calls.find((c) => c.system.includes('filing agent'));
   assert.equal(filing.model, 'gemini-9.1-flash');

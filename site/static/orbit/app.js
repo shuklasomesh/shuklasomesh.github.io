@@ -359,6 +359,7 @@ function planBlock(i) {
 
 function card(i, idx, mode = 'list') {
   if (i.kind === 'pain' && i.enrich?.radar && mode !== 'board') return radarCard(i, idx);
+  if (isPhone() && (mode === 'list' || mode === 'lib') && expandedId !== i.id) return rowCard(i, idx);
   const e = i.enrich || {}; const compact = mode === 'board';
   const kindSel = `<select class="kind" data-act="kind" aria-label="Type" style="--k:var(--k-${i.kind})">${KINDS.map((k) => `<option ${k === i.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
   const title = i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>` : esc(i.title);
@@ -383,7 +384,7 @@ function card(i, idx, mode = 'list') {
   const stepsDone = (i.done_steps || []).length;
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
     ${i.status === 'inbox' && mode === 'list' ? `<span class="stamp">${esc(i.kind)}</span>` : ''}
-    <div class="meta">${kindSel}<span class="src">${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}${work}</div>
+    <div class="meta">${isPhone() && expandedId === i.id ? '<button class="row-x" data-act="collapse" aria-label="Close"></button>' : ''}${kindSel}<span class="src">${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source || 'manual')}</span>${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}${work}</div>
     <h3>${title}</h3>
     ${verdict}
     ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
@@ -625,6 +626,7 @@ $('#view').addEventListener('click', async (e) => {
     } else { location.href = `mailto:${encodeURIComponent(s.to || '')}?subject=${encodeURIComponent(s.subject || '')}&body=${encodeURIComponent(s.body || '')}`; await markStep(i, +el.dataset.i); }
     return;
   }
+  if (act === 'collapse') { expandedId = null; return render(); }
   if (act === 'reply') return openReply(i);
   if (act === 'kit') return openKit(i);
   if (act === 'fu-copy') return copy(`Subject: ${i.followup.subject}\n\n${i.followup.body}`, 'Follow-up copied');
@@ -1326,6 +1328,33 @@ async function openUser(u) {
 
 /* the ≡ menu and the More tab are one sheet */
 $('#m-menu').onclick = openMore;
+
+/* ================= phones: compact rows, tap to open ================= */
+let expandedId = null;
+function rowCard(i, idx) {
+  const e = i.enrich || {}; const inbox = i.status === 'inbox';
+  const sub = i.next_action || i.summary || e.ai?.summary || '';
+  const thumb = e.thumb && ['instagram', 'youtube'].includes(e.platform) ? `<img class="row-img" src="${esc(e.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+  const bits = [
+    dueChip(i), i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : '',
+    working(i) ? `<span class="work">${esc(STATUS[e.status] || 'reading')}</span>` : '',
+    fuReady(i) ? '<span class="rflag">follow-up ready</span>' : '',
+    i.review ? `<span class="src">fit ${i.review.fit_score}</span>` : '',
+    i.plan?.steps?.length ? `<span class="src">plan ${(i.plan_done || []).length}/${i.plan.steps.length}</span>` : '',
+    i.blog ? '<span class="src">blog</span>' : '',
+  ].join('');
+  return `<article class="card row" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.03}s">
+    ${thumb}
+    <div class="row-main"><div class="row-t">${esc(i.title)}</div>${sub ? `<div class="row-s">${esc(sub)}</div>` : ''}<div class="row-m"><span class="row-k">${esc(i.kind)}</span>${bits}</div></div>
+    <button class="row-do ${inbox ? 'keep' : ''}" data-act="${inbox ? 'accept' : 'done'}" aria-label="${inbox ? 'Keep' : 'Done'}">${inbox ? 'Keep' : ''}</button>
+    <div class="secondary" hidden><button data-act="done"></button><button data-act="archive"></button></div>
+  </article>`;
+}
+$('#view').addEventListener('click', (e) => {
+  const row = e.target.closest('.card.row'); if (!row || e.target.closest('[data-act], a, button, input, select, summary')) return;
+  expandedId = row.dataset.id; render();
+  requestAnimationFrame(() => $(`.card[data-id="${CSS.escape(expandedId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+});
 
 /* ================= boot ================= */
 async function enter() {

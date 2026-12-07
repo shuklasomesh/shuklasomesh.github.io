@@ -1,6 +1,6 @@
 // Shared by db.mjs (Node) and d1.mjs (Cloudflare).
 // Keys inside an item that only the server writes. A client PUT can never overwrite them.
-export const SERVER_KEYS = ['enrich', 'review', 'remind_sent_for', 'plan', 'kit', 'followup', 'blog', 'studio'];
+export const SERVER_KEYS = ['enrich', 'review', 'remind_sent_for', 'plan', 'kit', 'followup', 'blog', 'studio', 'prep'];
 
 /* Everything searchable about an item, as one block of text. */
 export function searchText(d) {

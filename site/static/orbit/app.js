@@ -378,10 +378,10 @@ function card(i, idx, mode = 'list') {
     ? `<details class="more"><summary>${e.transcript ? 'Transcript, on-screen text and caption' : 'Caption'}</summary><pre>${esc([e.on_screen_text && 'On screen:\n' + e.on_screen_text, e.transcript && 'Said:\n' + e.transcript, e.caption && 'Caption:\n' + e.caption].filter(Boolean).join('\n\n'))}</pre></details>` : '';
   const summary = i.summary || e.ai?.summary || e.summary || '';
   const work = working(i) ? `<span class="work">${esc(STATUS[i.enrich?.status] || 'reading the link')}</span>` : '';
-  const problems = e.status === 'partial' && e.errors?.length && !compact ? `<p class="problems">${esc(e.errors.join(' · '))}</p>` : '';
+  const problems = e.status === 'partial' && e.errors?.length && !compact ? `<p class="problems">${esc(shortErr(e.errors))}</p>` : '';
   const canPlan = aiOn() && i.kind !== 'decision';
   const doIt = canPlan && !compact && !isJob(i) ? `<button class="btn small ${i.plan ? 'ghost' : 'do'}" data-act="plan">${i.plan ? 'New plan' : 'Do it'}</button>` : '';
-  const jobBtns = isJob(i) ? `${aiOn() ? '<button class="btn small accent" data-act="kit">Apply kit</button>' : ''}<button class="btn small ${rv || aiOn() ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
+  const jobBtns = isJob(i) ? `${aiOn() && i.stage === 'interview' ? `<button class="btn small accent" data-act="prep">${i.prep ? 'Interview prep' : 'Prepare me'}</button>` : ''}${aiOn() && i.stage !== 'interview' ? '<button class="btn small accent" data-act="kit">Apply kit</button>' : ''}<button class="btn small ${rv || aiOn() ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
   const radarBtns = rad ? `${i.blog ? '' : '<button class="btn small" data-act="blog">Draft blog post</button>'}<button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
   const stepsDone = (i.done_steps || []).length;
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
@@ -392,7 +392,7 @@ function card(i, idx, mode = 'list') {
     ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
     ${radarBody}
     ${mode !== 'board' ? mediaBlock(i) : ''}
-    ${kp}${followBlock(i)}${compact ? '' : planBlock(i) + studioBlock(i) + blogBlock(i)}${more}${problems}
+    ${kp}${followBlock(i)}${compact ? '' : prepBlock(i) + planBlock(i) + studioBlock(i) + blogBlock(i)}${more}${problems}
     <div class="next"><span class="arrow">→</span><span class="txt" contenteditable="true" spellcheck="false" data-act="next">${esc(i.next_action)}</span></div>
     ${compact || mode === 'lib' || !steps ? '' : `<details class="checklist"${stepsDone ? ' open' : ''}><summary>${(i.actions || []).length} small steps${stepsDone ? ` · ${stepsDone} done` : ''}</summary><ul class="steps">${steps}</ul></details>`}
     <div class="bar">
@@ -467,7 +467,7 @@ function render() {
     }).join('')}</div>`;
     wireBoard();
   } else {
-    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
+    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? aiBanner() + startHere() + todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
     const body = list.length
       ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
       : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
@@ -475,6 +475,7 @@ function render() {
     if (current === 'decisions') wireDecisionForm();
     if (current === 'radar') wireRadar();
     if ($('#tri-go')) $('#tri-go').onclick = openTriage;
+    $$('[data-start]', view).forEach((b) => (b.onclick = () => ({ save: () => (isPhone() ? openCapture() : $('#cap-text').focus()), resume: () => (location.href = '/orbit/resume.html'), radar: () => { select('radar'); openRadarSetup(); }, push: enablePush })[b.dataset.start]()));
     if (current === 'library') $$('[data-lib]', view).forEach((b) => (b.onclick = () => { libFilter = b.dataset.lib; render(); }));
   }
   freshIds = new Set();
@@ -618,6 +619,7 @@ $('#view').addEventListener('click', async (e) => {
   }
   if (act === 'collapse') { expandedId = null; return render(); }
   if (act === 'reply') return openReply(i);
+  if (act === 'prep') return i.prep ? (expandedId = i.id, render()) : runPrep(i, el);
   if (act === 'kit') return openKit(i);
   if (act === 'fu-copy') return copy(`Subject: ${i.followup.subject}\n\n${i.followup.body}`, 'Follow-up copied');
   if (act === 'fu-mail') { location.href = `mailto:${encodeURIComponent(i.followup.to || '')}?subject=${encodeURIComponent(i.followup.subject || '')}&body=${encodeURIComponent(i.followup.body || '')}`; return; }
@@ -703,6 +705,7 @@ async function logEvent(i, type, { note, stageOnly } = {}) {
   const ev = EVENTS[type]; if (!ev) return;
   i.timeline = [...(i.timeline || []), { at: new Date().toISOString(), type, note: note || '' }];
   if (ev.stage) i.stage = ev.stage;
+  if (type === 'interview' && aiOn() && !i.prep) setTimeout(() => runPrep(i), 50);
   i.next_action = ev.next; i.by = 'me';
   i.due = ev.due == null ? null : addDays(ev.due);
   if (type === 'applied') i.applied_at = i.applied_at || new Date().toISOString();
@@ -1285,7 +1288,9 @@ function openReply(i) {
   openSheet(`<h3 class="sheet-title">${esc(i.text || i.title)}</h3>
     <p class="sheet-note">${esc(r.where || '')}${r.pain ? ' · ' + esc(r.pain) : ''}</p>
     <textarea id="rp-text" class="rp-text" placeholder="Write your reply">${esc(i.reply_draft ?? r.helpful_reply ?? '')}</textarea>
+    ${aiOn() ? '<button class="linkish rp-ai" id="rp-ai">Read the thread and rewrite</button>' : ''}
     <div class="row"><button class="btn ghost" id="rp-done">${i.replied_at ? 'Replied ✓' : 'Mark replied'}</button><button class="btn do" id="rp-go">Copy & open thread</button></div>`, (b) => {
+    if ($('#rp-ai', b)) $('#rp-ai', b).onclick = async () => { const x = $('#rp-ai', b); x.disabled = true; x.innerHTML = '<span class="thinking">Reading the thread</span>'; try { const r = await api(`/api/items/${i.id}/reply`, { method: 'POST', body: JSON.stringify({ draft: $('#rp-text', b).value }) }); $('#rp-text', b).value = r.reply; i.reply_draft = r.reply; store.put(i); x.textContent = r.angle || 'Rewritten'; } catch (e) { toast(e.message); x.disabled = false; x.textContent = 'Read the thread and rewrite'; } };
     const ta = $('#rp-text', b); let t;
     const keep = () => { i.reply_draft = ta.value; return store.put(i); };
     ta.oninput = () => { clearTimeout(t); t = setTimeout(keep, 700); };
@@ -1332,7 +1337,7 @@ function rowCard(i, idx) {
     i.review ? `<span class="src">fit ${i.review.fit_score}</span>` : '',
     i.plan?.steps?.length ? `<span class="src">plan ${(i.plan_done || []).length}/${i.plan.steps.length}</span>` : '',
     i.blog ? '<span class="src">blog</span>' : '',
-    i.kit ? '<span class="rflag">apply pack ready</span>' : '',
+    i.prep ? '<span class="rflag">prep ready</span>' : i.kit ? '<span class="rflag">apply pack ready</span>' : '',
     i.studio ? `<span class="rflag">${esc(i.studio.intent === 'idea' ? 'idea: ' + i.studio.verdict : i.studio.ask)}</span>` : '',
   ].join('');
   return `<article class="card row" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.03}s">
@@ -1481,6 +1486,34 @@ async function openAutofill() {
     $('#ff-copy', b).onclick = () => copy(code, 'Copied');
     const bm = $('#ff-bm', b); if (bm) bm.setAttribute('href', code);
   });
+}
+
+/* ================= small helpers: limits, first run, interview prep ================= */
+const shortErr = (errs) => { const t = [].concat(errs || []).join(' · '); return /quota|daily ai limit/i.test(t) ? 'Daily AI limit reached. Retrying later.' : t.length > 140 ? t.slice(0, 137) + '…' : t; };
+function aiBanner() {
+  const hit = items.some((i) => /quota|daily ai limit/i.test((i.enrich?.errors || []).join(' ')) && Date.now() - Date.parse(i.enrich.at || 0) < 864e5);
+  if (!hit) return '';
+  return `<div class="aiban">Today's free AI limit is used up. Orbit retries by itself.${server?.owner ? ' <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Turn on billing</a> to remove the limit.' : ''}</div>`;
+}
+function startHere() {
+  if (!useApi() || items.length >= 4 || LS.get('desk.started', false)) return '';
+  const steps = [['save', 'Save your first link', 'A reel, a job post, an article', items.length > 0], ['resume', 'Add your resume', 'Job reviews and tailored resumes use it', false], ['radar', 'Set up your radar', 'Find people who need what you do', !!radarProfile], ['push', 'Turn on notifications', 'Your 9am brief and reminders', LS.get('desk.push', false)]];
+  return `<section class="start"><b>Start here</b>${steps.map(([k, t, d, done]) => `<button class="st ${done ? 'done' : ''}" data-start="${k}"><span class="st-c"></span><span><span class="st-t">${t}</span><span class="st-d">${d}</span></span></button>`).join('')}</section>`;
+}
+function prepBlock(i) {
+  const p = i.prep; if (!p) return i._prepBusy ? '<section class="agent-block"><span class="thinking">Researching the company and preparing answers</span></section>' : '';
+  return `<details class="agent-block prep" open><summary><span class="plabel">Interview prep</span></summary>
+    ${p.company?.length ? `<b class="ih">The company</b><ul class="ssteps">${p.company.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <b class="ih">Likely questions</b>${p.questions.map((q) => `<details class="pq"><summary>${esc(q.q)}</summary><p>${esc(q.answer)}</p></details>`).join('')}
+    <b class="ih">Ask them</b><ul class="ssteps">${p.ask_them.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${p.watch_out?.length ? `<b class="ih">Be ready for</b><ul class="ssteps">${p.watch_out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <b class="ih">Day before</b><ul class="ssteps">${p.day_before.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${p.sources?.length ? `<p class="src">Sources: ${p.sources.map(esc).join(', ')}</p>` : ''}</details>`;
+}
+async function runPrep(i, btn) {
+  i._prepBusy = true; expandedId = i.id; render();
+  try { i.prep = await api(`/api/items/${i.id}/prep`, { method: 'POST' }); toast('Interview prep ready.'); }
+  catch (x) { toast(x.message); } finally { i._prepBusy = false; render(); }
 }
 
 /* ================= boot ================= */

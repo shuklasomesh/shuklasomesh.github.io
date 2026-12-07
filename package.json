@@ -12,7 +12,7 @@
     "new": "node build.mjs new",
     "serve": "node serve.mjs",
     "test": "node --test test/orbit-triage.test.mjs",
-    "test:server": "node --test orbit-server/test/server.test.mjs orbit-server/test/gemini-only.test.mjs",
+    "test:server": "node --test orbit-server/test/server.test.mjs orbit-server/test/gemini-only.test.mjs orbit-server/test/ai-fallback.test.mjs",
     "orbit": "node orbit-server/server.mjs",
     "test:worker": "node --import ./orbit-server/test/shim/register.mjs --test orbit-server/test/worker.test.mjs"
   }

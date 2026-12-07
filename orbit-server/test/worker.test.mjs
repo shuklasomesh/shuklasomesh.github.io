@@ -33,6 +33,8 @@ function claude(b) {
     { type: 'email_draft', title: 'Email the founder', detail: '', url: '', text: '', to: 'founder@acme.example', subject: 'Backend role', body: 'Hi,...', in_days: -1 },
   ] };
   if (sys.includes('tailor a developer')) return { headline: 'Backend Engineer', summary: 'Backend developer, 671 tests.', skills: [{ label: 'Backend', items: 'Java' }], experience: [{ id: 'e1', bullets: ['Wrote 671 backend tests'] }], project_order: ['p1'], projects: [], notes: ['ok'] };
+  if (sys.includes('interview coach')) return { company: ['Acme builds order tools for shops'], questions: [{ q: 'Tell me about payments work', answer: 'At Saffroot I built...' }], ask_them: ['What does success look like in 90 days?'], watch_out: ['Python depth: point to FastAPI work'], day_before: ['Re-read the job post'] };
+  if (sys.includes('Read the whole thread first')) return { reply: user.includes('Use a queue') ? 'Building on the queue idea: add an idempotency key per order...' : 'Generic reply', angle: 'Adds the missing idempotency step' };
   if (sys.includes('They saved something')) return { title: 'Build: graph playlist app', output: 'Build a web app that lists graph database lessons. Stack: Next.js + Postgres. Screens: list, lesson, progress.', steps: ['Create the repo', 'Add the lesson list', 'Ship to Vercel'] };
   if (sys.includes('blunt, practical product partner')) return { verdict: 'test first', verdict_reason: 'Schools already use WhatsApp; prove parents reply first.', problem: 'Parents forget school fees.', who: 'Small private schools in India', mvp: ['Fee list upload', 'WhatsApp reminders', 'Paid / unpaid view'], first_steps: ['Call 3 schools today', 'Mock the reminder message'], build_prompt: 'Build a WhatsApp fee reminder bot...', pitch: 'Fee reminders on WhatsApp, so schools stop chasing parents.', search_phrases: ['school fee reminder', 'parents forget fees'] };
   if (sys.includes('Read this website')) return { name: 'Acme Automations', offering: 'Automates WhatsApp orders into spreadsheets for small shops', audience: 'Small shop owners', categories: ['Automation', 'Data & spreadsheets', 'Not a category'], phrases: ['orders on WhatsApp', 'copying orders into a spreadsheet'], subreddits: ['r/smallbusiness', 'ecommerce'] };
@@ -73,6 +75,7 @@ before(async () => {
     if (u.startsWith('https://cdn.example/v.mp4')) return new Response('reel-video-bytes', { headers: { 'content-type': 'video/mp4' } });
     if (u.startsWith('https://good.example/')) return html('<title>ok</title>');
     if (u.startsWith('https://dead.example/')) return new Response('gone', { status: 404 });
+    if (u === 'https://hn.algolia.com/api/v1/items/4242') return new Response(JSON.stringify({ title: 'Ask HN: orders get booked twice', text: 'Our webhook retries double-book orders', children: [{ text: 'Use a queue', children: [] }] }), { headers: { 'content-type': 'application/json' } });
     if (u === 'https://acme-auto.example/') return html('<title>Acme Automations</title><main>We turn WhatsApp orders into a spreadsheet automatically.</main>');
     if (u.startsWith('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts')) return new Response(JSON.stringify({ posts: [{ uri: 'at://did:plc:x/app.bsky.feed.post/3kabc', author: { handle: 'shop.bsky.social' }, record: { text: 'I copy every WhatsApp order into a spreadsheet by hand. Is there a tool?' }, likeCount: 3, replyCount: 2, indexedAt: new Date().toISOString() }] }), { headers: { 'content-type': 'application/json' } });
     if (u.startsWith('https://api.github.com/search/issues')) return new Response(JSON.stringify({ items: [{ html_url: 'https://github.com/acme/shop/issues/7', title: 'Import orders from WhatsApp', body: 'We need this', comments: 4, created_at: new Date().toISOString(), repository_url: 'https://api.github.com/repos/acme/shop' }] }), { headers: { 'content-type': 'application/json' } });
@@ -317,6 +320,7 @@ test('push: only real push services; messages are encrypted and signed so the ph
 
 test('apply kit: review and tailored resume in one call, reused after that', async () => {
   await call('PUT', '/api/items/job-kit-001', { url: '', text: 'We are hiring a backend engineer, Java and Postgres, remote.', title: 'Backend engineer at Acme', kind: 'job', stage: 'saved', status: 'next', created_at: new Date().toISOString() });
+  await settle(); // the background run may already have made the apply pack
   const a = await call('POST', '/api/items/job-kit-001/kit', {});
   assert.equal(a.status, 200, JSON.stringify(a.body));
   assert.equal(a.body.review.verdict, 'apply'); assert.match(a.body.resume_version, /^v[0-9a-f]{12}$/);
@@ -423,8 +427,8 @@ test('Gmail by Google sign-in: Connect → Allow → connected; starred mail com
 
 test('repair: a stuck "reviewing" clears; a lead with no review gets one; nothing loops', async () => {
   const old = new Date(Date.now() - 3600e3).toISOString();
-  await call('PUT', '/api/items/stuck-rev-01', { title: 'Stuck lead', kind: 'lead', status: 'next', text: 'We are hiring a backend engineer, Java and Postgres, remote, apply now.', created_at: old });
-  await call('PUT', '/api/items/no-rev-0001', { title: 'Lead without review', kind: 'lead', status: 'next', text: 'We are hiring a backend engineer, Java and Postgres, remote, apply now.', created_at: new Date().toISOString() });
+  await call('PUT', '/api/items/stuck-rev-01', { title: 'Stuck lead', kind: 'lead', status: 'next', text: 'hiring', created_at: old });
+  await call('PUT', '/api/items/no-rev-0001', { title: 'Lead without review', kind: 'lead', status: 'next', text: 'hiring', created_at: new Date().toISOString() });
   await db.prepare("UPDATE items SET data = json_set(data, '$.enrich', json('{\"status\":\"reviewing\",\"at\":\"" + old + "\"}'), '$.review', json('{\"verdict\":\"apply\"}')) WHERE id = 'stuck-rev-01'").run();
   await db.prepare("UPDATE items SET data = json_set(data, '$.enrich', json('{\"status\":\"done\"}')) WHERE id = 'no-rev-0001'").run();
   const { repair } = await import('../agent.mjs');
@@ -551,4 +555,26 @@ test('jobs: saving a hiring post makes the apply pack on its own', async () => {
   await settle();
   const it = (await call('GET', '/api/items/job-auto-01')).body;
   assert.ok(it.review, 'reviewed'); assert.equal(it.kit?.auto, true, 'apply pack made'); assert.match(it.kit.resume_version, /^v/);
+});
+
+test('typed notes get AI filing too (not only links)', async () => {
+  await call('PUT', '/api/items/note-ai-0001', { title: 'idea', kind: 'note', text: 'I want to add two things to orbit: radar for companies and a build prompt for reels', created_at: new Date().toISOString() });
+  await settle();
+  const it = (await call('GET', '/api/items/note-ai-0001')).body;
+  assert.ok(it.enrich?.ai, 'filed by the AI'); assert.equal(it.enrich.status, 'done');
+});
+
+test('interview prep: questions answered from the resume, things to ask, checklist', async () => {
+  const r = await call('POST', '/api/items/job-kit-001/prep');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.questions[0].q, 'Tell me about payments work'); assert.equal(r.body.ask_them.length, 1);
+  assert.ok((await call('GET', '/api/items/job-kit-001')).body.prep);
+});
+
+test('radar reply: reads the whole thread first, then writes', async () => {
+  await call('PUT', '/api/items/hn-thread-01', { url: 'https://news.ycombinator.com/item?id=4242', text: 'Ask HN: orders get booked twice', title: 'x', kind: 'pain', created_at: new Date().toISOString() });
+  const r = await call('POST', '/api/items/hn-thread-01/reply', { draft: '' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.reply, /Building on the queue idea/, 'it saw the existing comment'); assert.equal(r.body.read_thread, false, 'short thread flag is honest');
+  await settle();
 });

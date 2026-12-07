@@ -707,3 +707,20 @@ details.sources > summary { color: var(--muted); font-size: .82rem; cursor: poin
 .cs { font: 600 .72rem var(--f-mono); color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
 .cs.on { color: var(--good); }
 .ff-who { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: .9rem; margin: 6px 0 10px; }
+
+/* limits, first run, prep */
+.aiban { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); font-size: .88rem; }
+.aiban a { color: var(--accent); font-weight: 600; }
+.start { display: grid; gap: 6px; margin: 0 0 12px; }
+.start > b { font: 600 .7rem var(--f-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.st { display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
+.st > span:last-child { display: grid; gap: 2px; }
+.st-t { font-weight: 600; } .st-d { font-size: .82rem; color: var(--muted); }
+.st-c { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); flex: none; }
+.st.done { opacity: .55; } .st.done .st-c { background: var(--good); border-color: var(--good); }
+.prep > summary { cursor: pointer; list-style: none; }
+.pq { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.pq > summary { cursor: pointer; font-weight: 500; font-size: .92rem; }
+.pq p { margin: 6px 0 2px; font-size: .9rem; color: var(--ink-2); line-height: 1.5; }
+.rp-ai { display: block; margin: 8px 0 0; color: var(--accent); font-weight: 600; }
+.start ~ .brief, .start ~ .empty { display: none; }

@@ -169,10 +169,91 @@ export async function studioRoute(ctx, { p, M, uid, json, explain }) {
     if (await limited()) return { status: 429, body: { error: 'AI limit reached for this hour' } };
     const { website } = await json(); return run(() => profileFromSite(ctx, uid, String(website || '')), explain);
   }
-  const m = /^\/api\/items\/([\w-]{8,64})\/(intent|idea|idea-people)$/.exec(p);
+  const m = /^\/api\/items\/([\w-]{8,64})\/(intent|idea|idea-people|prep|reply)$/.exec(p);
   if (!m || M !== 'POST') return null;
   if (await limited()) return { status: 429, body: { error: 'AI limit reached for this hour' } };
   if (m[2] === 'intent') { const { intent } = await json(); return run(() => runIntent(ctx, uid, m[1], intent), explain); }
   if (m[2] === 'idea') return run(() => ideaStudio(ctx, uid, m[1]), explain);
+  if (m[2] === 'prep') return run(() => interviewPrep(ctx, uid, m[1]), explain);
+  if (m[2] === 'reply') { const { draft } = await json(); return run(() => draftReply(ctx, uid, m[1], { draft }), explain); }
   return run(() => ideaPeople(ctx, uid, m[1]), explain);
+}
+
+/* ---------------- interview prep: company research (Google), likely questions answered from your resume ---------------- */
+const PREP_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['company', 'questions', 'ask_them', 'watch_out', 'day_before'],
+  properties: {
+    company: { type: 'array', items: { type: 'string' } },
+    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['q', 'answer'], properties: { q: { type: 'string' }, answer: { type: 'string' } } } },
+    ask_them: { type: 'array', items: { type: 'string' } }, watch_out: { type: 'array', items: { type: 'string' } }, day_before: { type: 'array', items: { type: 'string' } },
+  },
+};
+export async function interviewPrep(ctx, uid, id) {
+  const { repo, cfg } = ctx;
+  if (!hasAI(cfg)) throw fail(501, 'This needs the AI key on the server.');
+  const item = await repo.get(uid, id); if (!item) throw fail(404, 'not found');
+  const rv = item.review || {}; const role = rv.role || item.title; const company = rv.company || item.enrich?.author || '';
+  let research = '', sources = [];
+  if (cfg.geminiKey && company) {
+    try {
+      const r = await geminiSearch(cfg, `Use Google Search. For a candidate interviewing for "${role}" at "${company}": what the company does, its size and funding, its main product and customers, news from the last six months, its tech stack, and anything public about its interview process. 8-12 short factual lines. Say "unknown" rather than guess.`);
+      research = clip(r.text, 4000); sources = [...new Set(r.chunks.map((c) => c.title).filter(Boolean))].slice(0, 6);
+    } catch (e) { ctx.log?.('prep search: ' + e.message); }
+  }
+  const resume = await resumeOf(repo, uid).catch(() => null);
+  const out = await claudeJSON(cfg, {
+    tier: 'main', effort: 'low', schema: PREP_SCHEMA,
+    system: `You are an interview coach. Prepare the candidate for this interview.
+company: 4-8 lines worth knowing, only from the research given (none if there is none).
+questions: the 8 most likely questions for this role and company, each with an answer in the candidate's voice built ONLY from facts in their resume (STAR shape for behavioural ones; say what to emphasise if the resume is thin). Never invent experience.
+ask_them: 4 sharp questions to ask the interviewer. watch_out: gaps or red flags to be ready for, with how to handle each. day_before: a short checklist.`,
+    content: JSON.stringify({ role, company, job: clip([item.enrich?.page_text, item.enrich?.caption, item.text].filter(Boolean).join('\n'), 5000), review: rv, research, resume: resume ? { headline: resume.headline, summary: resume.summary, skills: resume.skills, experience: resume.experience, projects: resume.projects } : null }),
+  });
+  const prep = { ...out, sources, at: new Date().toISOString() };
+  await repo.patchServer(uid, id, { prep });
+  return prep;
+}
+
+/* ---------------- radar replies written after reading the whole thread ---------------- */
+async function threadText(cfg, url) {
+  const u = new URL(url); const get = (x, h = {}) => fetch(x, { headers: { 'user-agent': 'orbit', accept: 'application/json', ...h }, signal: AbortSignal.timeout(15000) }).then((r) => (r.ok ? r.json() : null));
+  const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  if (u.hostname === 'news.ycombinator.com') {
+    const j = await get(`https://hn.algolia.com/api/v1/items/${u.searchParams.get('id')}`); if (!j) return '';
+    const flat = []; const walk = (n, d = 0) => { for (const c of n.children || []) { if (flat.length >= 20) return; if (c.text) flat.push(`${'  '.repeat(d)}- ${strip(c.text).slice(0, 500)}`); walk(c, d + 1); } }; walk(j);
+    return `${j.title}\n${strip(j.text)}\n\nReplies:\n${flat.join('\n')}`;
+  }
+  const gh = u.hostname === 'github.com' && u.pathname.match(/^\/([^/]+)\/([^/]+)\/issues\/(\d+)/);
+  if (gh) {
+    const h = cfg.githubToken ? { authorization: 'Bearer ' + cfg.githubToken } : {};
+    const [is, cs] = await Promise.all([get(`https://api.github.com/repos/${gh[1]}/${gh[2]}/issues/${gh[3]}`, h), get(`https://api.github.com/repos/${gh[1]}/${gh[2]}/issues/${gh[3]}/comments?per_page=15`, h)]);
+    return is ? `${is.title}\n${clip(is.body, 2500)}\n\nComments:\n${(cs || []).map((c) => '- ' + clip(c.body, 500)).join('\n')}` : '';
+  }
+  if (u.hostname === 'lobste.rs') {
+    const j = await get(url.replace(/\/?$/, '.json')); if (!j) return '';
+    return `${j.title}\n${strip(j.description)}\n\nComments:\n${(j.comments || []).slice(0, 20).map((c) => '- ' + clip(c.comment_plain || strip(c.comment), 500)).join('\n')}`;
+  }
+  const bs = u.hostname === 'bsky.app' && u.pathname.match(/^\/profile\/([^/]+)\/post\/([\w]+)/);
+  if (bs) {
+    const j = await get(`https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?uri=${encodeURIComponent(`at://${bs[1]}/app.bsky.feed.post/${bs[2]}`)}&depth=2`); const t = j?.thread; if (!t) return '';
+    return `${t.post?.record?.text || ''}\n\nReplies:\n${(t.replies || []).slice(0, 15).map((r) => '- ' + clip(r.post?.record?.text, 400)).join('\n')}`;
+  }
+  const page = await readLink(url, { fetchImpl: cfg.fetchImpl || fetch, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost });
+  return clip([page.title, page.description, page.page_text].filter(Boolean).join('\n'), 8000);
+}
+const REPLY_SCHEMA = { type: 'object', additionalProperties: false, required: ['reply', 'angle'], properties: { reply: { type: 'string' }, angle: { type: 'string' } } };
+export async function draftReply(ctx, uid, id, { draft } = {}) {
+  const { repo, cfg } = ctx;
+  if (!hasAI(cfg)) throw fail(501, 'This needs the AI key on the server.');
+  const item = await repo.get(uid, id); if (!item?.url) throw fail(404, 'not found');
+  const thread = await threadText(cfg, item.url).catch(() => '') || clip(item.enrich?.caption || item.text, 3000);
+  const who = (await radarFor(repo, uid)).profile || (await ctx.profileFor(uid));
+  const out = await claudeJSON(cfg, {
+    tier: 'main', effort: 'low', schema: REPLY_SCHEMA,
+    system: `You write a reply to an online thread for ${who}. Read the whole thread first.
+Answer the person's actual question with specific, practical steps. Do not repeat what others already said; add what is missing. Sound like a helpful practitioner, not a salesperson: no pitch, no links, no "DM me". Match the place (Hacker News: terse and technical; Reddit and forums: friendly; GitHub: precise). 60-160 words.
+If they wrote a draft, improve it and keep their voice. angle: one line on why this reply stands out in the thread.`,
+    content: JSON.stringify({ where: item.enrich?.radar?.where || item.source, title: item.text || item.title, thread: clip(thread, 9000), their_draft: clip(draft, 2000) }),
+  });
+  return { reply: clip(out.reply, 3000), angle: clip(out.angle, 200), read_thread: thread.length > 200 };
 }

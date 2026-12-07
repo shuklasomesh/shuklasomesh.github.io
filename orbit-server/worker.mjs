@@ -75,7 +75,7 @@ function setup(env) {
     for (const t of triage(raw)) {
       const item = { id: crypto.randomUUID(), ...t, source: source === 'voice' || t.source === 'manual' ? source : t.source, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
       await repo.insertServer(uid, item);
-      if (item.url) await enqueue(uid, item.id);
+      if (item.url || (hasAI(cfg) && String(item.text || '').trim().length > 12)) await enqueue(uid, item.id);
       out.push(item);
     }
     return out;
@@ -213,7 +213,7 @@ export default {
         if (!(await repo.get(uid, m[1])) && (await repo.count(uid)) >= MAX_ITEMS) return fail(409, 'item limit reached');
         const r = await repo.putFromClient(uid, m[1], body);
         if (!r.ok) return fail(r.status, 'id is taken');
-        if (r.created && r.data.url) await enqueue(uid, m[1]);
+        if (r.created && (r.data.url || (hasAI(cfg) && String(r.data.text || '').trim().length > 12))) await enqueue(uid, m[1]);
         return send(200, { ok: true, item: r.data });
       }
       if (m && !m[2] && M === 'GET') { const it = await repo.get(uid, m[1]); return it ? send(200, it) : fail(404, 'not found'); }

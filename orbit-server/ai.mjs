@@ -41,6 +41,7 @@ export function explainAIError(e) {
   const name = e?.constructor?.name || '';
   if (e instanceof NoAI) return { status: 501, error: e.message };
   if (name === 'AuthenticationError' || e?.status === 401) return { status: 500, error: 'The API key was rejected' };
+  if (e?.quota) return { status: 429, error: e.message };
   if (name === 'RateLimitError' || e?.status === 429) return { status: 429, error: 'The AI is rate limited, try again in a minute' };
   return { status: e?.status && e.status >= 400 && e.status < 600 ? e.status : 502, error: e?.message || 'AI request failed' };
 }
@@ -71,6 +72,8 @@ export async function geminiModel(cfg, family = 'flash') {
   if (!ok.length && family === 'flash') throw Object.assign(new Error('no Gemini Flash model available'), { status: 502 });
   cfg._gemModels[family] = ok[0] || null;
   cfg._gemModels[family + 'All'] = ok;
+  // lighter models have their own daily quota: last resorts when the others are used up
+  cfg._gemModels.liteAll ??= cfg._gemList.filter((n) => /flash-lite/.test(n) && !/tts|image|live|audio|preview|exp/.test(n)).sort((a, b) => { const [x, y] = [ver(a), ver(b)]; for (let i = 0; i < 2; i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0); return 0; });
   return cfg._gemModels[family];
 }
 
@@ -79,9 +82,10 @@ async function geminiChain(cfg, family) {
   const flash = await geminiModel(cfg, 'flash');
   const flashes = cfg.geminiModel ? [cfg.geminiModel] : (cfg._gemModels.flashAll || [flash]);
   const pro = family === 'pro' ? await geminiModel(cfg, 'pro').catch(() => null) : null;
-  return [...new Set([pro, ...flashes.slice(0, 2)].filter(Boolean))];
+  return [...new Set([pro, ...flashes.slice(0, 4), ...(cfg._gemModels.liteAll || []).slice(0, 2)].filter(Boolean))];
 }
-const BUSY = (e) => [429, 500, 502, 503, 504].includes(e.status) || /high demand|overloaded|unavailable|try again/i.test(e.message || '');
+const BUSY = (e) => e.status === 429 || e.status >= 500 || /high demand|overloaded|unavailable|try again/i.test(e.message || '');
+const QUOTA = (e) => e?.status === 429 || /quota|rate.?limit|exceeded/i.test(e?.message || '');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function geminiJSON(cfg, parts, schema, { system, family = 'flash', thinking = 'low' } = {}) {
@@ -120,7 +124,8 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash',
       }
     }
   }
-  throw Object.assign(last || new Error('Gemini is busy'), { status: last?.status === 429 ? 429 : 503, message: 'Gemini is busy right now; Orbit retried and will try again later. (' + (last?.message || '') + ')' });
+  if (QUOTA(last)) throw Object.assign(last, { status: 429, quota: true, message: 'Daily AI limit reached (free Gemini plan). Retrying later.' });
+  throw Object.assign(last || new Error('Gemini is busy'), { status: 503, message: 'Gemini is busy right now. Retrying later.' });
 }
 
 /* JSON Schema (the shape the prompts use) -> the schema format Gemini accepts. */

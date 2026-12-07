@@ -13,6 +13,7 @@ import { triage } from '../site/static/orbit/triage.js';
 import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
 import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
 import { googleCallback, googleReady } from './google.mjs';
+import { studioRoute, autoApplyPack, runIntent, radarFor } from './studio.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
 
@@ -91,7 +92,7 @@ function setup(env) {
 export class EnrichFlow extends WorkflowEntrypoint {
   async run(event, step) {
     const { uid, id } = event.payload;
-    const { steps } = setup(this.env);
+    const { steps, agent, repo } = setup(this.env);
     const info = await step.do('read the link', () => steps.read(uid, id));
     if (!info) return;
     const tErr = await step.do('transcribe', { retries: { limit: 1, delay: '15 seconds' }, timeout: '6 minutes' }, () => steps.transcribe(uid, id, info));
@@ -99,6 +100,8 @@ export class EnrichFlow extends WorkflowEntrypoint {
     const rErr = f.review
       ? await step.do('review the job', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.review(uid, id); return []; } catch (e) { return ['Review: ' + e.message]; } })
       : [];
+    if (f.review) await step.do('make the apply pack', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await autoApplyPack(agent, uid, id); } catch (e) { console.log('apply pack: ' + e.message); } return true; });
+    await step.do('do what they asked', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.intent && !it.studio) { try { await runIntent(agent, uid, id, it.intent); } catch (e) { console.log('intent: ' + e.message); } } return true; });
     const pErr = await step.do('plan the next steps', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.plan(uid, id); return []; } catch (e) { return ['Plan: ' + e.message]; } });
     await step.do('finish', () => steps.finish(uid, id, [...info.errors, ...tErr, ...f.errors, ...rErr, ...pErr]));
   }
@@ -195,6 +198,8 @@ export default {
       ctx.waitUntil((async () => { const ls = await repo.getSetting(uid, 'last_seen', null); if (!ls || Date.now() - Date.parse(ls) > 15 * 60_000) await repo.setSetting(uid, 'last_seen', new Date().toISOString()); })().catch(() => {}));
       const aiLimited = async () => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000); // others share the owner's Gemini key
 
+      const sr = await studioRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
+      if (sr) return send(sr.status, sr.body);
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
       if (ar) return send(ar.status, ar.body);
 
@@ -312,7 +317,8 @@ export default {
       if (p === '/api/radar/scan' && M === 'POST') {
         if (await repo.limited('radar:' + uid, 6, 60 * 60_000)) return fail(429, 'radar limit reached for this hour');
         return aiCall(async () => {
-          const r = await scanRadar({ cfg, repo, uid, profile: await profileFor(uid), settings: await repo.getSetting(uid, 'radar', {}) });
+          const rf = await radarFor(repo, uid);
+          const r = await scanRadar({ cfg, repo, uid, profile: rf.profile || (await profileFor(uid)), settings: rf.settings });
           return { added: r.added.length, checked: r.checked, errors: r.errors, by_source: r.bySource };
         });
       }

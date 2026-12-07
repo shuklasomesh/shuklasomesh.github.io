@@ -33,6 +33,10 @@ function claude(b) {
     { type: 'email_draft', title: 'Email the founder', detail: '', url: '', text: '', to: 'founder@acme.example', subject: 'Backend role', body: 'Hi,...', in_days: -1 },
   ] };
   if (sys.includes('tailor a developer')) return { headline: 'Backend Engineer', summary: 'Backend developer, 671 tests.', skills: [{ label: 'Backend', items: 'Java' }], experience: [{ id: 'e1', bullets: ['Wrote 671 backend tests'] }], project_order: ['p1'], projects: [], notes: ['ok'] };
+  if (sys.includes('They saved something')) return { title: 'Build: graph playlist app', output: 'Build a web app that lists graph database lessons. Stack: Next.js + Postgres. Screens: list, lesson, progress.', steps: ['Create the repo', 'Add the lesson list', 'Ship to Vercel'] };
+  if (sys.includes('blunt, practical product partner')) return { verdict: 'test first', verdict_reason: 'Schools already use WhatsApp; prove parents reply first.', problem: 'Parents forget school fees.', who: 'Small private schools in India', mvp: ['Fee list upload', 'WhatsApp reminders', 'Paid / unpaid view'], first_steps: ['Call 3 schools today', 'Mock the reminder message'], build_prompt: 'Build a WhatsApp fee reminder bot...', pitch: 'Fee reminders on WhatsApp, so schools stop chasing parents.', search_phrases: ['school fee reminder', 'parents forget fees'] };
+  if (sys.includes('Read this website')) return { name: 'Acme Automations', offering: 'Automates WhatsApp orders into spreadsheets for small shops', audience: 'Small shop owners', categories: ['Automation', 'Data & spreadsheets', 'Not a category'], phrases: ['orders on WhatsApp', 'copying orders into a spreadsheet'], subreddits: ['r/smallbusiness', 'ecommerce'] };
+  if (sys.includes('look for business problems')) { const posts = JSON.parse(user.replace(/^"|"$/g, '').replace(/\\"/g, '"')); return { results: posts.map((p) => ({ index: p.index, relevant: true, pain: 'Pain: ' + p.title, who: 'someone', severity: 2, how_i_would_solve: 'automate it', blog_title: 'How to ' + p.title, blog_outline: ['a'], helpful_reply: 'Try this', tags: ['x'] })) }; }
   if (sys.includes('polite follow-up')) return { subject: 'Following up on the Backend Engineer role', body: 'Hi, checking in on my application for the Backend Engineer role. Happy to share more.' };
   if (sys.includes('practical blog post')) return { title: 'How to stop double charges from webhook retries', description: 'A practical guide to idempotent payment webhooks.', slug: 'Stop Double Charges!', series: 'backend', tags: ['webhooks', 'payments'], body: '## The problem\n\n' + 'Payment providers retry webhooks. '.repeat(30) + '\n\n## FAQ\n\n### Why do retries happen?\n\nNetworks fail.' };
   return { error: 'unknown' };
@@ -69,6 +73,10 @@ before(async () => {
     if (u.startsWith('https://cdn.example/v.mp4')) return new Response('reel-video-bytes', { headers: { 'content-type': 'video/mp4' } });
     if (u.startsWith('https://good.example/')) return html('<title>ok</title>');
     if (u.startsWith('https://dead.example/')) return new Response('gone', { status: 404 });
+    if (u === 'https://acme-auto.example/') return html('<title>Acme Automations</title><main>We turn WhatsApp orders into a spreadsheet automatically.</main>');
+    if (u.startsWith('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts')) return new Response(JSON.stringify({ posts: [{ uri: 'at://did:plc:x/app.bsky.feed.post/3kabc', author: { handle: 'shop.bsky.social' }, record: { text: 'I copy every WhatsApp order into a spreadsheet by hand. Is there a tool?' }, likeCount: 3, replyCount: 2, indexedAt: new Date().toISOString() }] }), { headers: { 'content-type': 'application/json' } });
+    if (u.startsWith('https://api.github.com/search/issues')) return new Response(JSON.stringify({ items: [{ html_url: 'https://github.com/acme/shop/issues/7', title: 'Import orders from WhatsApp', body: 'We need this', comments: 4, created_at: new Date().toISOString(), repository_url: 'https://api.github.com/repos/acme/shop' }] }), { headers: { 'content-type': 'application/json' } });
+    if (u.startsWith('https://lobste.rs/t/ask.json')) return new Response(JSON.stringify([{ title: 'Ask: how do you track client invoices?', comments_url: 'https://lobste.rs/s/abc/ask', description_plain: 'Spreadsheets are failing me', score: 5, comment_count: 9, created_at: new Date().toISOString() }]), { headers: { 'content-type': 'application/json' } });
     if (u === 'https://example.com/') return html('<title>Example Domain</title><main>Example</main>');
     if (u.startsWith('https://www.youtube.com/oembed')) return new Response(JSON.stringify({ title: 'Me at the zoo', author_name: 'jawed' }), { headers: { 'content-type': 'application/json' } });
     if (u.startsWith('https://hn.algolia.com/')) return new Response(JSON.stringify({ hits: [{}, {}] }), { headers: { 'content-type': 'application/json' } });
@@ -503,4 +511,44 @@ test('users page: the owner sees accounts and activity counts; nobody else can',
     const t2 = (await call('POST', '/api/login', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '7.7.8.1' })).body.token;
     assert.equal((await call('GET', '/api/admin/users', undefined, t2)).status, 403);
   } finally { delete env.ORBIT_SIGNUP; }
+});
+
+test('intents: "build it" on a saved reel gives a ready prompt and steps', async () => {
+  const r = await call('POST', '/api/items/reel-00001/intent', { intent: 'build' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.intent, 'build'); assert.match(r.body.output, /Stack/); assert.equal(r.body.steps.length, 3);
+  assert.equal((await call('GET', '/api/items/reel-00001')).body.studio.title, 'Build: graph playlist app');
+  const c = await call('POST', '/api/items/reel-00001/intent', { intent: 'turn this into a 30-day plan' });
+  assert.equal(c.body.intent, 'custom'); assert.equal(c.body.ask, 'turn this into a 30-day plan');
+});
+
+test('idea studio: verdict, MVP, build prompt, pitch', async () => {
+  await call('PUT', '/api/items/idea-studio-1', { title: 'WhatsApp bot for school fee reminders', kind: 'idea', text: 'idea: WhatsApp bot that reminds parents about school fees', status: 'kept', created_at: new Date().toISOString() });
+  const r = await call('POST', '/api/items/idea-studio-1/idea');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.verdict, 'test first'); assert.equal(r.body.mvp.length, 3); assert.match(r.body.build_prompt, /WhatsApp/);
+  assert.ok(Array.isArray(r.body.similar));
+});
+
+test('radar: set up from a website; scans Bluesky, GitHub and Lobsters too; finds use the profile', async () => {
+  const sug = await call('POST', '/api/radar/profile/from-site', { website: 'acme-auto.example' });
+  assert.equal(sug.status, 200, JSON.stringify(sug.body));
+  assert.deepEqual(sug.body.categories, ['Automation', 'Data & spreadsheets'], 'only known categories');
+  assert.deepEqual(sug.body.subreddits, ['smallbusiness', 'ecommerce']);
+  assert.equal((await call('PUT', '/api/radar/profile', sug.body)).status, 200);
+  assert.equal((await call('GET', '/api/radar/profile')).body.profile.name, 'Acme Automations');
+  const r = await call('POST', '/api/radar/scan');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.by_source.bluesky >= 1 && r.body.by_source.github >= 1 && r.body.by_source.lobsters >= 1, JSON.stringify(r.body.by_source));
+  const scan = seen.claude.filter((b) => String(b.system).includes('look for business problems')).at(-1);
+  assert.match(String(scan.system), /Automates WhatsApp orders/, 'the analysis is about what this user offers');
+  const items = (await call('GET', '/api/items')).body;
+  assert.ok(items.some((i) => i.url === 'https://bsky.app/profile/shop.bsky.social/post/3kabc'));
+});
+
+test('jobs: saving a hiring post makes the apply pack on its own', async () => {
+  await call('PUT', '/api/items/job-auto-01', { url: 'https://www.linkedin.com/posts/acme-hiring-2', text: 'https://www.linkedin.com/posts/acme-hiring-2', title: 'post', kind: 'lead', created_at: new Date().toISOString() });
+  await settle();
+  const it = (await call('GET', '/api/items/job-auto-01')).body;
+  assert.ok(it.review, 'reviewed'); assert.equal(it.kit?.auto, true, 'apply pack made'); assert.match(it.kit.resume_version, /^v/);
 });

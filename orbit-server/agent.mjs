@@ -284,7 +284,8 @@ async function userTick(ctx, uid, now) {
   if (!hasAI(cfg)) return [];
   if (s.radar_auto && hm >= '07:00' && hm <= '22:00' && ago('radar_at') >= 3.5 * DAY) {
     await mark('radar_at', now.toISOString());
-    const r = await scanRadar({ cfg, repo, uid, profile: await ctx.profileFor(uid), settings: await repo.getSetting(uid, 'radar', {}) });
+    const { radarFor } = await import('./studio.mjs'); const rf = await radarFor(repo, uid);
+    const r = await scanRadar({ cfg, repo, uid, profile: rf.profile || (await ctx.profileFor(uid)), settings: rf.settings });
     if (r.added.length) await notify(ctx, uid, { title: `Radar: ${r.added.length} problem${r.added.length > 1 ? 's' : ''} you could solve`, body: r.added.slice(0, 3).map((i) => '• ' + i.title).join('\n'), url: '/orbit/#radar', tag: 'radar' });
     return ['radar:' + r.added.length];
   }

@@ -1,5 +1,5 @@
 // Pain-point radar: find problems people describe online that the owner can solve, then turn one into a blog post draft.
-// Sources: Reddit, Hacker News, Stack Exchange (Software Recommendations, Web Apps, Super User) and DEV Community.
+// Sources: Reddit, Hacker News, Stack Exchange, DEV, Bluesky, GitHub issues, Lobsters, and the wider web through Google search.
 // Nothing is ever posted automatically. Sized for Cloudflare's free plan (about 50 outside requests per scan).
 import crypto from 'node:crypto';
 import { claudeJSON, geminiSearch } from './ai.mjs';
@@ -10,6 +10,7 @@ export const DEFAULT_RADAR = {
   hn_queries: ['Ask HN how do you', 'Ask HN tool for', 'looking for a developer'],
   stack_sites: ['softwarerecs', 'webapps', 'superuser'],
   dev_tags: ['discuss', 'help'],
+  bluesky: true, github: true, lobsters: true,
   days: 7,
 };
 
@@ -55,7 +56,7 @@ export async function fromWebSearch(cfg, s) {
   const posts = [], errors = [];
   try {
     const subs = s.subreddits.slice(0, 8).map((x) => 'r/' + x).join(', ');
-    const { text, chunks } = await geminiSearch(cfg, `Use Google Search to find 10 to 15 recent posts (the last ${Math.max(7, s.days)} days if possible, otherwise the last few months) on Reddit (${subs}), Indie Hackers, Quora, Stack Overflow or similar forums where one person describes a real problem in their business or work that custom software, an integration, an automation or an AI agent could solve. Phrases that signal this: ${s.queries.slice(0, 8).map((x) => '"' + x + '"').join(', ')}. For each post give url (the exact thread address), title, where (for example r/smallbusiness) and text (2 to 4 sentences of what the person wrote, in their words where possible). Reply with only a JSON array.`);
+    const { text, chunks } = await geminiSearch(cfg, `Use Google Search to find 10 to 15 recent posts (the last ${Math.max(7, s.days)} days if possible, otherwise the last few months) on Reddit (${subs}), Indie Hackers, Quora, Stack Overflow, X (Twitter), LinkedIn, Product Hunt discussions or similar forums where one person describes a real problem in their business or work that custom software, an integration, an automation or an AI agent could solve. Phrases that signal this: ${s.queries.slice(0, 8).map((x) => '"' + x + '"').join(', ')}. For each post give url (the exact thread address), title, where (for example r/smallbusiness) and text (2 to 4 sentences of what the person wrote, in their words where possible). Reply with only a JSON array.`);
     const real = new Map();
     await Promise.all(chunks.slice(0, 12).map(async (c) => {
       try { const r = await fetch(c.uri, { redirect: 'manual', signal: AbortSignal.timeout(10000) }); const loc = r.headers.get('location') || (r.ok ? c.uri : ''); if (loc && !/vertexaisearch|google\.com/.test(new URL(loc).hostname)) real.set(normUrl(loc), loc); } catch { /* skip */ }
@@ -69,6 +70,57 @@ export async function fromWebSearch(cfg, s) {
     }
     if (!posts.length) errors.push(`Web search: ${arr.length ? 'none of the threads could be confirmed' : 'nothing found'}`);
   } catch (e) { errors.push('Web search: ' + e.message); }
+  return { posts, errors };
+}
+
+/* Bluesky: public post search (people describing problems in their own words) */
+export async function fromBluesky(cfg, s) {
+  const posts = [], errors = [];
+  if (s.bluesky === false) return { posts, errors };
+  const since = new Date(Date.now() - s.days * 864e5).toISOString();
+  for (const q of (s.queries || []).slice(0, 3)) {
+    try {
+      const r = await fetch(`${cfg.bskyBase || 'https://public.api.bsky.app'}/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(q)}&limit=25&sort=latest&since=${encodeURIComponent(since)}`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) { errors.push(`Bluesky "${q}": ${r.status}`); if (r.status === 401 || r.status === 403) break; continue; }
+      for (const p of (await r.json()).posts || []) {
+        const rkey = String(p.uri || '').split('/').pop(); const handle = p.author?.handle; if (!rkey || !handle) continue;
+        posts.push({ source: 'bluesky', where: 'Bluesky @' + handle, url: `https://bsky.app/profile/${handle}/post/${rkey}`, title: String(p.record?.text || '').split('\n')[0].slice(0, 140), text: String(p.record?.text || '').slice(0, 1200), score: p.likeCount, comments: p.replyCount, created: p.indexedAt });
+      }
+    } catch (e) { errors.push(`Bluesky "${q}": ${e.message}`); }
+  }
+  return { posts, errors };
+}
+
+/* GitHub issues: people asking for a tool, an integration or a fix */
+export async function fromGitHub(cfg, s) {
+  const posts = [], errors = [];
+  if (s.github === false) return { posts, errors };
+  const day = new Date(Date.now() - Math.max(s.days, 7) * 864e5).toISOString().slice(0, 10);
+  for (const q of (s.queries || []).slice(0, 2)) {
+    try {
+      const r = await fetch(`${cfg.githubApiBase || 'https://api.github.com'}/search/issues?q=${encodeURIComponent(`"${q}" is:issue is:open created:>${day}`)}&sort=created&per_page=15`, { headers: { 'user-agent': 'orbit-radar', accept: 'application/vnd.github+json', ...(cfg.githubToken ? { authorization: 'Bearer ' + cfg.githubToken } : {}) }, signal: AbortSignal.timeout(15000) });
+      if (!r.ok) { errors.push(`GitHub "${q}": ${r.status}`); continue; }
+      for (const it of (await r.json()).items || []) {
+        const repo = String(it.repository_url || '').split('/').slice(-2).join('/');
+        posts.push({ source: 'github', where: 'GitHub ' + repo, url: it.html_url, title: it.title, text: String(it.body || '').slice(0, 1200), score: it.reactions?.total_count, comments: it.comments, created: it.created_at });
+      }
+    } catch (e) { errors.push(`GitHub "${q}": ${e.message}`); }
+  }
+  return { posts, errors };
+}
+
+/* Lobsters: "ask" threads */
+export async function fromLobsters(cfg, s) {
+  const posts = [], errors = [];
+  if (s.lobsters === false) return { posts, errors };
+  try {
+    const r = await fetch(`${cfg.lobstersBase || 'https://lobste.rs'}/t/ask.json`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) errors.push('Lobsters: ' + r.status);
+    else for (const it of (await r.json()).slice(0, 20)) {
+      if (Date.parse(it.created_at) < Date.now() - Math.max(s.days, 14) * 864e5) continue;
+      posts.push({ source: 'lobsters', where: 'Lobsters', url: it.comments_url || it.short_id_url, title: it.title, text: String(it.description_plain || it.description || '').replace(/<[^>]+>/g, ' ').slice(0, 1200), score: it.score, comments: it.comment_count, created: it.created_at });
+    }
+  } catch (e) { errors.push('Lobsters: ' + e.message); }
   return { posts, errors };
 }
 
@@ -141,7 +193,7 @@ const ANALYSIS_SCHEMA = {
 
 export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const s = { ...DEFAULT_RADAR, ...(settings || {}) };
-  const results = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s), fromStackExchange(cfg, s), fromDev(cfg, s), fromWebSearch(cfg, s)]);
+  const results = await Promise.all([fromReddit(cfg, s), fromHN(cfg, s), fromStackExchange(cfg, s), fromDev(cfg, s), fromWebSearch(cfg, s), fromBluesky(cfg, s), fromGitHub(cfg, s), fromLobsters(cfg, s)]);
   const seen = new Set((await repo.list(uid)).map((i) => i.url).filter(Boolean));
   const all = results.flatMap((r) => r.posts);
   const bySource = {}; for (const p of all) bySource[p.source] = (bySource[p.source] || 0) + 1;

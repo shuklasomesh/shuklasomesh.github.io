@@ -31,6 +31,7 @@ import { triage } from '../site/static/orbit/triage.js';
 import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
 import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
 import { googleCallback, googleReady } from './google.mjs';
+import { studioRoute } from './studio.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.join(here, '..', 'site', 'static', 'orbit');
@@ -215,6 +216,8 @@ export function createOrbit(opts = {}) {
       const aiLimited = () => limited(req, 'ai', 150, 60 * 60_000);
 
       const here = (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787');
+      const sr = await studioRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
+      if (sr) return send(res, sr.status, sr.body);
       const ar = await agentRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(res, ar.status, ar.body);
 

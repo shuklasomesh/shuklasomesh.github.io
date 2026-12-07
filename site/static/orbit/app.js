@@ -178,12 +178,14 @@ async function capture(raw) {
   }
   const fresh = [];
   for (const t of made) {
-    const item = { id: uid(), ...t, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
+    const item = { id: uid(), ...t, ...(capIntent ? { intent: capIntent } : {}), status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
     items.unshift(item); fresh.push(item.id);
     await store.put(item);
   }
+  const asked = capIntent; capIntent = null; $$('#cap-intents [data-int]').forEach((x) => x.classList.remove('on'));
+  if (asked && aiOn()) for (const id of fresh) { const it = byId(id); if (it && !it.url) studioRun(it, 'intent', { intent: asked }, (r) => (it.studio = r)); } // links: done after reading
   freshIds = new Set(fresh);
-  if (!['inbox', 'today'].includes(current)) select('inbox'); else render();
+  if (!['inbox', 'today'].includes(current)) select('today'); else render();
   $('#capture').classList.remove('flash'); void $('#capture').offsetWidth; $('#capture').classList.add('flash');
   const r = made.find((m) => m.remind_at);
   const queued = useApi() && fresh.some((id) => outbox.get()[id]);
@@ -290,7 +292,7 @@ let query = '', serverHits = null;
 
 const ICON = {"today":"<path d=\"M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>","inbox":"<path d=\"M4 13l2.5-7h11L20 13v5H4z\"/><path d=\"M4 13h4.5l1 2h5l1-2H20\"/>","jobs":"<rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/>","library":"<path d=\"M5 5h4v14H5zM10 5h4v14h-4z\"/><path d=\"M15.5 5.5l3.4-.8 2.6 13.6-3.4.8z\"/>","radar":"<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M12 12l5.5-5.5\"/>","more":"<circle cx=\"6\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"18\" cy=\"12\" r=\"1.3\"/>"};
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
-const SHORT = { today: 'Today', inbox: 'Inbox', jobs: 'Jobs', radar: 'Radar' };
+const SHORT = { today: 'Today', jobs: 'Jobs', library: 'Library', radar: 'Radar' };
 function buildTabs() {
   const nav = $('#tabs'); $$('button', nav).forEach((b) => b.remove());
   [...TABS, ['more', 'More']].forEach(([k, label]) => {
@@ -302,11 +304,11 @@ function buildTabs() {
   });
 }
 function openMore() {
-  const acct = useApi() && server ? [['gmail', 'Gmail', server.gmail ? 'on' : ''], ['phone', 'Share from phone', ''], ['auto', 'Autopilot', ''], ...(server.owner ? [['users', 'Users', '']] : [])] : [];
+  const acct = useApi() && server ? [['conn', 'Connections', ''], ['auto', 'Autopilot', ''], ...(server.owner ? [['users', 'Users', '']] : [])] : [];
   openSheet(`<div class="sheet-list">${TABS.filter(([k]) => !SHORT[k]).map(([k, l]) => `<button data-go="${k}"><span>${l}</span><b>${items.filter(FILTERS[k]).length || ''}</b></button>`).join('')}</div>
     <div class="sheet-list sl2"><button data-m="resume"><span>Resume</span></button>${acct.map(([k, l, n]) => `<button data-m="${k}"><span>${l}</span><b>${n}</b></button>`).join('')}<button data-m="settings"><span>Settings</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`, (body) => {
     $$('[data-go]', body).forEach((b) => (b.onclick = () => { closeSheet(); select(b.dataset.go); }));
-    $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ resume: () => (location.href = '/orbit/resume.html'), gmail: openGmail, phone: openShortcuts, auto: openAutopilot, users: openUsers, settings: openSettings, lock: () => $('#b-lock').click() })[b.dataset.m](); }));
+    $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ resume: () => (location.href = '/orbit/resume.html'), conn: openConnections, gmail: openGmail, phone: openShortcuts, auto: openAutopilot, users: openUsers, settings: openSettings, lock: () => $('#b-lock').click() })[b.dataset.m](); }));
   });
 }
 function moveInk() {
@@ -390,7 +392,7 @@ function card(i, idx, mode = 'list') {
     ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
     ${radarBody}
     ${mode !== 'board' ? mediaBlock(i) : ''}
-    ${kp}${followBlock(i)}${compact ? '' : planBlock(i) + blogBlock(i)}${more}${problems}
+    ${kp}${followBlock(i)}${compact ? '' : planBlock(i) + studioBlock(i) + blogBlock(i)}${more}${problems}
     <div class="next"><span class="arrow">→</span><span class="txt" contenteditable="true" spellcheck="false" data-act="next">${esc(i.next_action)}</span></div>
     ${compact || mode === 'lib' || !steps ? '' : `<details class="checklist"${stepsDone ? ' open' : ''}><summary>${(i.actions || []).length} small steps${stepsDone ? ` · ${stepsDone} done` : ''}</summary><ul class="steps">${steps}</ul></details>`}
     <div class="bar">
@@ -439,16 +441,17 @@ function render() {
   $$('#tabs button').forEach((b) => {
     const k = b.dataset.k;
     // "More" counts what it holds that needs attention: radar finds not yet looked at
-    const n = k === 'more' ? 0 : k === 'radar' ? items.filter((i) => i.kind === 'pain' && i.status === 'inbox' && !i.replied_at).length : items.filter(FILTERS[k]).length;
+    const n = k === 'more' ? 0 : k === 'today' ? items.filter((i) => FILTERS.today(i) || FILTERS.inbox(i)).length : k === 'radar' ? items.filter((i) => i.kind === 'pain' && i.status === 'inbox' && !i.replied_at).length : items.filter(FILTERS[k]).length;
     b.querySelector('.n').textContent = n || '';
   });
   weekStrip();
   let list = items.filter(FILTERS[current]);
+  if (current === 'today') list = [...items.filter((i) => FILTERS.inbox(i) && !FILTERS.today(i)), ...list]; // new things live on Today
   if (['all', 'library'].includes(current) && query) {
     if (serverHits) { const order = new Map(serverHits.map((h, n) => [h.id, n])); list = list.filter((i) => order.has(i.id)).sort((a, b) => order.get(a.id) - order.get(b.id)); }
     else { const q = query.toLowerCase(); list = list.filter((i) => [i.title, i.text, i.summary, i.next_action, i.kind, ...(i.tags || []), i.enrich?.caption, i.enrich?.transcript, i.enrich?.on_screen_text, ...(i.enrich?.key_points || [])].join(' ').toLowerCase().includes(q)); }
   }
-  if (current === 'today') list.sort((a, b) => (a.remind_at || a.due || '9').localeCompare(b.remind_at || b.due || '9') || a.priority - b.priority);
+  if (current === 'today') { const neu = list.filter((i) => i.status === 'inbox'); list = [...neu, ...list.filter((i) => i.status !== 'inbox').sort((a, b) => (a.remind_at || a.due || '9').localeCompare(b.remind_at || b.due || '9') || a.priority - b.priority)]; }
   if (current === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
 
   if (current === 'library' && libFilter !== 'all') list = list.filter(LIB_FILTERS[libFilter] || ((i) => (i.tags || []).includes(libFilter.slice(4))));
@@ -464,14 +467,14 @@ function render() {
     }).join('')}</div>`;
     wireBoard();
   } else {
-    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? todayBrief() : current === 'library' ? libChips() : '';
+    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
     const body = list.length
       ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
       : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
     view.innerHTML = head + body;
     if (current === 'decisions') wireDecisionForm();
     if (current === 'radar') wireRadar();
-    if (current === 'inbox' && $('#tri-go')) $('#tri-go').onclick = openTriage;
+    if ($('#tri-go')) $('#tri-go').onclick = openTriage;
     if (current === 'library') $$('[data-lib]', view).forEach((b) => (b.onclick = () => { libFilter = b.dataset.lib; render(); }));
   }
   freshIds = new Set();
@@ -552,14 +555,7 @@ function wireDecisionForm() {
 /* ---- radar ---- */
 function radarHead() {
   if (!aiOn()) return `<div class="radar-head"><p>The radar needs the AI switched on (a Gemini key on the backend). It searches Reddit and Hacker News for problems people describe, keeps the ones you could solve, and drafts blog posts that answer them.</p></div>`;
-  return `<div class="radar-head"><p>People asking for help you can give.</p>
-    <button class="btn accent" id="scan">Scan now</button></div>
-    <details class="sources"><summary>Sources</summary><form id="rset" style="margin-top:10px">
-      <div class="field"><label for="r-subs">Subreddits (comma separated)</label><input id="r-subs"></div>
-      <div class="field"><label for="r-q">Phrases that signal a problem</label><input id="r-q"></div>
-      <div class="field"><label for="r-hn">Hacker News searches</label><input id="r-hn"></div>
-      <div class="field"><label for="r-days">Look back (days)</label><input id="r-days" type="number" min="1" max="30" style="max-width:100px"></div>
-      <button class="btn small">Save sources</button></form></details>`;
+  return `<div class="radar-head"><button class="rfor" id="r-setup">${radarProfile?.offering ? 'For: ' + esc(radarProfile.name || radarProfile.offering.slice(0, 40)) : 'Set up for your work'} ›</button><button class="btn accent" id="scan">Scan now</button></div>`;
 }
 async function wireRadar() {
   if (!$('#scan')) return;
@@ -568,19 +564,13 @@ async function wireRadar() {
     try {
       const r = await api('/api/radar/scan', { method: 'POST' });
       items = await store.list(); render();
-      const from = Object.entries(r.by_source || {}).map(([k, n]) => `${n} ${({ reddit: 'Reddit', hn: 'HN', stackexchange: 'Stack Exchange', dev: 'DEV' })[k] || k}`).join(', ');
+      const from = Object.entries(r.by_source || {}).map(([k, n]) => `${n} ${({ reddit: 'Reddit', hn: 'HN', stackexchange: 'Stack Exchange', dev: 'DEV', web: 'Web', bluesky: 'Bluesky', github: 'GitHub', lobsters: 'Lobsters' })[k] || k}`).join(', ');
       toast((r.added ? `Found ${r.added} problem${r.added > 1 ? 's' : ''} you could solve` : 'Nothing worth your time this round') + ` (read ${r.checked}${from ? ': ' + from : ''}).`);
       if (r.errors?.length) setTimeout(() => toast('Some sources failed: ' + r.errors.slice(0, 2).join('; ')), 3000);
     } catch (e) { toast(e.message); } finally { const s = $('#scan'); if (s) { s.disabled = false; s.textContent = 'Scan now'; } }
   };
-  try {
-    const s = await api('/api/radar/settings');
-    $('#r-subs').value = s.subreddits.join(', '); $('#r-q').value = s.queries.join(', '); $('#r-hn').value = s.hn_queries.join(', '); $('#r-days').value = s.days;
-  } catch { /* defaults stay */ }
-  $('#rset').onsubmit = async (e) => {
-    e.preventDefault(); const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
-    try { await api('/api/radar/settings', { method: 'PUT', body: JSON.stringify({ subreddits: split($('#r-subs').value), queries: split($('#r-q').value), hn_queries: split($('#r-hn').value), days: +$('#r-days').value }) }); toast('Sources saved.'); } catch (x) { toast(x.message); }
-  };
+  $('#r-setup').onclick = openRadarSetup;
+  if (radarProfile === null) api('/api/radar/profile').then((d) => { radarProfile = d.profile || false; if (current === 'radar' && d.profile?.offering) render(); }).catch(() => {});
 }
 
 /* ================= card actions ================= */
@@ -1342,6 +1332,8 @@ function rowCard(i, idx) {
     i.review ? `<span class="src">fit ${i.review.fit_score}</span>` : '',
     i.plan?.steps?.length ? `<span class="src">plan ${(i.plan_done || []).length}/${i.plan.steps.length}</span>` : '',
     i.blog ? '<span class="src">blog</span>' : '',
+    i.kit ? '<span class="rflag">apply pack ready</span>' : '',
+    i.studio ? `<span class="rflag">${esc(i.studio.intent === 'idea' ? 'idea: ' + i.studio.verdict : i.studio.ask)}</span>` : '',
   ].join('');
   return `<article class="card row" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.03}s">
     ${thumb}
@@ -1355,6 +1347,141 @@ $('#view').addEventListener('click', (e) => {
   expandedId = row.dataset.id; render();
   requestAnimationFrame(() => $(`.card[data-id="${CSS.escape(expandedId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
 });
+
+/* ================= studio: say what you want to do with anything you saved ================= */
+let capIntent = null;
+const INTENT_CHIPS = [['build', 'Build it'], ['learn', 'Learn it'], ['use', 'Use it'], ['post', 'Post about it']];
+function studioBlock(i) {
+  if (!aiOn() || isJob(i) || i.kind === 'pain' || i.kind === 'decision') return '';
+  const st = i.studio;
+  if (st?.intent === 'idea') return ideaBlock(i, st);
+  if (st) return `<section class="agent-block studio"><header><span class="plabel">${esc(st.ask)}</span><span class="pgoal">${esc(st.title)}</span></header>
+    <pre class="sout">${esc(st.output)}</pre>${st.steps?.length ? `<ol class="ssteps">${st.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    <div class="pacts"><button class="pact" data-act="scopy">Copy</button><button class="pact" data-act="sredo">Something else</button></div></section>`;
+  if (i._busy) return `<section class="agent-block studio"><span class="thinking">Working on it</span></section>`;
+  return `<section class="intent-row">${i.kind === 'idea' ? '<button class="pact strong" data-act="idea">Develop this idea</button>' : ''}${INTENT_CHIPS.map(([k, l]) => `<button class="pact" data-act="intent" data-int="${k}">${l}</button>`).join('')}
+    <input class="int-own" data-act="intent-own" placeholder="Or say what you want…" enterkeyhint="go"></section>`;
+}
+function ideaBlock(i, st) {
+  const v = { go: 'Go', 'test first': 'Test first', rethink: 'Rethink' }[st.verdict] || st.verdict;
+  return `<section class="agent-block studio idea"><header><span class="plabel">Idea</span><span class="iv iv-${esc(String(st.verdict).replace(/\s/g, '-'))}">${esc(v)}</span></header>
+    <p class="sp1">${esc(st.verdict_reason)}</p>
+    <div class="ig"><div><b>Problem</b><p>${esc(st.problem)}</p></div><div><b>For</b><p>${esc(st.who)}</p></div></div>
+    <b class="ih">First version</b><ul class="ssteps">${(st.mvp || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+    <b class="ih">This week</b><ol class="ssteps">${(st.first_steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${st.similar?.length ? `<b class="ih">Already out there</b><ul class="ssim">${st.similar.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.name)}</a> <span>${esc(x.note)}</span></li>`).join('')}</ul>` : ''}
+    <p class="ipitch">“${esc(st.pitch)}”</p>
+    <div class="pacts"><button class="pact" data-act="scopy-prompt">Copy build prompt</button><button class="pact" data-act="scopy-pitch">Copy pitch</button><button class="pact strong" data-act="idea-people">Find people who need it</button></div></section>`;
+}
+async function studioRun(i, path, body, done) {
+  i._busy = true; refreshCard(i.id);
+  try { const r = await api(`/api/items/${i.id}/${path}`, { method: 'POST', body: JSON.stringify(body || {}) }); done(r); }
+  catch (x) { toast(x.message); } finally { i._busy = false; refreshCard(i.id); }
+}
+$('#view').addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]'); const c = el?.closest('.card'); if (!c) return;
+  const i = byId(c.dataset.id); if (!i) return; const a = el.dataset.act;
+  if (a === 'intent') return studioRun(i, 'intent', { intent: el.dataset.int }, (r) => (i.studio = r));
+  if (a === 'idea') return studioRun(i, 'idea', {}, (r) => (i.studio = r));
+  if (a === 'idea-people') { el.disabled = true; el.innerHTML = '<span class="thinking">Looking</span>'; try { const r = await api(`/api/items/${i.id}/idea-people`, { method: 'POST' }); items = await store.list(); toast(r.added ? `${r.added} people with this problem: see Radar` : 'Nobody found this time. Try again later.'); render(); } catch (x) { toast(x.message); } return; }
+  if (a === 'scopy') return copy(i.studio.output, 'Copied');
+  if (a === 'scopy-prompt') return copy(i.studio.build_prompt, 'Build prompt copied');
+  if (a === 'scopy-pitch') return copy(i.studio.pitch, 'Pitch copied');
+  if (a === 'sredo') { i.studio = null; return refreshCard(i.id); }
+});
+$('#view').addEventListener('keydown', (e) => {
+  if (e.target.dataset?.act !== 'intent-own' || e.key !== 'Enter') return;
+  e.preventDefault(); const v = e.target.value.trim(); if (!v) return;
+  const i = byId(e.target.closest('.card')?.dataset.id); if (i) studioRun(i, 'intent', { intent: v }, (r) => (i.studio = r));
+});
+$$('#cap-intents [data-int]').forEach((b) => (b.onclick = () => {
+  capIntent = capIntent === b.dataset.int ? null : b.dataset.int;
+  $$('#cap-intents [data-int]').forEach((x) => x.classList.toggle('on', x.dataset.int === capIntent));
+}));
+
+/* ================= radar: set up for what you (or your company) solve ================= */
+let radarProfile = null;
+async function openRadarSetup() {
+  let d; try { d = await api('/api/radar/profile'); } catch (x) { return toast(x.message); }
+  const p = d.profile || {}; const chosen = new Set(p.categories || []);
+  openSheet(`<h3 class="sheet-title">Your radar</h3>
+    <div class="rs-site"><input id="rs-web" placeholder="your website (optional)" value="${esc(p.website || '')}" inputmode="url"><button class="btn small" id="rs-read">Read it</button></div>
+    <label class="rs-l">What you offer</label><textarea id="rs-off" rows="2" placeholder="e.g. We automate WhatsApp orders for small shops">${esc(p.offering || '')}</textarea>
+    <label class="rs-l">Problems you solve</label><div class="chips rs-cats">${d.categories.map((c) => `<button type="button" class="chip ${chosen.has(c) ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <label class="rs-l">Words people use (one per line)</label><textarea id="rs-ph" rows="4">${esc((p.phrases || []).join('\n'))}</textarea>
+    <label class="rs-l">Subreddits</label><input id="rs-sub" value="${esc((p.subreddits || []).join(', '))}" placeholder="smallbusiness, ecommerce">
+    <div class="row"><button class="btn ghost small" id="rs-clear">Use my resume instead</button><button class="btn do" id="rs-save">Save</button></div>`, (b) => {
+    $$('[data-cat]', b).forEach((x) => (x.onclick = () => { x.classList.toggle('on'); }));
+    $('#rs-read', b).onclick = async () => {
+      const w = $('#rs-web', b).value.trim(); if (!w) return $('#rs-web', b).focus();
+      const btn = $('#rs-read', b); btn.disabled = true; btn.innerHTML = '<span class="thinking">Reading</span>';
+      try {
+        const s = await api('/api/radar/profile/from-site', { method: 'POST', body: JSON.stringify({ website: w }) });
+        $('#rs-web', b).value = s.website; $('#rs-off', b).value = s.offering; $('#rs-ph', b).value = s.phrases.join('\n'); $('#rs-sub', b).value = s.subreddits.join(', ');
+        $$('[data-cat]', b).forEach((x) => x.classList.toggle('on', s.categories.includes(x.dataset.cat))); b.dataset.name = s.name; b.dataset.aud = s.audience;
+      } catch (x) { toast(x.message); } finally { btn.disabled = false; btn.textContent = 'Read it'; }
+    };
+    $('#rs-save', b).onclick = async () => {
+      const body = { website: $('#rs-web', b).value.trim(), name: b.dataset.name || p.name || '', audience: b.dataset.aud || p.audience || '', offering: $('#rs-off', b).value.trim(),
+        categories: $$('[data-cat].on', b).map((x) => x.dataset.cat), phrases: $('#rs-ph', b).value.split('\n').map((x) => x.trim()).filter(Boolean), subreddits: $('#rs-sub', b).value.split(',').map((x) => x.trim()).filter(Boolean) };
+      if (!body.offering) return $('#rs-off', b).focus();
+      try { radarProfile = (await api('/api/radar/profile', { method: 'PUT', body: JSON.stringify(body) })).profile; closeSheet(); render(); toast('Saved. Press Scan now.'); } catch (x) { toast(x.message); }
+    };
+    $('#rs-clear', b).onclick = async () => { await api('/api/radar/profile', { method: 'PUT', body: '{}' }); radarProfile = null; closeSheet(); render(); };
+  });
+}
+
+/* ================= connections: everything Orbit plugs into, in one place ================= */
+function openConnections() {
+  if (!useApi()) return toast('Connections need your Orbit server.');
+  const row = (k, name, state, on) => `<button class="conn" data-c="${k}"><span class="cn">${name}</span><span class="cs ${on ? 'on' : ''}">${state}</span></button>`;
+  openSheet(`<h3 class="sheet-title">Connections</h3><div class="conns">
+    ${row('gmail', 'Gmail', server?.gmail ? 'Connected' : 'Connect', server?.gmail)}
+    ${row('push', 'Notifications', LS.get('desk.push', false) ? 'On' : 'Turn on', LS.get('desk.push', false))}
+    ${row('phone', 'Share from phone', 'Set up')}
+    ${row('fill', 'Job form filler', 'Get it')}
+    ${row('hook', 'Any app (Zapier, Make, n8n)', 'Webhook')}
+    ${server?.owner && server?.telegram ? row('tg', 'Telegram', 'Connect') : ''}
+  </div>`, (b) => $$('[data-c]', b).forEach((x) => (x.onclick = () => { closeSheet(); ({ gmail: openGmail, push: enablePush, phone: openShortcuts, fill: openAutofill, hook: openWebhook, tg: () => $('#s-tg').click() })[x.dataset.c](); })));
+}
+async function openWebhook() {
+  let s; try { s = await api('/api/capture/setup'); } catch (x) { return toast(x.message); }
+  const curl = `curl -X POST ${s.endpoint} -H "x-orbit-key: ${s.key}" -H "content-type: application/json" -d '{"text":"https://example.com/job"}'`;
+  openSheet(`<h3 class="sheet-title">Any app</h3>
+    <p class="sheet-note">Send a POST with your key; Orbit files it like anything you share. Works with Zapier and Make (Webhooks), n8n, scripts, email rules.</p>
+    <div class="kv"><span>URL</span><code>${esc(s.endpoint)}</code><button class="pact" data-c="endpoint">Copy</button></div>
+    <div class="kv"><span>Header</span><code>x-orbit-key</code><button class="pact" data-c="key">Copy key</button></div>
+    <div class="kv"><span>Body</span><code>{"text": "…"}</code></div>
+    <div class="row"><button class="btn ghost small" id="wh-curl">Copy example</button></div>`, (b) => {
+    $$('[data-c]', b).forEach((x) => (x.onclick = () => copy(s[x.dataset.c], 'Copied')));
+    $('#wh-curl', b).onclick = () => copy(curl, 'Example copied');
+  });
+}
+/* a bookmarklet that fills job application forms with your details (it never submits) */
+function contactFrom(r) {
+  const all = (r?.contact || []).join(' | ');
+  const m = (re) => (all.match(re) || [])[0] || '';
+  const linkedin = m(/(https?:\/\/)?(www\.)?linkedin\.com\/[^\s|]+/i), github = m(/(https?:\/\/)?(www\.)?github\.com\/[^\s|]+/i);
+  const site = (r?.contact || []).find((c) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(c.trim()) && !/linkedin|github|@/i.test(c)) || '';
+  const location = (r?.contact || []).find((c) => !/[@\d]|https?:|\.\w{2,}\//i.test(c) && c.trim().length > 2) || '';
+  const name = String(r?.name || '').trim(); const parts = name.split(/\s+/);
+  const url = (u) => (u && !/^https?:/i.test(u) ? 'https://' + u : u);
+  return { name, first: parts[0] || '', last: parts.slice(1).join(' '), email: m(/[\w.+-]+@[\w-]+(\.[\w-]+)+/), phone: m(/\+?\d[\d\s-]{8,}\d/), linkedin: url(linkedin), github: url(github), site: url(site.trim()), location: location.trim() };
+}
+async function openAutofill() {
+  let r; try { r = (await api('/api/resume')).resume; } catch (x) { return toast(x.message); }
+  if (!r?.name) return toast('Save your resume first (More → Resume).');
+  const D = contactFrom(r);
+  const code = `javascript:(()=>{const D=${JSON.stringify(D)};const M=[[/first.?name|given.?name/i,D.first],[/last.?name|family.?name|surname/i,D.last],[/full.?name|^\\s*name\\s*$|your.?name|candidate.?name|legal.?name/i,D.name],[/e-?mail/i,D.email],[/phone|mobile|tel/i,D.phone],[/linkedin/i,D.linkedin],[/github/i,D.github],[/portfolio|website|personal.?site|blog/i,D.site],[/city|location|current.?address/i,D.location]];let n=0;const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d&&d.set?d.set.call(el,v):(el.value=v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));n++;};document.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=submit]),textarea').forEach(el=>{if(el.value)return;const lab=(el.labels&&el.labels[0]&&el.labels[0].innerText)||el.closest('label,div')?.querySelector('label')?.innerText||'';const k=[el.name,el.id,el.placeholder,el.getAttribute('aria-label'),el.autocomplete,lab].join(' ');for(const[re,v]of M){if(v&&re.test(k)){set(el,v);break;}}});const t=document.createElement('div');t.textContent='Orbit filled '+n+' fields. Check them, attach your resume, then submit.';t.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#15171C;color:#fff;padding:10px 16px;border-radius:12px;font:14px system-ui;z-index:2147483647;box-shadow:0 8px 24px rgba(0,0,0,.3)';document.body.appendChild(t);setTimeout(()=>t.remove(),5000);})()`;
+  openSheet(`<h3 class="sheet-title">Job form filler</h3>
+    <p class="sheet-note">On any job application page, tap it and your details are filled in. It never submits. Attach the tailored PDF from the job's Apply kit.</p>
+    <div class="ff-who">${esc(D.name)}${D.email ? ' · ' + esc(D.email) : ''}${D.phone ? ' · ' + esc(D.phone) : ''}</div>
+    ${isPhone() ? '<ol class="howto"><li>Copy it</li><li>Bookmark any page, then edit the bookmark: name it <b>Fill with Orbit</b>, paste into the address</li><li>On a job form, open bookmarks → Fill with Orbit</li></ol>' : '<p class="sheet-note">Drag this to your bookmarks bar:</p><p><a class="bm" id="ff-bm" href="#">Fill with Orbit</a></p>'}
+    <div class="row"><button class="btn do small" id="ff-copy">Copy</button></div>`, (b) => {
+    $('#ff-copy', b).onclick = () => copy(code, 'Copied');
+    const bm = $('#ff-bm', b); if (bm) bm.setAttribute('href', code);
+  });
+}
 
 /* ================= boot ================= */
 async function enter() {
@@ -1372,7 +1499,7 @@ async function enter() {
   $('#gate').hidden = true; $('#app').hidden = false;
   $('#mode-pill').textContent = useApi() ? 'synced' : 'this device'; $('#mode-pill').classList.toggle('on', useApi());
   $('#ai-pill').textContent = aiOn() ? 'ai' : 'rules'; $('#ai-pill').classList.toggle('on', aiOn());
-  $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn();
+  $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn(); $('#cap-intents').hidden = !aiOn();
   $('#today-line').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   buildTabs(); select(current);
   await drainShared();

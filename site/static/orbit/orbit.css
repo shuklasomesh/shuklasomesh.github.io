@@ -670,3 +670,40 @@ details.sources > summary { color: var(--muted); font-size: .82rem; cursor: poin
 .list { gap: 8px; }
 .row-x { float: right; width: 30px; height: 30px; margin: -4px -4px 0 6px; border: 0; border-radius: 50%; background: var(--surface-2); cursor: pointer; position: relative; }
 .row-x::after { content: ''; position: absolute; left: 11px; top: 12px; width: 8px; height: 8px; border: solid var(--muted); border-width: 2px 0 0 2px; transform: rotate(45deg); }
+
+/* ===================== studio, radar setup, connections ===================== */
+@media (max-width: 760px) {
+  nav.tabs button[data-k="inbox"] { display: none !important; }
+  nav.tabs button[data-k="library"] { display: flex !important; }
+}
+.cap-intents { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
+.cap-intents[hidden] { display: none; }
+.cap-intents button, .intent-row .pact { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 6px 12px; font: 500 .82rem var(--f-sans); cursor: pointer; }
+.cap-intents button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.intent-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.intent-row .pact.strong, .pact.strong { background: var(--accent); border-color: var(--accent); color: #fff; }
+.int-own { flex: 1 1 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--ink); font: inherit; }
+.agent-block.studio .sout { white-space: pre-wrap; font: .88rem/1.5 var(--f-sans); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 0 0 8px; max-height: 260px; overflow: auto; }
+.ssteps { margin: 4px 0 8px; padding-left: 1.2em; font-size: .9rem; line-height: 1.45; }
+.ssteps li { margin: 3px 0; }
+.idea .iv { font: 700 .66rem var(--f-mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.idea .iv-go { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+.idea .iv-rethink { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.sp1 { margin: 4px 0 8px; font-size: .92rem; }
+.ig { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.ig b, .ih { display: block; font: 600 .68rem var(--f-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-top: 6px; }
+.ig p { margin: 2px 0 0; font-size: .9rem; }
+.ssim { list-style: none; padding: 0; margin: 4px 0 8px; font-size: .88rem; }
+.ssim li { margin: 4px 0; } .ssim span { color: var(--muted); }
+.ipitch { font-style: italic; color: var(--ink-2); margin: 8px 0; }
+.rfor { border: 0; background: none; color: var(--ink-2); font: 600 .9rem var(--f-sans); padding: 0; cursor: pointer; text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radar-head { display: flex; align-items: center; gap: 12px; }
+.rs-site { display: flex; gap: 8px; margin: 4px 0 10px; }
+.rs-site input, #rs-sub, #rs-off, #rs-ph { flex: 1; width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.rs-l { display: block; font: 600 .7rem var(--f-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 12px 0 6px; }
+.rs-cats { flex-wrap: wrap; overflow: visible; }
+.conns { display: grid; gap: 6px; }
+.conn { display: flex; justify-content: space-between; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 500 .95rem var(--f-sans); cursor: pointer; text-align: left; }
+.cs { font: 600 .72rem var(--f-mono); color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.cs.on { color: var(--good); }
+.ff-who { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: .9rem; margin: 6px 0 10px; }

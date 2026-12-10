@@ -14,6 +14,7 @@ import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
 import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
 import { googleCallback, googleReady } from './google.mjs';
 import { studioRoute, autoApplyPack, runIntent, radarFor } from './studio.mjs';
+import { outreachRoute } from './outreach.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
 
@@ -200,6 +201,8 @@ export default {
 
       const sr = await studioRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (sr) return send(sr.status, sr.body);
+      const or = await outreachRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
+      if (or) return send(or.status, or.body);
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
       if (ar) return send(ar.status, ar.body);
 

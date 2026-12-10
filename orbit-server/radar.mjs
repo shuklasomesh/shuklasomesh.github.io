@@ -50,25 +50,36 @@ async function fromReddit(cfg, s) {
 }
 
 /* Reddit, Indie Hackers, Quora and other forums through Google search. Only threads Google actually returned are kept. */
-const normUrl = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^(www|old|np|m)\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch { return ''; } };
+export const normUrl = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^(www|old|np|m)\./, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch { return ''; } };
+/* Ask Gemini (with Google Search) for a JSON array of things that each have a url, and keep only the entries
+   whose address Google actually returned. Model-made addresses are dropped, so every kept url is a real page. */
+export async function groundedList(cfg, prompt, { max = 12 } = {}) {
+  const { text, chunks } = await geminiSearch(cfg, prompt);
+  const real = new Map();
+  await Promise.all(chunks.slice(0, max).map(async (c) => {
+    try { const r = await fetch(c.uri, { redirect: 'manual', signal: AbortSignal.timeout(10000) }); const loc = r.headers.get('location') || (r.ok ? c.uri : ''); if (loc && !/vertexaisearch|google\.com/.test(new URL(loc).hostname)) real.set(normUrl(loc), loc); } catch { /* skip */ }
+  }));
+  let arr = [], unreadable = false;
+  try { arr = JSON.parse((text.match(/\[[\s\S]*\]/) || ['[]'])[0]); } catch { unreadable = true; }
+  if (!Array.isArray(arr)) arr = [];
+  const list = [];
+  for (const p of arr) {
+    const k = normUrl(String(p?.url || ''));
+    const hit = k && (real.get(k) || [...real.entries()].find(([rk]) => rk.startsWith(k) || k.startsWith(rk))?.[1]);
+    if (!hit || list.some((x) => x.url === hit)) continue;
+    list.push({ ...p, url: hit });
+  }
+  return { list, found: arr.length, unreadable };
+}
 export async function fromWebSearch(cfg, s) {
   if (!cfg.geminiKey || cfg.webSearch === false) return { posts: [], errors: [] };
   const posts = [], errors = [];
   try {
     const subs = s.subreddits.slice(0, 8).map((x) => 'r/' + x).join(', ');
-    const { text, chunks } = await geminiSearch(cfg, `Use Google Search to find 10 to 15 recent posts (the last ${Math.max(7, s.days)} days if possible, otherwise the last few months) on Reddit (${subs}), Indie Hackers, Quora, Stack Overflow, X (Twitter), LinkedIn, Product Hunt discussions or similar forums where one person describes a real problem in their business or work that custom software, an integration, an automation or an AI agent could solve. Phrases that signal this: ${s.queries.slice(0, 8).map((x) => '"' + x + '"').join(', ')}. For each post give url (the exact thread address), title, where (for example r/smallbusiness) and text (2 to 4 sentences of what the person wrote, in their words where possible). Reply with only a JSON array.`);
-    const real = new Map();
-    await Promise.all(chunks.slice(0, 12).map(async (c) => {
-      try { const r = await fetch(c.uri, { redirect: 'manual', signal: AbortSignal.timeout(10000) }); const loc = r.headers.get('location') || (r.ok ? c.uri : ''); if (loc && !/vertexaisearch|google\.com/.test(new URL(loc).hostname)) real.set(normUrl(loc), loc); } catch { /* skip */ }
-    }));
-    let arr = []; try { arr = JSON.parse((text.match(/\[[\s\S]*\]/) || ['[]'])[0]); } catch { errors.push('Web search: the answer could not be read'); }
-    for (const p of Array.isArray(arr) ? arr : []) {
-      const k = normUrl(String(p.url || ''));
-      const hit = k && (real.get(k) || [...real.entries()].find(([rk]) => rk.startsWith(k) || k.startsWith(rk))?.[1]);
-      if (!hit || posts.some((x) => x.url === hit)) continue;
-      posts.push({ source: 'web', where: String(p.where || new URL(hit).hostname).slice(0, 60), url: hit, title: String(p.title || '').slice(0, 200), text: String(p.text || '').slice(0, 1500), score: null, comments: null, created: '' });
-    }
-    if (!posts.length) errors.push(`Web search: ${arr.length ? 'none of the threads could be confirmed' : 'nothing found'}`);
+    const { list, found, unreadable } = await groundedList(cfg, `Use Google Search to find 10 to 15 recent posts (the last ${Math.max(7, s.days)} days if possible, otherwise the last few months) on Reddit (${subs}), Indie Hackers, Quora, Stack Overflow, X (Twitter), LinkedIn, Product Hunt discussions or similar forums where one person describes a real problem in their business or work that custom software, an integration, an automation or an AI agent could solve. Phrases that signal this: ${s.queries.slice(0, 8).map((x) => '"' + x + '"').join(', ')}. For each post give url (the exact thread address), title, where (for example r/smallbusiness) and text (2 to 4 sentences of what the person wrote, in their words where possible). Reply with only a JSON array.`);
+    if (unreadable) errors.push('Web search: the answer could not be read');
+    for (const p of list) posts.push({ source: 'web', where: String(p.where || new URL(p.url).hostname).slice(0, 60), url: p.url, title: String(p.title || '').slice(0, 200), text: String(p.text || '').slice(0, 1500), score: null, comments: null, created: '' });
+    if (!posts.length) errors.push(`Web search: ${found ? 'none of the threads could be confirmed' : 'nothing found'}`);
   } catch (e) { errors.push('Web search: ' + e.message); }
   return { posts, errors };
 }

@@ -1,10 +1,12 @@
 // Gmail through Google sign-in: "Connect Gmail" → choose your Google account → Allow → connected.
-// Orbit reads starred (or "orbit"-labelled) emails and writes drafts. It never sends email.
+// Orbit reads starred (or "orbit"-labelled) emails and writes drafts. It sends an email only when the
+// owner presses Send on one Outreach email (docs/OUTREACH.md); nothing else is ever sent.
 // Needs a Google OAuth client (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET); see docs/ORBIT.md.
 import { emailItem } from './gmail.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 
-const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose'];
+const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose', SEND_SCOPE];
 const QUERY = '(is:starred OR label:orbit) newer_than:30d';
 const te = new TextEncoder();
 const b64u = (bytes) => { let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -136,11 +138,41 @@ export async function googleSync(ctx, uid, { enqueue } = {}) {
   return added;
 }
 
-/* A draft in the owner's Gmail. Never sent. */
+/* A plain-text email as Gmail's base64url "raw" message. */
 const mimeWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + btoa(String.fromCharCode(...te.encode(s))) + '?=');
-export async function googleDraft(ctx, uid, { to = '', subject = '', body = '' }) {
-  const head = [to && `To: ${String(to).replace(/[\r\n]/g, '')}`, `Subject: ${mimeWord(String(subject).replace(/[\r\n]/g, ' '))}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit'].filter(Boolean).join('\r\n');
-  const raw = b64u(te.encode(head + '\r\n\r\n' + String(body).replace(/\r?\n/g, '\r\n')));
-  const d = await gmailApi(ctx, uid, 'drafts', { method: 'POST', body: JSON.stringify({ message: { raw } }) });
+const oneLine = (s) => String(s || '').replace(/[\r\n]/g, ' ').trim();
+function rawMessage({ to = '', subject = '', body = '', inReplyTo = '' }) {
+  const head = [to && `To: ${oneLine(to)}`, `Subject: ${mimeWord(oneLine(subject))}`, inReplyTo && `In-Reply-To: ${oneLine(inReplyTo)}`, inReplyTo && `References: ${oneLine(inReplyTo)}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit'].filter(Boolean).join('\r\n');
+  return b64u(te.encode(head + '\r\n\r\n' + String(body).replace(/\r?\n/g, '\r\n')));
+}
+
+/* A draft in the owner's Gmail. Never sent. */
+export async function googleDraft(ctx, uid, { to = '', subject = '', body = '', threadId = '', inReplyTo = '' }) {
+  const message = { raw: rawMessage({ to, subject, body, inReplyTo }), ...(threadId ? { threadId } : {}) };
+  const d = await gmailApi(ctx, uid, 'drafts', { method: 'POST', body: JSON.stringify({ message }) });
   return { id: d.id, gmail: true };
+}
+
+/* Sending needs the gmail.send permission, which Gmail connections made before Outreach do not have. */
+export async function canSend(ctx, uid) {
+  const g = await ctx.repo.getSetting(uid, 'google', null);
+  return !!g?.refresh_token && !g.broken && String(g.scope || '').split(/\s+/).includes(SEND_SCOPE);
+}
+/* Sends one email that the owner approved. A reply goes into the same thread. */
+export async function googleSend(ctx, uid, { to, subject, body, threadId = '', inReplyTo = '' }) {
+  if (!(await canSend(ctx, uid))) throw fail(409, 'Connect Gmail again to allow sending (Connections → Gmail). Until then, use Save to drafts.');
+  const m = await gmailApi(ctx, uid, 'messages/send', { method: 'POST', body: JSON.stringify({ raw: rawMessage({ to, subject, body, inReplyTo }), ...(threadId ? { threadId } : {}) }) });
+  let messageId = '';
+  try { const full = await gmailApi(ctx, uid, `messages/${m.id}?format=metadata&metadataHeaders=Message-ID`); messageId = (full.payload?.headers || []).find((h) => /^message-id$/i.test(h.name))?.value || ''; } catch { /* threading by threadId still works */ }
+  return { id: m.id, threadId: m.threadId, messageId };
+}
+/* The messages of one thread: who wrote each one, when, and a short snippet. */
+export async function googleThread(ctx, uid, threadId) {
+  const t = await gmailApi(ctx, uid, `threads/${encodeURIComponent(threadId)}?format=metadata&metadataHeaders=From&metadataHeaders=Message-ID`);
+  const me = String((await ctx.repo.getSetting(uid, 'google', null))?.email || '').toLowerCase();
+  return (t.messages || []).map((m) => {
+    const h = Object.fromEntries((m.payload?.headers || []).map((x) => [x.name.toLowerCase(), x.value]));
+    const from = String(h.from || '');
+    return { id: m.id, from, mine: !!me && from.toLowerCase().includes(me), at: new Date(Number(m.internalDate) || 0).toISOString(), snippet: String(m.snippet || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'), messageId: h['message-id'] || '' };
+  });
 }

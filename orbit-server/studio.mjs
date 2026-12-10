@@ -215,7 +215,7 @@ ask_them: 4 sharp questions to ask the interviewer. watch_out: gaps or red flags
 }
 
 /* ---------------- radar replies written after reading the whole thread ---------------- */
-async function threadText(cfg, url) {
+export async function threadText(cfg, url) {
   const u = new URL(url); const get = (x, h = {}) => fetch(x, { headers: { 'user-agent': 'orbit', accept: 'application/json', ...h }, signal: AbortSignal.timeout(15000) }).then((r) => (r.ok ? r.json() : null));
   const strip = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   if (u.hostname === 'news.ycombinator.com') {

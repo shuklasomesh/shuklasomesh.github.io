@@ -16,7 +16,7 @@ const readAll = (req) => new Promise((r) => { const c = []; req.on('data', (d) =
 const send = (res, obj, status = 200, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(obj)); };
 const seen = { claude: [], uploads: 0, telegram: [], pushes: [], github: [] };
 let githubHas = false;
-const google = { tokens: [], drafts: [], revoked: 0 };
+const google = { tokens: [], drafts: [], sent: [], revoked: 0, scope: '', reply: false };
 
 function claude(b) {
   const sys = String(b.system); const user = JSON.stringify(b.messages[0].content);
@@ -39,11 +39,25 @@ function claude(b) {
   if (sys.includes('blunt, practical product partner')) return { verdict: 'test first', verdict_reason: 'Schools already use WhatsApp; prove parents reply first.', problem: 'Parents forget school fees.', who: 'Small private schools in India', mvp: ['Fee list upload', 'WhatsApp reminders', 'Paid / unpaid view'], first_steps: ['Call 3 schools today', 'Mock the reminder message'], build_prompt: 'Build a WhatsApp fee reminder bot...', pitch: 'Fee reminders on WhatsApp, so schools stop chasing parents.', search_phrases: ['school fee reminder', 'parents forget fees'] };
   if (sys.includes('Read this website')) return { name: 'Acme Automations', offering: 'Automates WhatsApp orders into spreadsheets for small shops', audience: 'Small shop owners', categories: ['Automation', 'Data & spreadsheets', 'Not a category'], phrases: ['orders on WhatsApp', 'copying orders into a spreadsheet'], subreddits: ['r/smallbusiness', 'ecommerce'] };
   if (sys.includes('look for business problems')) { const posts = JSON.parse(user.replace(/^"|"$/g, '').replace(/\\"/g, '"')); return { results: posts.map((p) => ({ index: p.index, relevant: true, pain: 'Pain: ' + p.title, who: 'someone', severity: 2, how_i_would_solve: 'automate it', blog_title: 'How to ' + p.title, blog_outline: ['a'], helpful_reply: 'Try this', tags: ['x'] })) }; }
+  if (sys.includes('find people who have the problem it solves')) { const posts = JSON.parse(user.replace(/^"|"$/g, '').replace(/\\"/g, '"')); return { results: posts.map((p) => ({ index: p.index, relevant: !/agency/i.test(p.text), pain: 'OTP or WhatsApp delivery is failing for ' + (p.author || 'them'), why: 'It retries OTPs over a second route.', fit: 3, first_name: String(p.author || '').split(' ')[0] })) }; }
+  if (sys.includes('You write one outreach message')) {
+    if (sys.includes('FIRST message')) return { subject: 'otp delivery drops', message: 'Saw your note about OTPs failing at night. One thing that helped: check the DLT template ids for the night route, they often differ. How many OTPs a day are you sending?' };
+    if (sys.includes('They replied')) return { subject: '', message: 'At 50k a day, a second route matters more than price. Acme Automations retries an OTP over another route when the first fails, which fits your night drops.' };
+    return { subject: '', message: 'One more idea: log delivery receipts per hour, the drop usually shows up at the same time.' };
+  }
   if (sys.includes('polite follow-up')) return { subject: 'Following up on the Backend Engineer role', body: 'Hi, checking in on my application for the Backend Engineer role. Happy to share more.' };
   if (sys.includes('practical blog post')) return { title: 'How to stop double charges from webhook retries', description: 'A practical guide to idempotent payment webhooks.', slug: 'Stop Double Charges!', series: 'backend', tags: ['webhooks', 'payments'], body: '## The problem\n\n' + 'Payment providers retry webhooks. '.repeat(30) + '\n\n## FAQ\n\n### Why do retries happen?\n\nNetworks fail.' };
   return { error: 'unknown' };
 }
 
+/* what Google search "returns" for Outreach: two real people, one agency, and one address Google never returned */
+const OUT_POSTS = [
+  { url: 'https://www.linkedin.com/posts/riya-otp-123', where: 'LinkedIn', author_name: 'Riya Sharma', author_handle: '', author_url: 'https://www.linkedin.com/in/riya', text: 'Our OTP SMS keep failing at night and users cannot log in. Mail me at riya@shop.example if you have ideas.', email: '' },
+  { url: 'https://x.com/devmehul/status/1888', where: 'X', author_name: 'Mehul', author_handle: '@devmehul', author_url: 'https://x.com/devmehul', text: 'Is there a WhatsApp API that is not a pain to set up?', email: '' },
+  { url: 'https://www.agencyx.example/blog/otp', where: 'Web', author_name: 'Agency X', author_handle: '', author_url: '', text: 'We are an agency offering bulk SMS. Contact us.', email: 'sales@agencyx.example' },
+  { url: 'https://made-up.example/thread/1', where: 'Web', author_name: 'Nobody', author_handle: '', author_url: '', text: 'OTP problems', email: '' },
+];
+const OUT_REDIRECT = { li: OUT_POSTS[0].url, x: OUT_POSTS[1].url, v: OUT_POSTS[2].url };
 let fake, fakeBase, worker, EnrichFlow, env, dir, db, flows = [];
 const realFetch = globalThis.fetch;
 
@@ -57,6 +71,10 @@ before(async () => {
     if (req.url.startsWith('/v1beta/models?')) return send(res, { models: [{ name: 'models/gemini-9-flash', supportedGenerationMethods: ['generateContent'] }] });
     if (req.url.includes(':generateContent')) {
       const b = JSON.parse(body);
+      if (b.tools && String(b.contents[0].parts[0].text).includes('individual people who describe this problem')) {
+        const R = 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/';
+        return send(res, { candidates: [{ content: { parts: [{ text: 'Here you go:\n' + JSON.stringify(OUT_POSTS) }] }, groundingMetadata: { groundingChunks: [{ web: { uri: R + 'li' } }, { web: { uri: R + 'x' } }, { web: { uri: R + 'v' } }] } }] });
+      }
       if (b.tools) return send(res, { candidates: [{ content: { parts: [{ text: '[]' }] } }] }); const part = b.contents[0].parts[0];
       assert.ok(part.file_data?.file_uri === 'https://g/files/1' || part.inline_data, 'video sent as an uploaded file');
       return send(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ transcript: 'four extensions', on_screen_text: 'Prettier GitLens Error Lens Thunder Client', summary: 's', key_points: ['Prettier', 'GitLens', 'Error Lens', 'Thunder Client'], language: 'en' }) }] } }] });
@@ -91,7 +109,15 @@ before(async () => {
       const p = new URLSearchParams(String(init.body)); google.tokens.push(Object.fromEntries(p));
       if (p.get('grant_type') === 'authorization_code' && p.get('code') !== 'good-code') return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
       const idt = 'x.' + Buffer.from(JSON.stringify({ email: 'owner@gmail.example' })).toString('base64url') + '.y';
-      return new Response(JSON.stringify({ access_token: 'at-' + google.tokens.length, refresh_token: 'rt-1', expires_in: 3600, id_token: idt, scope: 'gmail' }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: 'at-' + google.tokens.length, refresh_token: 'rt-1', expires_in: 3600, id_token: idt, scope: google.scope || 'gmail' }), { status: 200 });
+    }
+    if (u.startsWith('https://vertexaisearch.cloud.google.com/grounding-api-redirect/')) return new Response(null, { status: 302, headers: { location: OUT_REDIRECT[u.split('/').pop()] } });
+    if (u === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') { google.sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 's' + google.sent.length, threadId: 'th-out' })); }
+    if (/^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\/s\d+\?format=metadata/.test(u)) return new Response(JSON.stringify({ payload: { headers: [{ name: 'Message-ID', value: '<s1@mail.gmail.com>' }] } }));
+    if (u.startsWith('https://gmail.googleapis.com/gmail/v1/users/me/threads/th-out')) {
+      const mine = { id: 's1', internalDate: String(Date.parse('2026-12-20T10:00:00Z')), snippet: 'hi', payload: { headers: [{ name: 'From', value: 'Owner <owner@gmail.example>' }] } };
+      const theirs = { id: 'r1', internalDate: String(Date.parse('2026-12-20T12:00:00Z')), snippet: 'Thanks! We send about 50k OTPs a day, how would you fix it?', payload: { headers: [{ name: 'From', value: 'Riya <riya@shop.example>' }, { name: 'Message-ID', value: '<r1@shop.example>' }] } };
+      return new Response(JSON.stringify({ messages: google.reply ? [mine, theirs] : [mine] }));
     }
     if (u.startsWith('https://oauth2.googleapis.com/revoke')) { google.revoked++; return new Response('{}'); }
     if (u.startsWith('https://gmail.googleapis.com/gmail/v1/users/me/messages?')) {
@@ -577,4 +603,111 @@ test('radar reply: reads the whole thread first, then writes', async () => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.reply, /Building on the queue idea/, 'it saw the existing comment'); assert.equal(r.body.read_thread, false, 'short thread flag is honest');
   await settle();
+});
+
+test('outreach: set up from a website, find real people (no vendors, no made-up links), help first, recommend with disclosure after a reply, email only on Send, caps, do-not-contact', async () => {
+  const sug = await call('POST', '/api/outreach/profile/from-site', { website: 'acme-auto.example' });
+  assert.equal(sug.status, 200, JSON.stringify(sug.body));
+  assert.equal(sug.body.name, 'Acme Automations'); assert.equal(sug.body.disclosure, 'Full disclosure: I work on Acme Automations.');
+  assert.equal((await call('PUT', '/api/outreach/profile', { offering: '' })).status, 400, 'needs what it solves');
+  const prof = await call('PUT', '/api/outreach/profile', { ...sug.body, website: 'https://acme-auto.example', sender_name: 'Somesh', sender_role: 'product team', signature: 'Somesh\nAcme Automations', daily_cap: 1 });
+  assert.equal(prof.body.profile.daily_cap, 1);
+
+  // find: two real people; the agency and the address Google never returned are left out; no duplicates next time
+  const f = await call('POST', '/api/outreach/find');
+  assert.equal(f.status, 200, JSON.stringify(f.body)); assert.equal(f.body.added, 2, JSON.stringify(f.body));
+  assert.equal((await call('POST', '/api/outreach/find')).body.added, 0, 'the same posts are not added twice');
+  let leads = (await call('GET', '/api/items')).body.filter((i) => i.kind === 'outreach');
+  assert.equal(leads.length, 2); assert.ok(!leads.some((l) => /agencyx|made-up/.test(l.url)));
+  const li = leads.find((l) => l.outreach.channel === 'linkedin'); const xl = leads.find((l) => l.outreach.channel === 'x');
+  assert.equal(li.outreach.stage, 'found'); assert.equal(li.outreach.fit, 3);
+  assert.equal(li.outreach.person.email, 'riya@shop.example', 'a public email in the post is kept'); assert.equal(li.outreach.person.first_name, 'Riya');
+  assert.equal(xl.outreach.person.handle, '@devmehul');
+
+  // the app cannot overwrite the outreach state
+  await call('PUT', `/api/items/${li.id}`, { ...li, outreach: { stage: 'won' } });
+  assert.equal((await call('GET', `/api/items/${li.id}`)).body.outreach.stage, 'found');
+
+  // the first message helps and does not sell
+  const d1 = await call('POST', `/api/items/${li.id}/outreach/draft`, { step: 'open', channel: 'dm' });
+  assert.equal(d1.status, 200, JSON.stringify(d1.body));
+  assert.doesNotMatch(d1.body.message, /Acme Automations|https?:/); assert.deepEqual(d1.body.warnings, []);
+  const sys = String(seen.claude.filter((b) => String(b.system).includes('You write one outreach message')).at(-1).system);
+  assert.match(sys, /Do NOT mention Acme Automations/); assert.match(sys, /language of their post/);
+  assert.equal((await call('POST', `/api/items/${li.id}/outreach/draft`, { step: 'recommend', channel: 'dm' })).status, 400, 'no recommendation before they reply');
+  assert.equal((await call('POST', `/api/items/${li.id}/outreach/draft`, { step: 'open', channel: 'fax' })).status, 400);
+
+  // a cold email gets the signature and the one-line opt-out
+  const d2 = await call('POST', `/api/items/${li.id}/outreach/draft`, { step: 'open', channel: 'email' });
+  assert.equal(d2.body.subject, 'otp delivery drops');
+  assert.match(d2.body.message, /Somesh\nAcme Automations\n\nIf this isn't useful, just say so and I won't write again\.$/);
+
+  // email needs Gmail, and sending needs Gmail's send permission
+  assert.equal((await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'send' })).status, 409);
+  env.GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com'; env.GOOGLE_CLIENT_SECRET = 'csecret';
+  const connect = async () => { const st = new URL((await call('POST', '/api/google/start')).body.url); assert.match(st.searchParams.get('scope'), /gmail\.send/); await worker.fetch(new Request('https://orbit.test/api/google/callback?' + new URLSearchParams({ code: 'good-code', state: st.searchParams.get('state') }), { headers: { 'cf-connecting-ip': '6.6.6.7' } }), env, ctx); };
+  google.scope = 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose'; await connect();
+  const noSend = await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'send' });
+  assert.equal(noSend.status, 409); assert.match(noSend.body.error, /Connect Gmail again/);
+  assert.equal(google.sent.length, 0);
+  const dr = await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'draft' });
+  assert.equal(dr.status, 200, JSON.stringify(dr.body)); assert.equal(dr.body.outreach.stage, 'found', 'a draft is not a send');
+  assert.match(Buffer.from(google.drafts.at(-1).message.raw, 'base64url').toString(), /^To: riya@shop\.example\r\nSubject: otp delivery drops/);
+
+  google.scope += ' https://www.googleapis.com/auth/gmail.send'; await connect();
+  assert.equal((await call('GET', '/api/outreach/stats')).body.can_send, true);
+  const s1 = await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'send' });
+  assert.equal(s1.status, 200, JSON.stringify(s1.body)); assert.equal(s1.body.outreach.stage, 'contacted'); assert.equal(s1.body.outreach.email.thread_id, 'th-out');
+  assert.equal(google.sent.length, 1);
+  assert.match(Buffer.from(google.sent[0].raw, 'base64url').toString(), /^To: riya@shop\.example\r\n[\s\S]*won't write again\.$/);
+
+  // the daily cap, and one first email per address
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/email`, { step: 'open', mode: 'send', subject: 'whatsapp api setup', body: 'Hi Mehul' })).status, 400, 'no address yet');
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/person`, { email: 'not an email' })).status, 400);
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/person`, { email: 'mehul@dev.example' })).status, 200);
+  const capped = await call('POST', `/api/items/${xl.id}/outreach/email`, { step: 'open', mode: 'send', subject: 'whatsapp api setup', body: 'Hi Mehul' });
+  assert.equal(capped.status, 429); assert.match(capped.body.error, /Daily limit reached: 1/);
+  await call('PUT', '/api/outreach/profile', { ...prof.body.profile, daily_cap: 5 });
+  assert.equal((await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'send' })).status, 409, 'never a second first email to the same address');
+  assert.equal(google.sent.length, 1);
+
+  // the clock notices Riya's reply in Gmail and drafts the recommendation, with the disclosure and the link
+  google.reply = true;
+  for (let n = 0; n < 8; n++) { // the real cron runs every 5 minutes
+    await worker.scheduled({ scheduledTime: Date.parse('2026-12-20T21:30:00Z') + n * 5 * 60_000 }, env, ctx); await settle();
+    if ((await call('GET', `/api/items/${li.id}`)).body.outreach.stage === 'replied') break;
+  }
+  const after = (await call('GET', `/api/items/${li.id}`)).body.outreach;
+  assert.equal(after.stage, 'replied'); assert.match(after.their_reply, /50k OTPs a day/);
+  const rec = after.drafts['recommend:email'];
+  assert.ok(rec, 'recommendation drafted'); assert.equal(rec.subject, 'Re: otp delivery drops');
+  assert.match(rec.message, /Acme Automations/); assert.match(rec.message, /Full disclosure: I work on Acme Automations\./); assert.match(rec.message, /https:\/\/acme-auto\.example/);
+  assert.doesNotMatch(rec.message, /won't write again/, 'no opt-out line once they are talking');
+  assert.ok(seen.telegram.some((t) => /Riya replied/.test(t.body.text || '')), 'the owner is told');
+  const s2 = await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'recommend', mode: 'send' });
+  assert.equal(s2.status, 200, JSON.stringify(s2.body)); assert.equal(s2.body.outreach.stage, 'recommended');
+  assert.equal(google.sent.at(-1).threadId, 'th-out', 'the reply stays in the same thread');
+  assert.match(Buffer.from(google.sent.at(-1).raw, 'base64url').toString(), /In-Reply-To: <r1@shop\.example>/);
+
+  // comments and DMs are logged by hand; "not interested" puts them on the do-not-contact list
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/log`, { event: 'sent', step: 'open', channel: 'dm', text: 'hi' })).body.stage, 'contacted');
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/log`, { event: 'not_interested' })).body.stage, 'closed');
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/draft`, { step: 'followup', channel: 'dm' })).status, 409, 'never written to again');
+  assert.equal((await call('POST', `/api/items/${xl.id}/outreach/email`, { step: 'followup', mode: 'draft', subject: 's', body: 'b' })).status, 409);
+  // an opt-out reply closes the lead on its own
+  assert.equal((await call('POST', `/api/items/${li.id}/outreach/log`, { event: 'replied', text: 'Please remove me from your list' })).body.stage, 'closed');
+  assert.equal((await call('POST', `/api/outreach/add`, { url: 'https://www.linkedin.com/posts/riya-otp-777', email: 'riya@shop.example' })).status, 409, 'the same person, from another post');
+
+  // a post pasted by hand, and a radar find, become leads
+  const add = await call('POST', '/api/outreach/add', { url: 'https://www.linkedin.com/posts/arjun-sms-999', email: 'arjun@bank.example', name: 'Arjun Rao' });
+  assert.equal(add.status, 200, JSON.stringify(add.body)); assert.equal(add.body.item.outreach.person.email, 'arjun@bank.example'); assert.equal(add.body.existing, false);
+  assert.equal((await call('POST', '/api/outreach/add', { url: 'https://www.linkedin.com/posts/arjun-sms-999' })).body.existing, true);
+  assert.equal((await call('POST', '/api/outreach/add', { url: 'javascript:alert(1)' })).status, 400);
+  const pain = (await call('GET', '/api/items')).body.find((i) => i.kind === 'pain' && i.url);
+  const fromRadar = await call('POST', `/api/items/${pain.id}/outreach`);
+  assert.equal(fromRadar.status, 200, JSON.stringify(fromRadar.body)); assert.equal(fromRadar.body.item.kind, 'outreach'); assert.equal(fromRadar.body.item.url, pain.url);
+
+  const stats = (await call('GET', '/api/outreach/stats')).body;
+  assert.equal(stats.total, 4); assert.equal(stats.by_stage.closed, 2); assert.equal(stats.sent_today, 2);
+  await call('POST', '/api/google/disconnect'); delete env.GOOGLE_CLIENT_ID; delete env.GOOGLE_CLIENT_SECRET; google.reply = false; google.scope = '';
 });

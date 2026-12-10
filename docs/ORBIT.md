@@ -13,6 +13,7 @@ Paste or share anything into it: a reel, a job link, a LinkedIn post, a WhatsApp
 | Ideas | Ideas and notes |
 | Decisions & views | What I decided and why, what would change my mind, and a date to check whether I was right |
 | Radar | Problems people post on Reddit, Hacker News, Stack Exchange (softwarerecs, webapps, superuser) and DEV that I could solve. Up to 60 posts per scan; each finding can become a blog draft (needs the server, see below) |
+| Outreach | People who have the problem a product solves (LinkedIn, X, Reddit, forums). A helpful first message, then a recommendation, with a disclosure, only after they reply. You approve every message. See [OUTREACH.md](OUTREACH.md). |
 | All | Everything, with search |
 
 Reminders: type "remind me tomorrow 9am to follow up with Acme". The exact time is set, and the reminder shows in Today. While Orbit is open, it also arrives as a notification.
@@ -33,7 +34,8 @@ Orbit cannot create accounts or sign in for you. It does the reading and writing
 Menu → **Gmail** → **Continue with Google** → choose your account → **Allow**. Google may first say "Google hasn't verified this app": it is your own private Orbit, so tap **Advanced** → **Go to Orbit**.
 
 - Emails you **star** or label **orbit** (last 30 days) come into Orbit every 10 minutes.
-- Email steps from plans, and follow-ups, are written straight into Gmail **Drafts**. Orbit can read and write drafts. It cannot send.
+- Email steps from plans, and follow-ups, are written straight into Gmail **Drafts**. Orbit never sends these.
+- **Outreach** is the one exception: an email goes out only when you press **Send** on that one email, within the daily cap (see [OUTREACH.md](OUTREACH.md)). Sending needs Gmail's send permission, so a Gmail connected before Outreach existed has to be connected again once.
 - Menu → Gmail → **Disconnect** removes Orbit's access at Google too.
 
 **One-time setup for the button** (about 5 minutes, on a laptop). Google requires every app that reads Gmail to have its own sign-in ID, so you create it once:

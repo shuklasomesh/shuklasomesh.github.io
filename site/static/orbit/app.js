@@ -271,18 +271,19 @@ async function watch() {
 }
 
 /* ================= views ================= */
-const TABS = [['today', 'Today'], ['inbox', 'Inbox'], ['jobs', 'Jobs'], ['library', 'Library'], ['ideas', 'Ideas'], ['decisions', 'Decisions & views'], ['radar', 'Radar'], ['all', 'All']];
+const TABS = [['today', 'Today'], ['inbox', 'Inbox'], ['jobs', 'Jobs'], ['library', 'Library'], ['ideas', 'Ideas'], ['decisions', 'Decisions & views'], ['radar', 'Radar'], ['outreach', 'Outreach'], ['all', 'All']];
 const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']];
 const open = (i) => !['done', 'archived'].includes(i.status);
 const isJob = (i) => i.kind === 'job' || i.kind === 'lead';
 const FILTERS = {
-  today: (i) => open(i) && i.kind !== 'pain' && ((i.status !== 'kept' && ((i.due && i.due <= todayISO()) || i.priority === 1)) || (i.remind_at && i.remind_at.slice(0, 10) <= todayISO())) && !(i.stage && ['offer', 'closed'].includes(i.stage)),
-  inbox: (i) => i.status === 'inbox' && i.kind !== 'pain',
+  today: (i) => open(i) && i.kind !== 'pain' && i.kind !== 'outreach' && ((i.status !== 'kept' && ((i.due && i.due <= todayISO()) || i.priority === 1)) || (i.remind_at && i.remind_at.slice(0, 10) <= todayISO())) && !(i.stage && ['offer', 'closed'].includes(i.stage)),
+  inbox: (i) => i.status === 'inbox' && i.kind !== 'pain' && i.kind !== 'outreach',
   jobs: (i) => isJob(i) && i.status !== 'archived',
   library: (i) => ['learn', 'read', 'tool'].includes(i.kind) && i.status !== 'archived',
   ideas: (i) => ['idea', 'note'].includes(i.kind) && open(i),
   decisions: (i) => i.kind === 'decision' && i.status !== 'archived',
   radar: (i) => i.kind === 'pain' && i.status !== 'archived',
+  outreach: (i) => i.kind === 'outreach' && !!i.outreach && i.status !== 'archived',
   all: () => true,
 };
 let current = location.hash.slice(1) || 'today';
@@ -290,7 +291,7 @@ if (current === 'learn') current = 'library';
 if (!FILTERS[current]) current = 'today';
 let query = '', serverHits = null;
 
-const ICON = {"today":"<path d=\"M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>","inbox":"<path d=\"M4 13l2.5-7h11L20 13v5H4z\"/><path d=\"M4 13h4.5l1 2h5l1-2H20\"/>","jobs":"<rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/>","library":"<path d=\"M5 5h4v14H5zM10 5h4v14h-4z\"/><path d=\"M15.5 5.5l3.4-.8 2.6 13.6-3.4.8z\"/>","radar":"<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M12 12l5.5-5.5\"/>","more":"<circle cx=\"6\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"18\" cy=\"12\" r=\"1.3\"/>"};
+const ICON = {"today":"<path d=\"M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>","inbox":"<path d=\"M4 13l2.5-7h11L20 13v5H4z\"/><path d=\"M4 13h4.5l1 2h5l1-2H20\"/>","jobs":"<rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/>","library":"<path d=\"M5 5h4v14H5zM10 5h4v14h-4z\"/><path d=\"M15.5 5.5l3.4-.8 2.6 13.6-3.4.8z\"/>","radar":"<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M12 12l5.5-5.5\"/>","outreach":"<path d=\"M20.5 3.5L10 14\"/><path d=\"M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z\"/>","more":"<circle cx=\"6\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"18\" cy=\"12\" r=\"1.3\"/>"};
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
 const SHORT = { today: 'Today', jobs: 'Jobs', library: 'Library', radar: 'Radar' };
 function buildTabs() {
@@ -361,6 +362,7 @@ function planBlock(i) {
 
 function card(i, idx, mode = 'list') {
   if (i.kind === 'pain' && i.enrich?.radar && mode !== 'board') return radarCard(i, idx);
+  if (i.kind === 'outreach' && i.outreach) return outreachCard(i, idx);
   if (isPhone() && (mode === 'list' || mode === 'lib') && expandedId !== i.id) return rowCard(i, idx);
   const e = i.enrich || {}; const compact = mode === 'board';
   const kindSel = `<select class="kind" data-act="kind" aria-label="Type" style="--k:var(--k-${i.kind})">${KINDS.map((k) => `<option ${k === i.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
@@ -433,6 +435,7 @@ const EMPTY = {
   ideas: ['No ideas yet.', ''],
   decisions: ['No decisions yet.', ''],
   radar: ['Nothing found yet.', 'Press Scan.'],
+  outreach: ['No people yet.', 'Set it up for the product, then press Find people.'],
   all: ['Empty.', ''],
 };
 
@@ -441,7 +444,7 @@ function render() {
   $$('#tabs button').forEach((b) => {
     const k = b.dataset.k;
     // "More" counts what it holds that needs attention: radar finds not yet looked at
-    const n = k === 'more' ? 0 : k === 'today' ? items.filter((i) => FILTERS.today(i) || FILTERS.inbox(i)).length : k === 'radar' ? items.filter((i) => i.kind === 'pain' && i.status === 'inbox' && !i.replied_at).length : items.filter(FILTERS[k]).length;
+    const n = k === 'more' ? 0 : k === 'today' ? items.filter((i) => FILTERS.today(i) || FILTERS.inbox(i)).length : k === 'radar' ? items.filter((i) => i.kind === 'pain' && i.status === 'inbox' && !i.replied_at).length : k === 'outreach' ? items.filter((i) => FILTERS.outreach(i) && ['found', 'replied'].includes(i.outreach.stage)).length : items.filter(FILTERS[k]).length;
     b.querySelector('.n').textContent = n || '';
   });
   weekStrip();
@@ -453,6 +456,7 @@ function render() {
   }
   if (current === 'today') { const neu = list.filter((i) => i.status === 'inbox'); list = [...neu, ...list.filter((i) => i.status !== 'inbox').sort((a, b) => (a.remind_at || a.due || '9').localeCompare(b.remind_at || b.due || '9') || a.priority - b.priority)]; }
   if (current === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
+  if (current === 'outreach') list = outreachList(list);
 
   if (current === 'library' && libFilter !== 'all') list = list.filter(LIB_FILTERS[libFilter] || ((i) => (i.tags || []).includes(libFilter.slice(4))));
   if (current === 'jobs' && isPhone()) {
@@ -467,13 +471,14 @@ function render() {
     }).join('')}</div>`;
     wireBoard();
   } else {
-    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'today' ? aiBanner() + startHere() + todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
+    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'outreach' ? outreachHead() : current === 'today' ? aiBanner() + startHere() + todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
     const body = list.length
       ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
       : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
     view.innerHTML = head + body;
     if (current === 'decisions') wireDecisionForm();
     if (current === 'radar') wireRadar();
+    if (current === 'outreach') wireOutreach();
     if ($('#tri-go')) $('#tri-go').onclick = openTriage;
     $$('[data-start]', view).forEach((b) => (b.onclick = () => ({ save: () => (isPhone() ? openCapture() : $('#cap-text').focus()), resume: () => (location.href = '/orbit/resume.html'), radar: () => { select('radar'); openRadarSetup(); }, push: enablePush })[b.dataset.start]()));
     if (current === 'library') $$('[data-lib]', view).forEach((b) => (b.onclick = () => { libFilter = b.dataset.lib; render(); }));
@@ -628,6 +633,7 @@ $('#view').addEventListener('click', async (e) => {
   if (act === 'more') return moreSheet(i, c);
   if (act === 'blog') return draftBlog(i, el);
   if (act === 'copy-reply') return copy(i.enrich?.radar?.helpful_reply || '', 'Reply copied; post it in the thread');
+  if (act.startsWith('out-') || act === 'to-lead') return outreachAct(act, i, el);
 });
 async function markStep(i, n, on = true) {
   const s = new Set(i.plan_done || []); on ? s.add(n) : s.delete(n); i.plan_done = [...s];
@@ -1277,7 +1283,7 @@ function radarCard(i, idx) {
       </div>
       <div class="secondary">
         <button hidden data-act="done"></button><button hidden data-act="snooze"></button><button hidden data-act="remind"></button>
-        <span class="sp"></span><button class="linkish" data-act="archive">dismiss</button><button class="linkish" data-act="delete">delete</button>
+        <span class="sp"></span>${aiOn() ? '<button class="linkish" data-act="to-lead">make a lead</button>' : ''}<button class="linkish" data-act="archive">dismiss</button><button class="linkish" data-act="delete">delete</button>
       </div>
       <button class="more-btn" data-act="more" aria-label="More">${svg('more')}</button>
     </div>
@@ -1433,6 +1439,224 @@ async function openRadarSetup() {
       try { radarProfile = (await api('/api/radar/profile', { method: 'PUT', body: JSON.stringify(body) })).profile; closeSheet(); render(); toast('Saved. Press Scan now.'); } catch (x) { toast(x.message); }
     };
     $('#rs-clear', b).onclick = async () => { await api('/api/radar/profile', { method: 'PUT', body: '{}' }); radarProfile = null; closeSheet(); render(); };
+  });
+}
+
+/* ================= outreach: people a product helps; a real conversation first, the product only after they reply =================
+   Orbit writes, the owner sends: comments and DMs are copied and opened, never posted by Orbit. Email goes out only on Send. */
+let outProfile = null, outStats = null, outFilter = 'open';
+const OUT_STAGES = [['open', 'Open'], ['found', 'Found'], ['contacted', 'Contacted'], ['replied', 'Replied'], ['recommended', 'Recommended'], ['won', 'Won'], ['closed', 'Closed']];
+const OUT_LABEL = { found: 'Found', contacted: 'Contacted', replied: 'Replied', recommended: 'Recommended', won: 'Won', closed: 'Closed' };
+const OUT_ORDER = { replied: 0, found: 1, contacted: 2, recommended: 3, won: 4, closed: 5 };
+const CH_LABEL = { linkedin: 'LinkedIn', x: 'X', reddit: 'Reddit', hn: 'Hacker News', github: 'GitHub', bluesky: 'Bluesky', web: 'Web' };
+const outOpen = (i) => !['won', 'closed'].includes(i.outreach.stage);
+function outreachList(list) {
+  const keep = outFilter === 'open' ? outOpen : (i) => i.outreach.stage === outFilter;
+  return list.filter(keep).sort((a, b) => (OUT_ORDER[a.outreach.stage] ?? 9) - (OUT_ORDER[b.outreach.stage] ?? 9) || (b.outreach.fit || 0) - (a.outreach.fit || 0) || String(b.created_at).localeCompare(String(a.created_at)));
+}
+function outreachHead() {
+  if (!useApi()) return '<div class="radar-head"><p>Outreach needs your Orbit server.</p></div>';
+  const all = items.filter(FILTERS.outreach);
+  const count = (k) => (k === 'open' ? all.filter(outOpen) : all.filter((i) => i.outreach.stage === k)).length;
+  return `<div class="radar-head"><button class="rfor" id="o-setup">${outProfile?.offering ? 'For: ' + esc(outProfile.name || outProfile.offering.slice(0, 40)) : 'Set up for a product'} ›</button>
+    ${aiOn() ? '<button class="btn accent" id="o-find">Find people</button>' : ''}<button class="btn ghost" id="o-add">Add a post</button>
+    ${outStats?.profile ? `<span class="o-sent">${outStats.sent_today}/${outStats.cap} emails today</span>` : ''}</div>
+    <p class="o-rule">Orbit writes, you send. The first message only helps. The product comes after they reply, with a line saying you work on it.</p>
+    <div class="chips">${OUT_STAGES.map(([k, l]) => `<button class="chip ${k === outFilter ? 'on' : ''}" data-ostage="${k}">${l} <b>${count(k) || ''}</b></button>`).join('')}</div>`;
+}
+const refreshOutStats = (rerender = false) => api('/api/outreach/stats').then((s) => { const first = !outStats; outStats = s; if ((first || rerender) && current === 'outreach') render(); }).catch(() => {});
+function wireOutreach() {
+  $$('[data-ostage]').forEach((b) => (b.onclick = () => { outFilter = b.dataset.ostage; render(); }));
+  if ($('#o-setup')) $('#o-setup').onclick = openOutreachSetup;
+  if ($('#o-add')) $('#o-add').onclick = openOutreachAdd;
+  if ($('#o-find')) $('#o-find').onclick = async () => {
+    if (!outProfile?.offering) return openOutreachSetup();
+    const b = $('#o-find'); b.disabled = true; b.innerHTML = '<span class="thinking">Searching</span>';
+    try {
+      const r = await api('/api/outreach/find', { method: 'POST' });
+      items = await store.list(); outFilter = 'open'; render(); refreshOutStats(true);
+      toast(r.added ? `Found ${r.added} ${r.added > 1 ? 'people' : 'person'} with this problem (read ${r.checked}).` : 'No new people this round.' + (r.errors?.length ? ' ' + r.errors[0] : ''));
+    } catch (e) { toast(e.message); } finally { const s = $('#o-find'); if (s) { s.disabled = false; s.textContent = 'Find people'; } }
+  };
+  if (!useApi()) return;
+  if (outProfile === null) api('/api/outreach/profile').then((d) => { outProfile = d.profile || false; if (current === 'outreach') render(); }).catch(() => {});
+  if (!outStats) refreshOutStats();
+}
+function outreachCard(i, idx) {
+  const o = i.outreach; const p = o.person || {}; const who = p.name || p.handle || 'Someone'; const fit = Math.min(3, Math.max(1, o.fit || 1));
+  const btn = (act, label, cls = 'ghost') => `<button class="btn small ${cls}" data-act="${act}">${label}</button>`;
+  const fuReady = Object.keys(o.drafts || {}).some((k) => k.startsWith('followup:')) && !o.followup_sent_at;
+  const main = {
+    found: btn('out-start', 'Start the conversation', 'do'),
+    contacted: btn('out-replied', 'They replied', 'do') + (fuReady ? btn('out-fu', 'Follow-up ready') : ''),
+    replied: btn('out-rec', 'Answer and recommend', 'do'),
+    recommended: btn('out-won', 'Won', 'do') + btn('out-replied', 'They replied again'),
+    won: btn('out-reopen', 'Reopen'), closed: o.opted_out ? '' : btn('out-reopen', 'Reopen'),
+  }[o.stage] || '';
+  return `<article class="card rcard ocard" data-id="${i.id}" style="--k:var(--k-outreach); --d:${Math.min(idx, 8) * 0.04}s">
+    <div class="meta"><span class="rsrc o-ch">${esc(CH_LABEL[o.channel] || o.where || 'Web')}</span><span class="o-who">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(who)}</a>` : esc(who)}</span>${p.handle && p.name ? `<span class="src">${esc(p.handle)}</span>` : ''}<span class="o-fit" title="Fit ${fit} of 3" aria-label="Fit ${fit} of 3">${'●'.repeat(fit)}${'○'.repeat(3 - fit)}</span><span class="o-stage o-${esc(o.stage)}">${OUT_LABEL[o.stage] || esc(o.stage)}</span>${p.email ? '<span class="src">has email</span>' : ''}</div>
+    <h3><a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">${esc(o.pain || i.title)}</a></h3>
+    ${o.post_text ? `<p class="summary o-post">“${esc(o.post_text.slice(0, 260))}${o.post_text.length > 260 ? '…' : ''}”</p>` : ''}
+    ${o.why ? `<details class="more"><summary>Why it fits</summary><p class="summary">${esc(o.why)}</p></details>` : ''}
+    ${o.their_reply ? `<blockquote class="o-reply"><b>They said:</b> ${esc(o.their_reply.slice(0, 400))}</blockquote>` : ''}
+    ${o.opted_out ? '<p class="pwarn">Asked not to be contacted. Orbit will not write to them again.</p>' : ''}
+    <div class="bar">
+      <div class="primary"><a class="btn small ghost" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Post ↗</a>${main}</div>
+      <div class="secondary"><span class="sp"></span>${outOpen(i) ? '<button class="linkish" data-act="out-no">not interested</button>' : ''}<button class="linkish" data-act="archive">dismiss</button><button class="linkish" data-act="delete">delete</button></div>
+    </div>
+  </article>`;
+}
+/* a sync can replace the items list while a sheet is open: update the copy on screen too */
+function setOut(i, o) { i.outreach = o; const cur = byId(i.id); if (cur && cur !== i) cur.outreach = o; }
+async function outLog(i, body, msg) {
+  try { setOut(i, await api(`/api/items/${i.id}/outreach/log`, { method: 'POST', body: JSON.stringify(body) })); render(); if (msg) toast(msg); return true; }
+  catch (e) { toast(e.message); return false; }
+}
+async function outreachAct(act, i, el) {
+  if (act === 'to-lead') {
+    el.disabled = true;
+    try {
+      if (!outProfile) outProfile = (await api('/api/outreach/profile')).profile || false;
+      if (!outProfile?.offering) { toast('Set up Outreach first.'); select('outreach'); return openOutreachSetup(); }
+      const r = await api(`/api/items/${i.id}/outreach`, { method: 'POST' });
+      if (!r.existing) items.unshift(r.item);
+      render(); toast(r.existing ? 'Already a lead in Outreach.' : 'Added to Outreach.');
+    } catch (e) { toast(e.message); } finally { el.disabled = false; }
+    return;
+  }
+  if (act === 'out-start') return openMessage(i, 'open');
+  if (act === 'out-rec') return openMessage(i, 'recommend');
+  if (act === 'out-fu') return openMessage(i, 'followup');
+  if (act === 'out-replied') return openTheyReplied(i);
+  const ev = { 'out-won': 'won', 'out-no': 'not_interested', 'out-reopen': 'reopen' }[act]; if (!ev) return;
+  if (ev === 'not_interested' && !confirm('Mark as not interested? Orbit will never write to this person again.')) return;
+  await outLog(i, { event: ev }, { won: 'Marked as won.', not_interested: 'Closed. They are on the do-not-contact list.', reopen: 'Reopened.' }[ev]);
+}
+function openTheyReplied(i) {
+  const o = i.outreach;
+  openSheet(`<h3 class="sheet-title">What did ${esc(o.person?.first_name || o.person?.name || 'they')} say?</h3>
+    <p class="sheet-note">Paste their reply. Orbit then writes an answer that recommends ${esc(outProfile?.name || 'the product')}, with a line saying you work on it.</p>
+    <textarea id="or-text" class="rp-text" placeholder="Their reply"></textarea>
+    <div class="row"><button class="btn do" id="or-go">Save and write the answer</button></div>`, (b) => {
+    $('#or-go', b).onclick = async () => {
+      const text = $('#or-text', b).value.trim(); if (!text) return $('#or-text', b).focus();
+      if (!(await outLog(i, { event: 'replied', text }))) return;
+      closeSheet();
+      if (i.outreach.stage === 'closed') return toast('They asked not to be contacted. Closed, and Orbit will not write to them again.');
+      setTimeout(() => openMessage(i, 'recommend'), 260);
+    };
+  });
+}
+function openMessage(i, step) {
+  const o = i.outreach; const p = o.person || {};
+  let ch = step !== 'open' && o.contact_channel ? o.contact_channel : p.email ? 'email' : 'dm';
+  if (step === 'recommend' && o.email?.thread_id) ch = 'email';
+  const title = { open: 'Start the conversation', recommend: 'Answer and recommend', followup: 'One short follow-up' }[step];
+  const note = { open: 'No product, no link. Help with their problem and ask one real question.', recommend: `Answers what they said, then suggests ${esc(outProfile?.name || 'the product')} and says you work on it.`, followup: 'One nudge with one more useful idea. Only once.' }[step];
+  openSheet(`<h3 class="sheet-title">${title}</h3><p class="sheet-note">${esc(o.pain || i.title || '')}</p><p class="sheet-note">${note}</p>
+    ${step === 'recommend' ? `<label class="rs-l" for="om-reply">They said</label><textarea id="om-reply" class="o-in" rows="3">${esc(o.their_reply || '')}</textarea>` : ''}
+    <div class="chips om-ch" role="group" aria-label="Where to send it">${[['comment', 'Comment'], ['dm', 'DM'], ['email', 'Email']].map(([k, l]) => `<button type="button" class="chip" data-ch="${k}">${l}</button>`).join('')}</div>
+    <div id="om-mail" hidden><label class="rs-l" for="om-to">To</label><input id="om-to" class="o-in" value="${esc(p.email || '')}" placeholder="their email" inputmode="email"><label class="rs-l" for="om-subj">Subject</label><input id="om-subj" class="o-in"></div>
+    <textarea id="om-text" class="rp-text o-msg" placeholder="Press Write it, or type your own" aria-label="Message"></textarea>
+    <p class="pwarn" id="om-warn" hidden></p>
+    <button class="linkish rp-ai" id="om-ai"></button>
+    <div class="row" id="om-acts"></div>`, (b) => {
+    const draftOf = (c) => o.drafts?.[`${step}:${c}`];
+    const text = () => $('#om-text', b).value.trim();
+    const gmail = () => outStats?.gmail ?? !!server?.gmail;
+    const mail = async (mode) => {
+      const to = $('#om-to', b).value.trim(); const subject = $('#om-subj', b).value.trim();
+      if (!to) return $('#om-to', b).focus(); if (!text()) return $('#om-text', b).focus();
+      if (mode === 'send' && !confirm(`Send this email to ${to} now?`)) return;
+      const btn = $(mode === 'send' ? '#om-send' : '#om-draft', b); btn.disabled = true;
+      try {
+        if (to.toLowerCase() !== String(i.outreach.person?.email || '').toLowerCase()) setOut(i, await api(`/api/items/${i.id}/outreach/person`, { method: 'POST', body: JSON.stringify({ email: to }) }));
+        const r = await api(`/api/items/${i.id}/outreach/email`, { method: 'POST', body: JSON.stringify({ step, mode, to, subject, body: text() }) });
+        setOut(i, r.outreach); closeSheet(); render(); refreshOutStats(true);
+        toast(mode === 'send' ? `Sent to ${to}. ${r.sent_today}/${r.cap} today.` : 'Saved in your Gmail drafts. After you send it there, press I sent it.');
+      } catch (e) { toast(e.message); btn.disabled = false; }
+    };
+    const fill = () => {
+      $$('[data-ch]', b).forEach((x) => { x.classList.toggle('on', x.dataset.ch === ch); x.setAttribute('aria-pressed', String(x.dataset.ch === ch)); });
+      const d = draftOf(ch);
+      $('#om-text', b).value = d?.message || '';
+      $('#om-subj', b).value = d?.subject || (step !== 'open' && o.email?.subject ? 'Re: ' + o.email.subject.replace(/^re:\s*/i, '') : '');
+      $('#om-mail', b).hidden = ch !== 'email';
+      const w = d?.warnings || []; $('#om-warn', b).hidden = !w.length; $('#om-warn', b).textContent = w.join(' ');
+      $('#om-ai', b).hidden = !aiOn(); $('#om-ai', b).textContent = d ? 'Rewrite' : 'Write it';
+      const canSend = !!outStats?.can_send;
+      $('#om-acts', b).innerHTML = ch === 'email'
+        ? `<button class="btn ghost" id="om-draft" ${gmail() ? '' : 'disabled'}>Save to Gmail drafts</button><button class="btn ghost" id="om-sent">I sent it</button><button class="btn do" id="om-send" ${canSend ? '' : 'disabled'}>Send</button>
+           <p class="sheet-note o-why">${!gmail() ? 'Connect Gmail first (Connections → Gmail).' : canSend ? `Sent from your Gmail. ${outStats.sent_today}/${outStats.cap} cold emails today.` : 'To send from here, connect Gmail again once (Connections → Gmail). Drafts work now.'}</p>`
+        : `<button class="btn ghost" id="om-sent">I sent it</button><button class="btn do" id="om-go">Copy & open ${ch === 'comment' ? 'the post' : 'their profile'}</button>`;
+      const go = $('#om-go', b); if (go) go.onclick = () => { if (!text()) return $('#om-text', b).focus(); navigator.clipboard?.writeText(text()).catch(() => {}); window.open(ch === 'comment' ? i.url : p.url || i.url, '_blank', 'noopener'); toast('Copied. Paste it, send it, then press I sent it.'); };
+      $('#om-sent', b).onclick = async () => { if (!text()) return $('#om-text', b).focus(); if (await outLog(i, { event: 'sent', step, channel: ch, text: text() }, step === 'recommend' ? 'Logged. Now it is their move.' : 'Logged as sent.')) closeSheet(); };
+      if ($('#om-draft', b)) $('#om-draft', b).onclick = () => mail('draft');
+      if ($('#om-send', b)) $('#om-send', b).onclick = () => mail('send');
+    };
+    $('#om-ai', b).onclick = async () => {
+      const x = $('#om-ai', b); const body = { step, channel: ch };
+      if (step === 'recommend') { body.their_reply = $('#om-reply', b).value.trim(); if (!body.their_reply) return $('#om-reply', b).focus(); }
+      x.disabled = true; x.innerHTML = '<span class="thinking">Reading their post</span>';
+      try { const d = await api(`/api/items/${i.id}/outreach/draft`, { method: 'POST', body: JSON.stringify(body) }); o.drafts = { ...(o.drafts || {}), [`${step}:${ch}`]: d }; if (body.their_reply) o.their_reply = body.their_reply; setOut(i, o); fill(); }
+      catch (e) { toast(e.message); x.textContent = draftOf(ch) ? 'Rewrite' : 'Write it'; } finally { x.disabled = false; }
+    };
+    $$('[data-ch]', b).forEach((x) => (x.onclick = () => { ch = x.dataset.ch; fill(); }));
+    fill();
+    if (!draftOf(ch) && aiOn() && (step !== 'recommend' || o.their_reply)) $('#om-ai', b).click();
+  });
+}
+function openOutreachAdd() {
+  if (!outProfile?.offering) return openOutreachSetup();
+  openSheet(`<h3 class="sheet-title">Add a post</h3><p class="sheet-note">A LinkedIn post, a tweet or any thread where someone has the problem. Orbit reads it and makes a lead.</p>
+    <label class="rs-l" for="oa-url">Link</label><input id="oa-url" class="o-in" placeholder="https://www.linkedin.com/posts/…" inputmode="url">
+    <label class="rs-l" for="oa-name">Their name (optional)</label><input id="oa-name" class="o-in">
+    <label class="rs-l" for="oa-mail">Their email, if you have it (optional)</label><input id="oa-mail" class="o-in" inputmode="email">
+    <div class="row"><button class="btn do" id="oa-go">Add</button></div>`, (b) => {
+    $('#oa-go', b).onclick = async () => {
+      const url = $('#oa-url', b).value.trim(); if (!url) return $('#oa-url', b).focus();
+      const x = $('#oa-go', b); x.disabled = true; x.innerHTML = '<span class="thinking">Reading</span>';
+      try {
+        const r = await api('/api/outreach/add', { method: 'POST', body: JSON.stringify({ url, name: $('#oa-name', b).value.trim(), email: $('#oa-mail', b).value.trim() }) });
+        if (!r.existing) items.unshift(r.item); closeSheet(); outFilter = 'open'; render(); refreshOutStats(true);
+        toast(r.existing ? 'Already in Outreach.' : 'Added. Press Start the conversation.');
+      } catch (e) { toast(e.message); x.disabled = false; x.textContent = 'Add'; }
+    };
+  });
+}
+async function openOutreachSetup() {
+  let d; try { d = await api('/api/outreach/profile'); } catch (x) { return toast(x.message); }
+  const p = d.profile || {}; const df = d.defaults || {};
+  const f = (id, label, v, ph = '', rows = 0, mode = '') => `<label class="rs-l" for="${id}">${label}</label>${rows ? `<textarea id="${id}" class="o-in" rows="${rows}" placeholder="${esc(ph)}">${esc(v ?? '')}</textarea>` : `<input id="${id}" class="o-in" value="${esc(v ?? '')}" placeholder="${esc(ph)}"${mode ? ` inputmode="${mode}"` : ''}>`}`;
+  openSheet(`<h3 class="sheet-title">Outreach</h3><p class="sheet-note">The product Orbit finds people for, and who is writing to them.</p>
+    <div class="rs-site"><input id="os-web" placeholder="product website" value="${esc(p.website || '')}" inputmode="url" aria-label="Product website"><button class="btn small" id="os-read">Read it</button></div>
+    ${f('os-name', 'Product name', p.name, 'e.g. Acme SMS')}
+    ${f('os-off', 'What it solves', p.offering, 'e.g. OTP and WhatsApp messages that reach users', 2)}
+    ${f('os-aud', 'Who has the problem', p.audience, 'e.g. product teams at apps that send OTPs')}
+    ${f('os-ph', 'Words people use when they have it (one per line)', (p.phrases || []).join('\n'), 'e.g. OTP not delivered', 4)}
+    ${f('os-sn', 'Your name', p.sender_name)}
+    ${f('os-sr', 'Your role', p.sender_role, 'e.g. product team at Acme SMS')}
+    ${f('os-dis', 'Disclosure, added to every recommendation', p.disclosure, 'Full disclosure: I work on Acme SMS.')}
+    ${f('os-sig', 'Email signature', p.signature, '', 3)}
+    ${f('os-opt', 'Opt-out line for cold emails', p.opt_out ?? df.opt_out)}
+    ${f('os-cap', 'Most cold emails per day (1 to 50)', p.daily_cap ?? df.daily_cap ?? 20, '', 0, 'numeric')}
+    <div class="row"><button class="btn do" id="os-save">Save</button></div>`, (b) => {
+    $('#os-read', b).onclick = async () => {
+      const w = $('#os-web', b).value.trim(); if (!w) return $('#os-web', b).focus();
+      const btn = $('#os-read', b); btn.disabled = true; btn.innerHTML = '<span class="thinking">Reading</span>';
+      try {
+        const s = await api('/api/outreach/profile/from-site', { method: 'POST', body: JSON.stringify({ website: w }) });
+        $('#os-web', b).value = s.website; $('#os-name', b).value = s.name; $('#os-off', b).value = s.offering; $('#os-aud', b).value = s.audience; $('#os-ph', b).value = s.phrases.join('\n');
+        if (!$('#os-dis', b).value.trim()) $('#os-dis', b).value = s.disclosure;
+      } catch (x) { toast(x.message); } finally { btn.disabled = false; btn.textContent = 'Read it'; }
+    };
+    $('#os-save', b).onclick = async () => {
+      const v = (id) => $('#' + id, b).value.trim();
+      const body = { website: v('os-web'), name: v('os-name'), offering: v('os-off'), audience: v('os-aud'), phrases: v('os-ph').split('\n').map((x) => x.trim()).filter(Boolean), sender_name: v('os-sn'), sender_role: v('os-sr'), disclosure: v('os-dis'), signature: v('os-sig'), opt_out: v('os-opt'), daily_cap: v('os-cap') };
+      if (!body.offering) return $('#os-off', b).focus();
+      try { outProfile = (await api('/api/outreach/profile', { method: 'PUT', body: JSON.stringify(body) })).profile; outStats = null; closeSheet(); if (current !== 'outreach') select('outreach'); else render(); toast('Saved. Press Find people.'); }
+      catch (x) { toast(x.message); }
+    };
   });
 }
 

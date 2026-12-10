@@ -4,7 +4,8 @@
 //   - the apply kit (review + tailored resume in one go)
 //   - follow-up drafts when an application goes quiet
 //   - the radar scanning on its own, a weekly blog draft, and publishing posts to the portfolio
-// Nothing is ever sent to another person: email goes to Gmail Drafts, posts go to the owner's own site.
+// Nothing is sent to another person on its own: email goes to Gmail Drafts, posts go to the owner's own site.
+// (Outreach sends one email only when the owner presses Send on it; see outreach.mjs.)
 import { claudeJSON, hasAI, transcribeVoice, explainAIError, geminiModel } from './ai.mjs';
 import { readLink } from './fetchers.mjs';
 import { wantsPlan } from './plan.mjs';
@@ -276,6 +277,12 @@ async function userTick(ctx, uid, now) {
     const n = await googleSync(ctx, uid, { enqueue: ctx.enqueue });
     if (n) await notify(ctx, uid, { title: `${n} email${n > 1 ? 's' : ''} saved from Gmail`, body: 'Starred or labelled "orbit". Open Orbit to see the next step.', url: '/orbit/#inbox', tag: 'gmail' });
     return ['gmail:' + n];
+  }
+  if (ago('outreach_at') >= 10 * 60_000 && (await repo.getSetting(uid, 'outreach_profile', null))?.offering) {
+    await mark('outreach_at', now.toISOString());
+    const { outreachTick } = await import('./outreach.mjs');
+    const d = await outreachTick(ctx, uid, now);
+    if (d.length) return ['outreach:' + d.join(',')];
   }
   if (hm >= '08:00' && hm <= '21:00' && ago('fu_at') >= 3 * 3600e3) {
     await mark('fu_at', now.toISOString());

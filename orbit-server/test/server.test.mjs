@@ -330,3 +330,19 @@ test('cheap model files links; the strong model handles jobs and resumes', () =>
   assert.ok(filing.every((b) => b.model === 'claude-haiku-5-5' && !b.fallbacks), 'filing on Haiku, no fallback param');
   assert.ok(jobs.every((b) => b.model === 'claude-opus-5-5' && b.fallbacks === 'default'), 'jobs on Opus with refusal fallback');
 });
+
+test('outreach works on the Node server too: profile, stats, hand-logged steps, opt-out (unit)', async () => {
+  assert.equal((await call('POST', '/api/outreach/find')).status, 409, 'needs a profile first');
+  const p = await call('PUT', '/api/outreach/profile', { name: 'MSG91', offering: 'OTP, SMS and WhatsApp APIs that deliver', website: 'https://msg91.com', daily_cap: 999 });
+  assert.equal(p.status, 200); assert.equal(p.body.profile.daily_cap, 50, 'capped at 50'); assert.equal(p.body.profile.disclosure, 'Full disclosure: I work on MSG91.');
+  const s = (await call('GET', '/api/outreach/stats')).body;
+  assert.equal(s.profile, true); assert.equal(s.total, 0); assert.equal(s.can_send, false);
+  assert.equal((await call('POST', '/api/outreach/nope')).status, 404);
+  const { applyEvent } = await import('../outreach.mjs');
+  let o = applyEvent({ stage: 'found', person: {} }, { event: 'sent', step: 'open', channel: 'comment' });
+  assert.equal(o.stage, 'contacted'); assert.equal(o.contact_channel, 'comment');
+  o = applyEvent(o, { event: 'replied', text: 'Interesting, how does it handle retries?' }); assert.equal(o.stage, 'replied');
+  o = applyEvent(o, { event: 'sent', step: 'recommend', channel: 'comment' }); assert.equal(o.stage, 'recommended');
+  assert.equal(applyEvent(o, { event: 'replied', text: 'Not interested, thanks' }).stage, 'closed');
+  assert.throws(() => applyEvent(o, { event: 'spam' }), /event is/);
+});

@@ -724,3 +724,26 @@ details.sources > summary { color: var(--muted); font-size: .82rem; cursor: poin
 .pq p { margin: 6px 0 2px; font-size: .9rem; color: var(--ink-2); line-height: 1.5; }
 .rp-ai { display: block; margin: 8px 0 0; color: var(--accent); font-weight: 600; }
 .start ~ .brief, .start ~ .empty { display: none; }
+
+/* ---------- Outreach ---------- */
+:root { --k-outreach: #0F766E; }
+@media (prefers-color-scheme: dark) { :root { --k-outreach: #2DD4BF; } }
+.o-rule { margin: -2px 0 10px; color: var(--muted); font-size: .82rem; max-width: 70ch; }
+.o-sent { margin-left: auto; font: 500 .74rem var(--f-mono); color: var(--muted); }
+.ocard .o-ch { color: var(--k-outreach); }
+.o-who { font-size: .82rem; font-weight: 600; color: var(--ink-2); }
+.o-who a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line-strong); }
+.o-who a:hover { border-color: var(--accent); }
+.o-fit { font-size: .66rem; letter-spacing: .12em; color: var(--k-outreach); }
+.o-stage { font: 600 .66rem var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.o-stage.o-replied { color: var(--accent); }
+.o-stage.o-recommended { color: var(--k-outreach); }
+.o-stage.o-won { color: var(--good); }
+.o-post { font-style: italic; color: var(--ink-2); }
+.o-reply { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 10px 10px 0; font-size: .88rem; color: var(--ink); }
+.om-ch { margin: 10px 0; }
+.o-in { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+textarea.o-in { resize: vertical; }
+.o-msg { min-height: 26vh; }
+.o-why { flex-basis: 100%; margin: 6px 0 0; }
+#om-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }

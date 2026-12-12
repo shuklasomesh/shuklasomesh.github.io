@@ -156,16 +156,18 @@ export async function buildBrief(ctx, uid, now = new Date()) {
   const radar = live.filter((i) => i.kind === 'pain' && now - Date.parse(i.created_at || 0) < DAY);
   const blogs = live.filter((i) => i.blog?.status === 'draft');
   const inbox = live.filter((i) => i.status === 'inbox').length;
+  const jm = await ctx.repo.getSetting(uid, 'job_matches', null);
+  const newJobs = jm && localDay(new Date(jm.at), s.tz_minutes) === day ? (jm.jobs || []).filter((x) => x.new).length : 0;
   const bits = [
     today.length && `${today.length} for today`, follow.length && `${follow.length} follow-up${follow.length > 1 ? 's' : ''} ready`,
     interviews.length && `${interviews.length} interview${interviews.length > 1 ? 's' : ''}`, radar.length && `${radar.length} new radar find${radar.length > 1 ? 's' : ''}`,
-    blogs.length && `${blogs.length} blog draft${blogs.length > 1 ? 's' : ''} to publish`, inbox && `${inbox} in the inbox`,
+    newJobs && `${newJobs} new job${newJobs > 1 ? 's' : ''} you fit`, blogs.length && `${blogs.length} blog draft${blogs.length > 1 ? 's' : ''} to publish`, inbox && `${inbox} in the inbox`,
   ].filter(Boolean);
   const lines = today.slice(0, 3).map((i) => `• ${i.title}${i.next_action ? ' → ' + i.next_action : ''}`);
   return {
     at: now.toISOString(), day, title: today.length ? `Good morning. ${today.length} thing${today.length > 1 ? 's' : ''} today` : 'Good morning. A clear day',
     body: [bits.join(' · ') || 'Nothing pressing. A good day to apply somewhere new.', ...lines].join('\n'),
-    counts: { today: today.length, followups: follow.length, interviews: interviews.length, radar: radar.length, blogs: blogs.length, inbox },
+    counts: { jobs: newJobs, today: today.length, followups: follow.length, interviews: interviews.length, radar: radar.length, blogs: blogs.length, inbox },
     top: today.slice(0, 3).map((i) => i.id),
   };
 }
@@ -237,15 +239,60 @@ const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && 
 /* ---------------- the clock: called every few minutes; does at most one heavy job per call ---------------- */
 /* Every account gets the clock. A different account goes first each time, and one heavy job (radar, a blog post,
    Gmail, a repair, follow-ups) per run keeps each run inside the free plan's limits. */
+/* ---------------- coworkers: what each one did, in plain words ---------------- */
+export const COWORKERS = [
+  { key: 'jobs', name: 'Orbit', role: 'Job coworker', does: 'Finds new roles every morning on company career pages, checks each one against your resume, and gets the application ready. You press Submit.' },
+  { key: 'radar', name: 'Radar', role: 'Finds people and problems', does: 'Finds people online describing a problem your skills or your product can solve, and drafts a reply that helps first.' },
+  { key: 'inbox', name: 'Inbox', role: 'Brief, reminders, Gmail', does: 'Your morning brief, reminders, starred Gmail turned into tasks, and follow-up drafts when an application goes quiet.' },
+  { key: 'writer', name: 'Writer', role: 'Blog drafts', does: 'Drafts one blog post a week from what Radar found. You read it and publish it.' },
+];
+const plural = (n, w) => `${n} ${n === 1 ? w : /(ch|sh|s|x)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'}`;
+export function describeRun(tag) {
+  const i = tag.indexOf(':'); const k = i < 0 ? tag : tag.slice(0, i); const v = i < 0 ? '' : tag.slice(i + 1); const n = Number(v);
+  if (k === 'jobs') return n > 0 ? { who: 'jobs', text: `Found ${plural(n, 'new job')} you fit`, url: '/orbit/#jobs' } : v === '0' ? { who: 'jobs', text: 'Checked today\'s new roles; none above your bar', url: '/orbit/#jobs' } : null;
+  if (k === 'brief') return { who: 'inbox', text: 'Sent your morning brief', url: '/orbit/#today' };
+  if (k === 'followups' && n > 0) return { who: 'inbox', text: `Drafted ${plural(n, 'follow-up')} for quiet applications`, url: '/orbit/#jobs' };
+  if (k === 'gmail' && n > 0) return { who: 'inbox', text: `Saved ${plural(n, 'starred email')} as tasks`, url: '/orbit/#inbox' };
+  if (k === 'radar') return { who: 'radar', text: n > 0 ? `Found ${plural(n, 'problem')} you could solve` : 'Scanned; nothing worth your time this round', url: '/orbit/#radar' };
+  if (k === 'outreach') { const r = v.split(',').filter((x) => x === 'reply').length, f = v.split(',').filter((x) => x === 'followup').length; return r || f ? { who: 'radar', text: [r && `${plural(r, 'reply')} came in`, f && `drafted ${plural(f, 'follow-up')}`].filter(Boolean).join(', ') + ' (product outreach)', url: '/orbit/#radar' } : null; }
+  if (k === 'blog') return v === 'published' ? { who: 'writer', text: 'Published a blog post', url: '/orbit/#radar' } : v === 'draft' ? { who: 'writer', text: 'Drafted a blog post for you to read', url: '/orbit/#radar' } : null;
+  return null;
+}
+export async function logActivity(repo, uid, tags, now = new Date()) {
+  const add = tags.map(describeRun).filter(Boolean).map((x) => ({ ...x, at: now.toISOString() }));
+  if (!add.length) return;
+  const cur = await repo.getSetting(uid, 'activity', []);
+  await repo.setSetting(uid, 'activity', [...add.reverse(), ...cur].slice(0, 80));
+}
+async function coworkerStatus(ctx, uid) {
+  const { repo } = ctx; const s = await agentSettings(repo, uid);
+  const jp = await repo.getSetting(uid, 'job_prefs', null); const jm = await repo.getSetting(uid, 'job_matches', null);
+  const rl = await repo.getSetting(uid, 'radar_last', null); const op = await repo.getSetting(uid, 'outreach_profile', null);
+  const act = await repo.getSetting(uid, 'activity', []);
+  const last = (k) => act.find((a) => a.who === k) || null;
+  const gmail = await googleConnected(ctx, uid).catch(() => false);
+  const on = { jobs: jp?.on !== false, radar: !!s.radar_auto, inbox: !!s.brief_on, writer: !!s.blog_auto };
+  const note = {
+    jobs: jm ? `${plural((jm.jobs || []).length, 'match')} waiting` : 'Starts tomorrow morning, or press Run now',
+    radar: [rl ? `last scan read ${rl.checked} posts` : 'No scan yet', op?.offering ? `product mode: ${op.name || 'set up'}` : ''].filter(Boolean).join(' · '),
+    inbox: [`brief at ${s.brief_time}`, gmail ? 'Gmail connected' : 'Gmail not connected'].join(' · '),
+    writer: s.blog_autopublish ? 'publishes without asking' : 'you publish',
+  };
+  return COWORKERS.map((c) => ({ ...c, on: on[c.key], note: note[c.key], last: last(c.key) }));
+}
+
 export async function agentTick(ctx, now = new Date()) {
+  const out0 = [];
+  try { const { refreshBoards } = await import('./jobs.mjs'); const r = await refreshBoards(ctx, now); if (r.length) out0.push('boards:' + r.join(',')); } catch (e) { ctx.log?.('job boards: ' + e.message); }
   const ids = ctx.repo.userIds ? await ctx.repo.userIds() : [await ctx.repo.firstUserId()].filter((x) => x != null);
-  const out = []; const first = Math.floor(now.getTime() / 300000) % Math.max(1, ids.length);
+  const out = [...out0]; const first = Math.floor(now.getTime() / 300000) % Math.max(1, ids.length);
   for (let k = 0; k < ids.length; k++) {
     const uid = ids[(first + k) % ids.length];
     try {
       const d = await userTick(ctx, uid, now);
+      await logActivity(ctx.repo, uid, d.filter((x) => !x.startsWith('jobs:')), now).catch(() => {});
       out.push(...d.map((x) => uid + ':' + x));
-      if (d.some((x) => /^(radar|blog|gmail|selfcheck|repair|followups:[1-9])/.test(x))) break;
+      if (d.some((x) => /^(radar|blog|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
     } catch (e) { ctx.log?.(`agent ${uid}: ${e.message}`); }
   }
   return out;
@@ -258,6 +305,12 @@ async function userTick(ctx, uid, now) {
   const mark = async (k, v) => { st[k] = v; await repo.setSetting(uid, 'agent_state', st); };
   const ago = (k) => (st[k] ? now - Date.parse(st[k]) : Infinity);
 
+  // new jobs first thing in the morning, so the brief can count them
+  if (st.jobs_day !== day && hm >= '07:00' && hm <= '22:00') {
+    await mark('jobs_day', day);
+    const { dailyJobs } = await import('./jobs.mjs');
+    try { const r = await dailyJobs(ctx, uid, now, notify); await logActivity(repo, uid, [r], now); if (/^jobs:[1-9]/.test(r)) return [r]; } catch (e) { ctx.log?.('daily jobs: ' + e.message); }
+  }
   if (s.brief_on && st.brief_day !== day && hm >= s.brief_time && hm < addHM(s.brief_time, 180)) {
     await mark('brief_day', day);
     const b = await buildBrief(ctx, uid, now); await repo.setSetting(uid, 'brief', b);
@@ -341,6 +394,7 @@ export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   if (p === '/api/capture/setup' && (M === 'GET' || M === 'POST')) return { status: 200, body: { key: await ingestKey(repo, uid, { rotate: M === 'POST' }), endpoint: origin + '/api/in' } };
   if (p === '/api/agent/settings' && M === 'GET') return { status: 200, body: { ...(await agentSettings(repo, uid)), owner: await isOwner(repo, uid), publish: !!cfg.githubToken && (await isOwner(repo, uid)), push_devices: (await repo.getSetting(uid, 'push_subs', [])).length } };
   if (p === '/api/agent/settings' && M === 'PUT') { const s = { ...(await repo.getSetting(uid, 'agent', {})), ...cleanSettings(await json()) }; await repo.setSetting(uid, 'agent', s); return { status: 200, body: { ...AGENT_DEFAULTS, ...s } }; }
+  if (p === '/api/activity' && M === 'GET') return { status: 200, body: { coworkers: await coworkerStatus(ctx, uid), items: await repo.getSetting(uid, 'activity', []) } };
   if (p === '/api/brief' && M === 'GET') return { status: 200, body: await buildBrief(ctx, uid) };
   if (p === '/api/google/status' && M === 'GET') return { status: 200, body: await googleStatus(ctx, uid) };
   if (p === '/api/google/client' && M === 'POST') return run(async () => saveClient(ctx, uid, await json()));

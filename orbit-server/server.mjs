@@ -33,6 +33,8 @@ import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
 import { googleCallback, googleReady } from './google.mjs';
 import { studioRoute } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
+import { jobsRoute } from './jobs.mjs';
+import { pageRoute, servePage, PAGE_HEADERS } from './pages.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.join(here, '..', 'site', 'static', 'orbit');
@@ -69,6 +71,8 @@ export function createOrbit(opts = {}) {
     redditId: opts.redditId ?? env('REDDIT_CLIENT_ID', ''),
     redditSecret: opts.redditSecret ?? env('REDDIT_CLIENT_SECRET', ''),
     portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'),
+    jobBoards: opts.jobBoards ?? env('ORBIT_JOB_BOARDS', ''),
+    pagePrice: Math.round(Number(opts.pagePrice ?? env('ORBIT_PAGE_PRICE', '100')) * 100), razorpayKeyId: opts.razorpayKeyId ?? env('RAZORPAY_KEY_ID', ''), razorpaySecret: opts.razorpaySecret ?? env('RAZORPAY_KEY_SECRET', ''),
     googleId: opts.googleId ?? env('GOOGLE_CLIENT_ID', ''), googleSecret: opts.googleSecret ?? env('GOOGLE_CLIENT_SECRET', ''),
     githubToken: opts.githubToken ?? env('GITHUB_TOKEN', ''), githubRepo: opts.githubRepo ?? env('GITHUB_REPO', 'shuklasomesh/shuklasomesh.github.io'),
     fetchImpl: opts.fetchImpl ?? fetch,
@@ -161,6 +165,8 @@ export function createOrbit(opts = {}) {
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const url = new URL(req.url, 'http://x'); const p = url.pathname; const M = req.method;
     try {
+      const pm = /^\/p\/([a-z0-9-]{1,40})\/?$/.exec(p);
+      if (pm && M === 'GET') { const r = await servePage(agent, pm[1], { via: url.searchParams.get('via') || '', ua: req.headers['user-agent'] || '' }); res.writeHead(r.status, { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex' }); return res.end(r.html); }
       if (!p.startsWith('/api/')) {
         if (p === '/' || p.startsWith('/desk')) { res.writeHead(302, { Location: '/orbit/' + url.search }); return res.end(); }
         if (p.startsWith('/orbit') && M === 'GET') return serveStatic(res, p);
@@ -221,6 +227,10 @@ export function createOrbit(opts = {}) {
       if (sr) return send(res, sr.status, sr.body);
       const or = await outreachRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (or) return send(res, or.status, or.body);
+      const pr = await pageRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (pr) return send(res, pr.status, pr.body);
+      const jr = await jobsRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (jr) return send(res, jr.status, jr.body);
       const ar = await agentRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(res, ar.status, ar.body);
 

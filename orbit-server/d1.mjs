@@ -95,7 +95,23 @@ export function makeD1Repo(DB) {
     async listVersions(uid) { return (await all('SELECT id, item_id, label, notes, created_at FROM resume_versions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC', uid)).map((r) => ({ ...r, notes: JSON.parse(r.notes) })); },
     delVersion: (uid, id) => run('DELETE FROM resume_versions WHERE id = ? AND user_id = ?', id, uid),
 
+    async userByPageHandle(h) { return (await one("SELECT user_id AS id FROM settings WHERE key = 'page_handle' AND value = ? ORDER BY rowid LIMIT 1", JSON.stringify(h)))?.id ?? null; },
     async userByIngestKey(key) { return (await one("SELECT user_id AS id FROM settings WHERE key = 'ingest_key' AND value = ?", JSON.stringify(key)))?.id ?? null; },
+    /* daily jobs: one shared pool of postings, filled from company career boards */
+    async jobBoards() { return all('SELECT * FROM job_boards ORDER BY key'); },
+    async jobBoardsAdd(list) { if (!list.length) return; await DB.batch(list.map((b) => DB.prepare('INSERT OR IGNORE INTO job_boards (key, company, added_by) VALUES (?, ?, ?)').bind(b.key, b.company || '', b.added_by ?? null))); },
+    jobBoardsDue: (before, limit) => all('SELECT * FROM job_boards WHERE fetched_at IS NULL OR fetched_at < ? ORDER BY fetched_at IS NOT NULL, fetched_at LIMIT ?', before, limit),
+    jobBoardMark: (key, { at, ok, n, error, company }) => run("UPDATE job_boards SET fetched_at = ?, ok = ?, n = ?, error = ?, company = CASE WHEN ? <> '' THEN ? ELSE company END WHERE key = ?", at, ok ? 1 : 0, n || 0, error || null, company || '', company || '', key),
+    async jobPoolAdd(jobs) {
+      for (let i = 0; i < jobs.length; i += 50) {
+        await DB.batch(jobs.slice(i, i + 50).map((j) => DB.prepare('INSERT OR IGNORE INTO job_pool (id, board, company, title, location, remote, url, apply_url, posted_at, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(j.id, j.board, j.company || '', j.title, j.location || '', j.remote ? 1 : 0, j.url || '', j.apply_url || '', j.posted_at, j.text || null)));
+      }
+    },
+    jobPoolSince: (since, limit) => all('SELECT id, board, company, title, location, remote, url, apply_url, posted_at, text IS NOT NULL AS has_text FROM job_pool WHERE posted_at >= ? ORDER BY posted_at DESC LIMIT ?', since, limit),
+    jobPoolGet: (id) => one('SELECT * FROM job_pool WHERE id = ?', id),
+    jobPoolSetText: (id, text) => run('UPDATE job_pool SET text = ? WHERE id = ?', text, id),
+    jobPoolPrune: (before) => run('DELETE FROM job_pool WHERE posted_at < ?', before),
     async getSetting(uid, key, dflt = null) { const r = await one('SELECT value FROM settings WHERE user_id = ? AND key = ?', uid, key); return r ? JSON.parse(r.value) : dflt; },
     setSetting: (uid, key, value) => run('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value', uid, key, JSON.stringify(value)),
 

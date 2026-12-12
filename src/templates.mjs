@@ -87,12 +87,12 @@ if(b)b.addEventListener('click',function(){var cur=r.getAttribute('data-theme')|
 var bar=document.querySelector('.progress');if(bar){var t=false;addEventListener('scroll',function(){if(t)return;t=true;requestAnimationFrame(function(){var h=document.documentElement.scrollHeight-innerHeight;bar.style.transform='scaleX('+(h>0?Math.min(1,scrollY/h):0)+')';t=false})},{passive:true})}})();`;
 
 const header = () => `<header class="top"><div class="wrap">
-<a class="brand" href="/" aria-label="Somesh Shukla, home"><span class="mark">ss_</span>Somesh Shukla</a>
-<nav aria-label="Site"><a href="/#work">Work</a><a href="/blog/">Writing</a><a href="/#find">Find me</a><a href="/#contact">Contact</a></nav>
+<a class="brand" href="/somesh/" aria-label="Somesh Shukla, portfolio"><span class="mark">ss_</span>Somesh Shukla</a>
+<nav aria-label="Site"><a href="/somesh/#work">Work</a><a href="/blog/">Writing</a><a href="/somesh/#find">Find me</a><a href="/somesh/#contact">Contact</a><a href="/">Orbit</a></nav>
 <button class="tbtn" id="theme" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
 </div></header>`;
 
-const footer = (cfg) => `<footer class="foot"><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(cfg.name)}</span><span><a href="/">Portfolio</a> · <a href="/blog/">Writing</a> · <a href="/rss.xml">RSS</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">Sitemap</a></span></div></footer>`;
+const footer = (cfg) => `<footer class="foot"><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(cfg.name)}</span><span><a href="/somesh/">Portfolio</a> · <a href="/">Orbit</a> · <a href="/blog/">Writing</a> · <a href="/rss.xml">RSS</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">Sitemap</a></span></div></footer>`;
 
 export function layout(cfg, o) {
   const url = cfg.url + o.path;
@@ -144,10 +144,10 @@ export function postPage(cfg, p, ctx) {
 <div style="margin-top:22px">${p.draft ? '<span class="draft">DRAFT · not published</span><br>' : ''}<a class="chip" href="/blog/" style="${esc(s.style)}"><i></i>${esc(s.tag)}</a></div>
 <h1 class="title">${esc(p.title)}</h1>
 <p class="dek">${esc(p.description)}</p>
-<div class="meta"><span>By <a href="/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time>${p.updated ? `<span>Updated <time datetime="${p.updated}">${fmtDate(p.updated)}</time></span>` : ''}<span>${p.minutes} min read</span>${p.tags.length ? `<span>${p.tags.map(esc).join(' · ')}</span>` : ''}</div>
+<div class="meta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time>${p.updated ? `<span>Updated <time datetime="${p.updated}">${fmtDate(p.updated)}</time></span>` : ''}<span>${p.minutes} min read</span>${p.tags.length ? `<span>${p.tags.map(esc).join(' · ')}</span>` : ''}</div>
 ${toc}
 <div class="prose">${p.html}</div>
-<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/#match">Match my job description →</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
+<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/#match">Match my job description →</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
 ${related}
 </div></article></main>`;
   const url = cfg.url + '/blog/' + p.slug + '/';
@@ -164,13 +164,13 @@ export function blogIndex(cfg, posts) {
 <span class="chip"><i></i>Writing</span>
 <h1>Notes from production</h1>
 <p class="lede">Backend correctness, production AI agents and building SaaS for Indian schools. Written from work I have shipped.</p>
-${posts.length ? `<div class="list">${posts.map(p => { const s = cfg.seriesLabels[p.series] || {}; return `<a class="card" href="/blog/${p.slug}/"><div class="m"><span>${esc(s.tag || 'Writing')}</span><time datetime="${p.date}">${fmtDate(p.date)}</time><span>${p.minutes} min read</span>${p.draft ? '<span>DRAFT</span>' : ''}</div><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p></a>`; }).join('')}</div>` : '<div class="empty list">The first articles are being written. Subscribe via <a href="/rss.xml">RSS</a>, or see what is planned on the <a href="/#blog">home page</a>.</div>'}
+${posts.length ? `<div class="list">${posts.map(p => { const s = cfg.seriesLabels[p.series] || {}; return `<a class="card" href="/blog/${p.slug}/"><div class="m"><span>${esc(s.tag || 'Writing')}</span><time datetime="${p.date}">${fmtDate(p.date)}</time><span>${p.minutes} min read</span>${p.draft ? '<span>DRAFT</span>' : ''}</div><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p></a>`; }).join('')}</div>` : '<div class="empty list">The first articles are being written. Subscribe via <a href="/rss.xml">RSS</a>, or see what is planned on the <a href="/somesh/#blog">portfolio</a>.</div>'}
 </div></section></main>`;
   const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: cfg.name + ': writing', url: cfg.url + '/blog/', inLanguage: 'en', author: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name }, blogPost: posts.filter(p => !p.draft).map(p => ({ '@type': 'BlogPosting', headline: p.title, url: cfg.url + '/blog/' + p.slug + '/', datePublished: p.date })) }];
   return layout(cfg, { title: 'Writing · ' + cfg.name, description: 'Notes from production by ' + cfg.name + ': backend correctness in Spring Boot, production AI agents and RAG, and building SaaS for Indian schools.', path: '/blog/', body, ld, noindex: !posts.some(p => !p.draft) });
 }
 
 export function notFound(cfg) {
-  const body = `<main><section class="idx"><div class="wrap"><span class="chip"><i></i>404</span><h1>Page not found</h1><p class="lede">That page doesn't exist. Try the <a href="/">portfolio</a> or the <a href="/blog/">writing</a>.</p></div></section></main>`;
+  const body = `<main><section class="idx"><div class="wrap"><span class="chip"><i></i>404</span><h1>Page not found</h1><p class="lede">That page doesn't exist. Try <a href="/">Orbit</a>, the <a href="/somesh/">portfolio</a> or the <a href="/blog/">writing</a>.</p></div></section></main>`;
   return layout(cfg, { title: 'Page not found · ' + cfg.name, description: 'Page not found.', path: '/404.html', body, noindex: true });
 }

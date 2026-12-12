@@ -134,6 +134,28 @@ before(async () => {
       if (method === 'GET') return githubHas ? new Response(JSON.stringify({ sha: 'old-sha' }), { status: 200 }) : new Response('{}', { status: 404 });
       return new Response(JSON.stringify({ commit: { sha: 'c0ffee' } }), { status: 201 });
     }
+    // company career boards for daily jobs (Greenhouse, Lever, Ashby): made-up companies
+    const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json' } });
+    const today = new Date().toISOString();
+    if (u === 'https://boards-api.greenhouse.io/v1/boards/acmepay/jobs') return J({ jobs: [
+      { id: 101, title: 'Backend Engineer', company_name: 'Acme Pay', location: { name: 'Bengaluru, India' }, absolute_url: 'https://job-boards.greenhouse.io/acmepay/jobs/101', first_published: today },
+      { id: 102, title: 'Sales Manager', company_name: 'Acme Pay', location: { name: 'Mumbai, India' }, absolute_url: 'https://job-boards.greenhouse.io/acmepay/jobs/102', first_published: today },
+      { id: 103, title: 'Principal Engineer', company_name: 'Acme Pay', location: { name: 'Bengaluru, India' }, absolute_url: 'https://job-boards.greenhouse.io/acmepay/jobs/103', first_published: today },
+      { id: 104, title: 'Backend Engineer', company_name: 'Acme Pay', location: { name: 'Berlin, Germany' }, absolute_url: 'https://job-boards.greenhouse.io/acmepay/jobs/104', first_published: today },
+      { id: 105, title: 'Backend Engineer (old)', company_name: 'Acme Pay', location: { name: 'Pune, India' }, absolute_url: 'https://x/105', first_published: '2025-01-01T00:00:00Z' }] });
+    if (u === 'https://boards-api.greenhouse.io/v1/boards/acmepay/jobs/101') return J({ id: 101, content: '&lt;h3&gt;Requirements&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;1+ years of experience in Java and Spring Boot&lt;/li&gt;&lt;li&gt;Postgres and Redis&lt;/li&gt;&lt;li&gt;Kafka&lt;/li&gt;&lt;/ul&gt;&lt;h3&gt;Nice to have&lt;/h3&gt;&lt;p&gt;Payments, Terraform&lt;/p&gt;' });
+    if (u.startsWith('https://boards-api.greenhouse.io/v1/boards/acmepay/jobs/')) return J({ content: '&lt;p&gt;Requirements&lt;/p&gt;&lt;p&gt;Selling&lt;/p&gt;' });
+    if (u === 'https://api.lever.co/v0/postings/zing?mode=json') return J([
+      { id: 'z1', text: 'Software Engineer, Payments', categories: { location: 'Remote' }, workplaceType: 'remote', hostedUrl: 'https://jobs.lever.co/zing/z1', applyUrl: 'https://jobs.lever.co/zing/z1/apply', createdAt: Date.now(),
+        descriptionPlain: 'Zing builds payment tools.', lists: [{ text: 'What you need', content: '<li>React and TypeScript</li><li>Node.js or Java</li><li>Authorized to work in the United States</li>' }] }]);
+    if (u === 'https://api.ashbyhq.com/posting-api/job-board/newco') return J({ jobs: [{ id: 'n1', title: 'Full Stack Developer', location: 'Indore', isRemote: false, workplaceType: 'OnSite', jobUrl: 'https://jobs.ashbyhq.com/newco/n1', applyUrl: 'https://jobs.ashbyhq.com/newco/n1/application', publishedAt: today, descriptionPlain: 'Requirements\nReact, Next.js and PostgreSQL\nJava' }] });
+    if (u.startsWith('https://api.ashbyhq.com/posting-api/job-board/')) return J({ error: 'not found' }, 404);
+    if (u === 'https://api.razorpay.com/v1/orders' && init?.method === 'POST') {
+      rzp.calls.push({ auth: (init.headers || {}).authorization, body: JSON.parse(init.body) });
+      return J({ id: 'order_T' + rzp.calls.length, entity: 'order', amount: JSON.parse(init.body).amount, currency: 'INR', status: 'created' });
+    }
+    const rp = /^https:\/\/api\.razorpay\.com\/v1\/orders\/([\w]+)\/payments$/.exec(u);
+    if (rp) return J({ entity: 'collection', count: 1, items: rzp.paid[rp[1]] ? [{ id: 'pay_' + rp[1], status: 'captured', amount: 10000 }] : [] });
     if (u.includes('linkedin.com/posts/')) return html('<p class="attributed-text-segment-list__content">We are hiring a backend engineer, Java and Postgres, remote.</p>');
     return realFetch(input, init);
   };
@@ -143,6 +165,7 @@ before(async () => {
   db = fakeD1(path.join(dir, 'd1.sqlite'), path.join(here, '..', 'migrations'));
   env = {
     DB: db, ORBIT_SECRET: 'test-secret-0123456789abcdef', ORBIT_OWNER_EMAIL: 'owner@example.com', ORBIT_ORIGINS: 'https://aicoworkerr.si',
+    ORBIT_JOB_BOARDS: 'gh:acmepay:Acme Pay,lv:zing:Zing',
     ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: fakeBase, GEMINI_API_KEY: 'k', GEMINI_BASE_URL: fakeBase,
     TELEGRAM_BOT_TOKEN: 'TOKEN', TELEGRAM_OWNER_ID: '777', TELEGRAM_BASE_URL: fakeBase,
     ENRICH: { create: async ({ params }) => { const flow = new EnrichFlow({}, env); const step = { do: (name, a, b) => (typeof a === 'function' ? a : b)() }; flows.push(flow.run({ payload: params }, step)); return { id: 'wf' }; } },
@@ -150,6 +173,7 @@ before(async () => {
 });
 after(() => { globalThis.fetch = realFetch; db.close(); fake.closeAllConnections(); fake.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+const rzp = { calls: [], paid: {} };
 const waits = []; const ctx = { waitUntil: (p) => waits.push(p) };
 let token;
 async function call(method, p, body, t = token, headers = {}) {
@@ -710,4 +734,208 @@ test('outreach: set up from a website, find real people (no vendors, no made-up 
   const stats = (await call('GET', '/api/outreach/stats')).body;
   assert.equal(stats.total, 4); assert.equal(stats.by_stage.closed, 2); assert.equal(stats.sent_today, 2);
   await call('POST', '/api/google/disconnect'); delete env.GOOGLE_CLIENT_ID; delete env.GOOGLE_CLIENT_SECRET; google.reply = false; google.scope = '';
+});
+
+test('pages: publish a portfolio page from the resume at <handle>.aicoworkerr.si; names are unique; nothing private leaks', async () => {
+  const raw = async (url, headers = {}) => { const r = await worker.fetch(new Request(url, { headers }), env, ctx); return { status: r.status, text: await r.text(), headers: r.headers }; };
+  const master = { name: 'Somesh <b>Shukla</b>', headline: 'Backend and AI engineer', contact: ['Indore, India', '+91 98765 43210', 'github.com/shuklasomesh', 'me@private.example'], summary: 'Builds backends.', skills: [{ label: 'Backend', items: 'Java, Spring Boot' }], experience: [{ id: 'e1', role: 'Engineer', org: 'Saffroot', when: '2026', bullets: ['Wrote 671 tests'] }], projects: [{ id: 'p1', name: 'Teamvow', text: 'agents' }], education: [], certs: '' };
+  assert.equal((await call('PUT', '/api/resume', { resume: master })).status, 200);
+
+  let g = await call('GET', '/api/page');
+  assert.equal(g.status, 200); assert.equal(g.body.page.published, false); assert.equal(g.body.resume, true); assert.equal(g.body.domain, 'aicoworkerr.si');
+  assert.equal((await call('PUT', '/api/page', { handle: 'www', published: true })).status, 400, 'reserved');
+  assert.equal((await call('PUT', '/api/page', { handle: 'a', published: true })).status, 400, 'too short');
+  assert.equal((await call('PUT', '/api/page', { handle: 'Bad Name!', published: true })).status, 400);
+  assert.equal((await call('PUT', '/api/page', { handle: 'riya-s', published: true, show_email: true })).status, 400, 'show email needs an email');
+
+  // not published yet: nothing to see
+  await call('PUT', '/api/page', { handle: 'riya-s', published: false });
+  assert.equal((await raw('https://riya-s.aicoworkerr.si/')).status, 404);
+
+  const put = await call('PUT', '/api/page', { handle: 'riya-s', published: true, open_to_work: true, bio: '', links: ['https://linkedin.com/in/riya', 'javascript:alert(1)'] });
+  assert.equal(put.status, 200, JSON.stringify(put.body)); assert.equal(put.body.url, 'https://riya-s.aicoworkerr.si');
+  assert.deepEqual(put.body.page.links, ['https://linkedin.com/in/riya'], 'only http(s) links are kept');
+
+  const page = await raw('https://riya-s.aicoworkerr.si/');
+  assert.equal(page.status, 200); assert.match(page.headers.get('content-type'), /text\/html/);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.ok(page.text.includes('Somesh &lt;b&gt;Shukla&lt;/b&gt;'), 'everything is escaped');
+  assert.ok(!page.text.includes('<b>Shukla</b>'));
+  assert.ok(!page.text.includes('98765'), 'phone numbers never show');
+  assert.ok(!page.text.includes('me@private.example'), 'email only when they choose');
+  assert.ok(page.text.includes('https://github.com/shuklasomesh') && page.text.includes('Open to work') && page.text.includes('Wrote 671 tests'));
+  assert.ok(page.text.includes('<link rel="canonical" href="https://riya-s.aicoworkerr.si/">'));
+  assert.equal((await raw('https://riya-s.aicoworkerr.si/anything')).status, 302);
+  assert.equal((await raw('https://RIYA-S.aicoworkerr.si/')).status, 200, 'host is case-insensitive');
+
+  // the preview path works on the API host, and is not indexed there
+  const pv = await raw('https://orbit.test/p/riya-s');
+  assert.equal(pv.status, 200); assert.equal(pv.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await raw('https://orbit.test/p/nobody-here')).status, 404);
+
+  // show the email when asked
+  await call('PUT', '/api/page', { show_email: true, email: 'hello@riya.example' });
+  assert.ok((await raw('https://riya-s.aicoworkerr.si/')).text.includes('mailto:hello@riya.example'));
+
+  // a second person cannot take the same name, but can take another
+  env.ORBIT_SIGNUP = 'open'; env.ORBIT_PAGE_PRICE = '0'; // free mode here; the ₹100 checkout has its own test
+  try {
+    let t2 = (await call('POST', '/api/login', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '8.8.8.1' })).body?.token;
+    if (!t2) t2 = (await call('POST', '/api/signup', { email: 'friend2@example.com', password: 'friend password 2' }, null, { 'cf-connecting-ip': '8.8.8.2' })).body.token;
+    await call('PUT', '/api/resume', { resume: { ...master, name: 'Friend' } }, t2);
+    assert.equal((await call('PUT', '/api/page', { handle: 'riya-s', published: true }, t2)).status, 409);
+    assert.equal((await call('PUT', '/api/page', { handle: 'friend', published: true }, t2)).status, 200);
+    assert.ok((await raw('https://friend.aicoworkerr.si/')).text.includes('<h1>Friend</h1>'));
+    assert.ok((await raw('https://riya-s.aicoworkerr.si/')).text.includes('Somesh'), 'the first page is untouched');
+  } finally { delete env.ORBIT_SIGNUP; delete env.ORBIT_PAGE_PRICE; }
+
+  // unpublish takes it down; reserved subdomains and the bare domain are not pages
+  await call('PUT', '/api/page', { published: false });
+  assert.equal((await raw('https://riya-s.aicoworkerr.si/')).status, 404);
+  assert.equal((await raw('https://api.aicoworkerr.si/api/health')).status, 200, 'reserved names fall through to the API');
+  assert.equal((await raw('https://aicoworkerr.si/api/health')).status, 200);
+  assert.equal((await call('GET', '/api/page', undefined, null)).status, 401);
+});
+
+test('daily jobs: fresh roles from company boards, matched to the resume with an explained ATS check; save makes a job card; nothing is applied', async () => {
+  const master = { name: 'Somesh Shukla', headline: 'Full-Stack Software Developer | Java, React', contact: ['Indore, India', 'github.com/shuklasomesh'], summary: 'Builds backends in Java and Spring Boot.',
+    skills: [{ label: 'Backend', items: 'Java, Spring Boot, PostgreSQL, Redis' }, { label: 'Frontend', items: 'React, TypeScript' }],
+    experience: [{ id: 'e1', role: 'Software Engineer', org: 'Saffroot', when: 'Jan 2024 - Present', bullets: ['Built order APIs in Spring Boot on PostgreSQL for 40 shops'] }], projects: [], education: [], certs: '' };
+  assert.equal((await call('PUT', '/api/resume', { resume: master })).status, 200);
+  const r = await call('POST', '/api/jobs/refresh');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const titles = r.body.jobs.map((j) => `${j.title} · ${j.company}`);
+  assert.ok(titles.includes('Backend Engineer · Acme Pay'), titles.join(' | '));
+  assert.ok(!titles.some((t) => /Sales|Principal|old/.test(t)), 'no wrong role, level or stale post: ' + titles.join(' | '));
+  assert.ok(!r.body.jobs.some((j) => /Berlin/.test(j.location)), 'outside the places the person works');
+  assert.ok(!r.body.jobs.some((j) => j.company === 'Zing'), 'a US work-permit knockout is not shown as a match');
+  const acme = r.body.jobs.find((j) => j.id === 'gh:acmepay:101');
+  assert.ok(acme.score > 50 && acme.have.includes('Java') && acme.missing.includes('Kafka'), JSON.stringify(acme));
+  assert.ok(acme.mirror.some((m) => m.job_says === 'Postgres' || m.you_say === 'PostgreSQL'), 'the exact-word tip');
+  assert.equal(acme.apply_url, 'https://job-boards.greenhouse.io/acmepay/jobs/101');
+  assert.equal((await call('GET', '/api/jobs/today')).body.jobs.length, r.body.jobs.length);
+  assert.equal((await call('POST', '/api/jobs/refresh')).status, 429, 'not hammered');
+
+  const a = await call('GET', '/api/jobs/gh:acmepay:101/ats');
+  assert.equal((await call('GET', '/api/jobs/' + encodeURIComponent('gh:acmepay:101') + '/ats')).status, 200, 'the app sends the id URL-encoded');
+  assert.equal(a.status, 200); assert.ok(a.body.ats.parts.find((x) => x.name === 'Must-haves')); assert.ok(a.body.ats.fixes.some((f) => /Kafka/.test(f) && /only if it is true/.test(f)));
+
+  assert.equal((await call('POST', '/api/jobs/boards', { url: 'https://example.com/careers' })).status, 400);
+  const add = await call('POST', '/api/jobs/boards', { url: 'https://jobs.ashbyhq.com/newco/n1' });
+  assert.equal(add.status, 200, JSON.stringify(add.body)); assert.equal(add.body.key, 'ab:newco'); assert.equal(add.body.recent, 1);
+  assert.equal((await call('POST', '/api/jobs/boards', { url: 'https://jobs.ashbyhq.com/nobody' })).status, 404);
+
+  const s1 = await call('POST', '/api/jobs/gh:acmepay:101/save');
+  assert.equal(s1.status, 200); const item = (await call('GET', '/api/items/' + s1.body.item_id)).body;
+  assert.equal(item.kind, 'job'); assert.match(item.enrich.page_text, /Kafka/); assert.equal(item.enrich.apply_url, acme.apply_url);
+  assert.equal((await call('POST', '/api/jobs/gh:acmepay:101/save')).body.existed, true);
+  assert.ok(!(await call('GET', '/api/jobs/today')).body.jobs.some((j) => j.id === 'gh:acmepay:101'), 'saved jobs leave the feed');
+  const kit = await call('POST', `/api/items/${s1.body.item_id}/kit`, {});
+  assert.equal(kit.status, 200, JSON.stringify(kit.body)); assert.ok(kit.body.resume_version);
+
+  const prof = await call('GET', '/api/jobs/profile');
+  assert.equal(prof.body.profile.full_name, 'Somesh Shukla'); assert.equal(prof.body.profile.phone, '', 'no phone made up');
+  assert.equal((await call('PUT', '/api/jobs/profile', { notice: '30 days', expected_ctc: '12 LPA', junk: 'x' })).body.profile.notice, '30 days');
+  const pr = await call('PUT', '/api/jobs/prefs', { roles: 'Backend Engineer, Java Developer', places: ['Bengaluru', 'Remote'], min_score: 5 });
+  assert.deepEqual(pr.body.prefs.roles, ['Backend Engineer', 'Java Developer']); assert.equal(pr.body.prefs.min_score, 30);
+  assert.equal((await call('POST', '/api/jobs/gh:acmepay:999/dismiss')).status, 200);
+  assert.equal((await call('GET', '/api/jobs/today', undefined, null)).status, 401);
+});
+
+test('coworkers: plain-words activity for each background run, status per coworker, and the job one is called Orbit', async () => {
+  const { describeRun, COWORKERS } = await import('../agent.mjs');
+  assert.equal(COWORKERS.find((c) => c.key === 'jobs').name, 'Orbit');
+  assert.deepEqual(describeRun('jobs:3'), { who: 'jobs', text: 'Found 3 new jobs you fit', url: '/orbit/#jobs' });
+  assert.equal(describeRun('jobs:1').text, 'Found 1 new job you fit');
+  assert.equal(describeRun('followups:0'), null, 'nothing done, nothing logged');
+  assert.equal(describeRun('outreach:reply,followup').who, 'radar');
+  assert.match(describeRun('outreach:reply,reply').text, /^2 replies came in/);
+  assert.equal(describeRun('blog:draft').who, 'writer');
+  assert.equal(describeRun('weird:1'), null);
+  const { logActivity } = await import('../agent.mjs');
+  const mem = new Map(); const fake = { getSetting: async (u, k, d) => mem.get(k) ?? d, setSetting: async (u, k, v) => mem.set(k, v) };
+  await logActivity(fake, 1, ['brief', 'followups:0', 'jobs:2'], new Date('2026-12-11T03:00:00Z'));
+  await logActivity(fake, 1, ['radar:4'], new Date('2026-12-11T05:00:00Z'));
+  assert.deepEqual(mem.get('activity').map((x) => x.who), ['radar', 'jobs', 'inbox'], 'newest first, empty runs skipped');
+  const r = await call('GET', '/api/activity');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.coworkers.map((c) => c.key), ['jobs', 'radar', 'inbox', 'writer']);
+  assert.ok(r.body.coworkers.every((c) => typeof c.on === 'boolean' && c.note && c.does));
+  assert.ok(Array.isArray(r.body.items));
+  assert.equal((await call('GET', '/api/activity', undefined, null)).status, 401);
+});
+
+test('pages cost ₹100 once (Razorpay, signature checked; the owner is free); extras show; an application link tells the job card when the page is opened', async () => {
+  const raw = async (url, headers = {}) => { const r = await worker.fetch(new Request(url, { headers }), env, ctx); return { status: r.status, text: await r.text() }; };
+  const human = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' };
+  env.ORBIT_SIGNUP = 'open';
+  try {
+    const t2 = (await call('POST', '/api/login', { email: 'friend@example.com', password: 'friend password 1' }, null, { 'cf-connecting-ip': '8.8.9.1' })).body.token;
+    assert.ok(t2);
+    await call('PUT', '/api/page', { published: false }, t2);
+    // payments not switched on: publishing is refused, nothing is lost
+    let g = (await call('GET', '/api/page', undefined, t2)).body;
+    assert.deepEqual([g.pay.paid, g.pay.price, g.pay.ready], [false, 100, false]);
+    const no = await call('PUT', '/api/page', { handle: 'friend', bio: 'Kept while I pay', published: true }, t2);
+    assert.equal(no.status, 402); assert.equal(no.body.need_payment, true);
+    assert.equal((await call('GET', '/api/page', undefined, t2)).body.page.bio, 'Kept while I pay', 'changes are saved');
+    assert.equal((await raw('https://friend.aicoworkerr.si/')).status, 404, 'not live without paying');
+    assert.equal((await call('POST', '/api/page/order', {}, t2)).status, 503);
+
+    env.RAZORPAY_KEY_ID = 'rzp_test_abc'; env.RAZORPAY_KEY_SECRET = 'rzp_secret_xyz';
+    // the owner never pays
+    assert.equal((await call('GET', '/api/page')).body.pay.paid, true);
+    // order: ₹100 in paise, server-side amount, basic auth with the key
+    const o = await call('POST', '/api/page/order', {}, t2);
+    assert.equal(o.status, 200, JSON.stringify(o.body)); assert.equal(o.body.amount, 10000); assert.equal(o.body.key_id, 'rzp_test_abc');
+    assert.equal(rzp.calls.at(-1).auth, 'Basic ' + Buffer.from('rzp_test_abc:rzp_secret_xyz').toString('base64'));
+    assert.equal(rzp.calls.at(-1).body.currency, 'INR');
+    // a forged or mismatched payment is refused
+    assert.equal((await call('POST', '/api/page/pay', { razorpay_order_id: o.body.order_id, razorpay_payment_id: 'pay_1', razorpay_signature: 'f'.repeat(64) }, t2)).status, 400);
+    assert.equal((await call('POST', '/api/page/pay', { razorpay_order_id: 'order_other', razorpay_payment_id: 'pay_1', razorpay_signature: 'x' }, t2)).status, 400);
+    const sig = crypto.createHmac('sha256', 'rzp_secret_xyz').update(`${o.body.order_id}|pay_1`).digest('hex');
+    const paid = await call('POST', '/api/page/pay', { razorpay_order_id: o.body.order_id, razorpay_payment_id: 'pay_1', razorpay_signature: sig }, t2);
+    assert.equal(paid.status, 200); assert.equal(paid.body.paid, true);
+    assert.equal((await call('POST', '/api/page/order', {}, t2)).body.paid, true, 'never charged twice');
+
+    // extras: photo and featured work (https pictures only), and what they are looking for
+    await call('PUT', '/api/jobs/prefs', { roles: 'Frontend Engineer', places: 'India' }, t2);
+    const pub = await call('PUT', '/api/page', { published: true, open_to_work: true, photo: 'https://img.example/me.jpg',
+      work: [{ title: 'Shop app', url: 'shop.example', text: 'Orders for 40 shops', image: 'http://img.example/insecure.png' }, { title: '' }] }, t2);
+    assert.equal(pub.status, 200, JSON.stringify(pub.body));
+    assert.equal(pub.body.page.work.length, 1); assert.equal(pub.body.page.work[0].image, '', 'no http images'); assert.equal(pub.body.page.work[0].url, 'https://shop.example/');
+    const html = (await raw('https://friend.aicoworkerr.si/', human)).text;
+    assert.match(html, /class="photo" src="https:\/\/img\.example\/me\.jpg"/); assert.match(html, /Selected work/); assert.match(html, /Looking for Frontend Engineer roles/);
+
+    // one application, one link; a person opening it shows on that job card (bots and reloads do not)
+    const id = 'jobcard-friend-1';
+    await call('PUT', '/api/items/' + id, { id, kind: 'job', title: 'Frontend Engineer · Acme', text: 'Frontend Engineer at Acme', status: 'kept', stage: 'applied', created_at: new Date().toISOString() }, t2);
+    const l = await call('POST', '/api/page/link', { item_id: id }, t2);
+    assert.equal(l.status, 200); assert.match(l.body.url, /^\/p\/friend\/\?via=[a-z0-9]{3,6}$/);
+    assert.equal((await call('POST', '/api/page/link', { item_id: id }, t2)).body.url, l.body.url, 'same link every time');
+    const via = l.body.url.split('via=')[1];
+    await raw(`https://friend.aicoworkerr.si/?via=${via}`, { 'user-agent': 'LinkedInBot/1.0' });
+    assert.equal(((await call('GET', '/api/items/' + id, undefined, t2)).body.page_views || []).length, 0, 'link previews are not people');
+    await raw(`https://friend.aicoworkerr.si/?via=${via}`, human); await raw(`https://friend.aicoworkerr.si/?via=${via}`, human);
+    const card = (await call('GET', '/api/items/' + id, undefined, t2)).body;
+    assert.equal(card.page_views.length, 1, 'a reload is not a second visit');
+    await call('PUT', '/api/items/' + id, { ...card, page_views: [] }, t2);
+    assert.equal((await call('GET', '/api/items/' + id, undefined, t2)).body.page_views.length, 1, 'the app cannot wipe it');
+    assert.ok((await call('GET', '/api/page', undefined, t2)).body.views_30d >= 3);
+    assert.equal((await call('POST', '/api/page/link', { item_id: 'nope-nope-1' }, t2)).status, 404);
+    assert.equal((await call('POST', '/api/page/link', { item_id: id })).status, 404, 'not your card');
+    // the published page is the portfolio answer on job forms (once the address is live)
+    env.ORBIT_PAGES_LIVE = '1';
+    assert.equal((await call('GET', '/api/jobs/profile', undefined, t2)).body.profile.portfolio, 'https://friend.aicoworkerr.si');
+    delete env.ORBIT_PAGES_LIVE;
+
+    // paid in Razorpay but the tab closed: Orbit asks Razorpay and unlocks the page
+    const t3 = (await call('POST', '/api/signup', { email: 'friend3@example.com', password: 'friend password 3' }, null, { 'cf-connecting-ip': '8.8.9.3' })).body.token;
+    await call('PUT', '/api/resume', { resume: { name: 'Third', headline: 'Designer', contact: [], skills: [], experience: [], projects: [], education: [] } }, t3);
+    const o3 = await call('POST', '/api/page/order', {}, t3);
+    assert.equal((await call('GET', '/api/page', undefined, t3)).body.pay.paid, false);
+    rzp.paid[o3.body.order_id] = true;
+    assert.equal((await call('GET', '/api/page', undefined, t3)).body.pay.paid, true);
+    assert.equal((await call('PUT', '/api/page', { handle: 'third', published: true }, t3)).status, 200);
+  } finally { delete env.ORBIT_SIGNUP; delete env.RAZORPAY_KEY_ID; delete env.RAZORPAY_KEY_SECRET; delete env.ORBIT_PAGES_LIVE; }
 });

@@ -15,6 +15,8 @@ import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
 import { googleCallback, googleReady } from './google.mjs';
 import { studioRoute, autoApplyPack, runIntent, radarFor } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
+import { jobsRoute } from './jobs.mjs';
+import { pageRoute, servePage, handleFromHost, pageDomain, RESERVED, PAGE_HEADERS } from './pages.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
 
@@ -26,6 +28,13 @@ function cfgFrom(env) {
     telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
     redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '', redditSkipPublic: true,
     portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si',
+    pageDomain: env.ORBIT_PAGE_DOMAIN || 'aicoworkerr.si',
+    jobBoards: env.ORBIT_JOB_BOARDS || '', // 'off', or 'gh:slug:Company,lv:slug:Company' to replace the default list
+    // ₹ to publish a page (once); Razorpay keys turn the checkout on. RAZORPAY_KEY_SECRET is a secret, never a var
+    pagePrice: Math.round(Number(env.ORBIT_PAGE_PRICE ?? 100) * 100), razorpayKeyId: env.RAZORPAY_KEY_ID || '', razorpaySecret: env.RAZORPAY_KEY_SECRET || '',
+    pagesLive: env.ORBIT_PAGES_LIVE === '1', // set once *.aicoworkerr.si points at this Worker
+    // handles served from another site, e.g. "somesh=https://aicoworkerr.si/somesh/" (comma separated)
+    pageProxy: Object.fromEntries(String(env.ORBIT_PAGE_PROXY || '').split(',').map((x) => x.trim().split('=')).filter(([h, u]) => h && /^https:\/\//.test(u || '')).map(([h, u]) => [h.toLowerCase(), u])),
     googleId: env.GOOGLE_CLIENT_ID || '', googleSecret: env.GOOGLE_CLIENT_SECRET || '',
     githubToken: env.GITHUB_TOKEN || '', githubRepo: env.GITHUB_REPO || 'shuklasomesh/shuklasomesh.github.io',
     fetchImpl: (...a) => fetch(...a), allowPrivateFetch: env.ALLOW_PRIVATE_FETCH === '1', resolveHost: null,
@@ -51,6 +60,19 @@ const hashPassword = async (secret, pw) => { const salt = b64u(crypto.getRandomV
 const checkPassword = async (secret, pw, stored) => { const [kind, salt, h] = String(stored).split('$'); return kind === 'hmac' && sameText(await hmac(secret, salt + ':' + pw), h); };
 
 /* ---------------- request helpers ---------------- */
+/* A handle whose page lives on another site (the owner's hand-made portfolio): "/" maps to that page,
+   anything else (images, blog, feeds) to the same path on that site. */
+async function proxyPage(base, path, search) {
+  const b = new URL(base);
+  const target = path === '/' ? b.href : b.origin + path + (search || '');
+  const r = await fetch(target, { redirect: 'manual', cf: { cacheTtl: 300 } });
+  const h = new Headers();
+  for (const k of ['content-type', 'cache-control', 'last-modified', 'etag']) { const v = r.headers.get(k); if (v) h.set(k, v); }
+  const loc = r.headers.get('location');
+  if (loc) { const l = new URL(loc, target); h.set('location', l.origin === b.origin ? l.pathname + l.search : l.href); }
+  h.set('x-content-type-options', 'nosniff');
+  return new Response(r.body, { status: r.status, headers: h });
+}
 const json = (status, body, cors) => new Response(body === undefined ? '' : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors } });
 async function readBody(req, limit = MAX_BODY) {
   const len = Number(req.headers.get('content-length') || 0);
@@ -137,6 +159,21 @@ export default {
     const url = new URL(req.url); const p = url.pathname; const M = req.method;
     const ip = req.headers.get('cf-connecting-ip') || '?';
     try {
+      /* public pages: <handle>.aicoworkerr.si, and /p/<handle> as a preview on any host */
+      const sub = handleFromHost(req.headers.get('host') || url.host, pageDomain(cfg));
+      if (sub && !RESERVED.has(sub)) {
+        if (M !== 'GET' && M !== 'HEAD') return new Response('method not allowed', { status: 405 });
+        if (cfg.pageProxy[sub]) return proxyPage(cfg.pageProxy[sub], p, url.search);
+        if (p === '/robots.txt') return new Response(`User-agent: *\nAllow: /\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        if (p !== '/') return Response.redirect(url.origin + '/', 302);
+        const r = await servePage(app, sub, { url: `https://${sub}.${pageDomain(cfg)}/`, via: url.searchParams.get('via') || '', ua: M === 'GET' ? req.headers.get('user-agent') || '' : '' });
+        return new Response(M === 'HEAD' ? null : r.html, { status: r.status, headers: PAGE_HEADERS });
+      }
+      const pm = /^\/p\/([a-z0-9-]{1,40})\/?$/.exec(p);
+      if (pm && (M === 'GET' || M === 'HEAD')) {
+        const r = await servePage(app, pm[1], { via: url.searchParams.get('via') || '', ua: M === 'GET' ? req.headers.get('user-agent') || '' : '' });
+        return new Response(M === 'HEAD' ? null : r.html, { status: r.status, headers: { ...PAGE_HEADERS, 'x-robots-tag': 'noindex' } });
+      }
       if (!p.startsWith('/api/')) return Response.redirect(cfg.portfolioUrl + '/orbit/', 302);
 
       if (p === '/api/health' && M === 'GET') {
@@ -203,6 +240,10 @@ export default {
       if (sr) return send(sr.status, sr.body);
       const or = await outreachRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (or) return send(or.status, or.body);
+      const pr = await pageRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (pr) return send(pr.status, pr.body);
+      const jr = await jobsRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (jr) return send(jr.status, jr.body);
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
       if (ar) return send(ar.status, ar.body);
 

@@ -152,8 +152,8 @@ function homeJsonLd() {
   return JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', '@id': U + '/#website', url: U + '/', name: cfg.name, description: cfg.description, inLanguage: 'en', publisher: { '@id': U + '/#person' } },
-      { '@type': 'Person', '@id': U + '/#person', name: cfg.name, jobTitle: cfg.jobTitle, url: U + '/', email: 'mailto:' + cfg.email, description: cfg.summary,
+      { '@type': 'ProfilePage', '@id': U + '/somesh/#page', url: U + '/somesh/', name: cfg.name, description: cfg.description, inLanguage: 'en', mainEntity: { '@id': U + '/somesh/#person' } },
+      { '@type': 'Person', '@id': U + '/somesh/#person', name: cfg.name, jobTitle: cfg.jobTitle, url: U + '/somesh/', email: 'mailto:' + cfg.email, description: cfg.summary,
         address: { '@type': 'PostalAddress', addressLocality: 'Indore', addressCountry: 'IN' },
         alumniOf: { '@type': 'CollegeOrUniversity', name: 'Acropolis Institute of Technology and Research' },
         worksFor: { '@type': 'Organization', name: 'Saffroot Technologies LLP' },
@@ -183,7 +183,11 @@ const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8')
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
 home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
-write('index.html', home);
+write('somesh/index.html', home);
+
+/* ---------- Orbit: the product home at / ---------- */
+const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));
+write('index.html', landing);
 
 /* ---------- blog ---------- */
 for (const p of posts) {
@@ -208,7 +212,7 @@ ${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.sl
 </rss>
 `);
 
-const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }];
+const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }, { loc: U + '/somesh/', lastmod: today, priority: '0.9' }];
 if (published.length) urls.push({ loc: U + '/blog/', lastmod: published[0].updated || published[0].date, priority: '0.8' });
 for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -241,9 +245,10 @@ write('llms.txt', `# ${cfg.name}
 ${facts.availability}
 
 ## Start here
-- [Portfolio](${U}/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
+- [Orbit](${U}/): the product he builds and runs. A job coworker: every morning it reads company career pages, checks each new role against your resume like an ATS (and shows the working), and prepares a tailored resume, form answers and follow-ups; the person applies. Same account: Radar (people with a problem your skills or product solve), Inbox (brief, reminders, Gmail), Writer (weekly blog drafts) and a portfolio page at <name>.aicoworkerr.si (₹100 once, linked to each job application).
+- [Portfolio](${U}/somesh/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
 - [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
-- [Contact](${U}/#contact): a short request builder, or email ${cfg.email}.
+- [Contact](${U}/somesh/#contact): a short request builder, or email ${cfg.email}.
 
 ## Roles
 
@@ -271,7 +276,7 @@ ${liveProfiles.map(profLine).join('\n')}
 `);
 
 const full = [];
-full.push(`# ${cfg.name}\n\n> ${cfg.summary}\n\nLast built: ${today}. Site: ${U}/ . Contact: ${cfg.email}.`);
+full.push(`# ${cfg.name}\n\n> ${cfg.summary}\n\nLast built: ${today}. Portfolio: ${U}/somesh/ . Contact: ${cfg.email}.`);
 full.push(`## Availability and how to hire\n\n${facts.availability}`);
 full.push(`## What he does\n\n${facts.services.map(s => `**${s.lens}.** ${s.text}`).join('\n\n')}`);
 full.push(`## Services\n\nThe first three are his daily work. The rest are offered on request or as extras; the ones marked "on request" have no public case study yet.\n\n${facts.menu.map(m => `- **${m.name}** (${m.level.toLowerCase()}): ${m.text}`).join('\n')}`);
@@ -287,6 +292,6 @@ write('llms-full.txt', full.join('\n\n') + '\n');
 copyDir(path.join(root, 'site/static'), out);
 
 console.log(`Built ${path.relative(root, out) || '.'}/`);
-console.log(`  home, blog index, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);
+console.log(`  Orbit home, portfolio (/somesh/), blog index, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);
 console.log(`  rss.xml, sitemap.xml (${urls.length} urls), robots.txt, llms.txt, llms-full.txt`);
 console.log(`  profiles live: ${liveProfiles.map(p => p.name).join(', ')}; coming: ${profiles.length - liveProfiles.length}`);

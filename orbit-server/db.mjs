@@ -25,6 +25,29 @@ export function openDb(file) {
     );
     CREATE INDEX IF NOT EXISTS items_user_created ON items (user_id, created_at DESC);
     CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(item_id UNINDEXED, user_id UNINDEXED, body, tokenize = 'porter unicode61');
+CREATE TABLE IF NOT EXISTS job_pool (
+      id TEXT PRIMARY KEY,
+      board TEXT NOT NULL,
+      company TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      location TEXT NOT NULL DEFAULT '',
+      remote INTEGER NOT NULL DEFAULT 0,
+      url TEXT NOT NULL DEFAULT '',
+      apply_url TEXT NOT NULL DEFAULT '',
+      posted_at TEXT NOT NULL,
+      text TEXT,
+      added_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE INDEX IF NOT EXISTS job_pool_posted ON job_pool (posted_at DESC);
+    CREATE TABLE IF NOT EXISTS job_boards (
+      key TEXT PRIMARY KEY,
+      company TEXT NOT NULL DEFAULT '',
+      fetched_at TEXT,
+      ok INTEGER NOT NULL DEFAULT 1,
+      n INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      added_by INTEGER
+    );
     CREATE TABLE IF NOT EXISTS resumes (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       data TEXT NOT NULL,
@@ -155,7 +178,21 @@ export function makeRepo(db) {
     listVersions: (uid) => q.verList.all(uid).map((r) => ({ ...r, notes: JSON.parse(r.notes) })),
     delVersion: (uid, id) => q.verDel.run(id, uid),
 
+    userByPageHandle(h) { return db.prepare("SELECT user_id AS id FROM settings WHERE key = 'page_handle' AND value = ? ORDER BY rowid LIMIT 1").get(JSON.stringify(h))?.id ?? null; },
     userByIngestKey(key) { return db.prepare("SELECT user_id AS id FROM settings WHERE key = 'ingest_key' AND value = ?").get(JSON.stringify(key))?.id ?? null; },
+    /* daily jobs: one shared pool of postings, filled from company career boards */
+    jobBoards() { return db.prepare('SELECT * FROM job_boards ORDER BY key').all(); },
+    jobBoardsAdd(list) { const st = db.prepare('INSERT OR IGNORE INTO job_boards (key, company, added_by) VALUES (?, ?, ?)'); for (const b of list) st.run(b.key, b.company || '', b.added_by ?? null); },
+    jobBoardsDue(before, limit) { return db.prepare('SELECT * FROM job_boards WHERE fetched_at IS NULL OR fetched_at < ? ORDER BY fetched_at IS NOT NULL, fetched_at LIMIT ?').all(before, limit); },
+    jobBoardMark(key, { at, ok, n, error, company }) { db.prepare("UPDATE job_boards SET fetched_at = ?, ok = ?, n = ?, error = ?, company = CASE WHEN ? <> '' THEN ? ELSE company END WHERE key = ?").run(at, ok ? 1 : 0, n || 0, error || null, company || '', company || '', key); },
+    jobPoolAdd(jobs) {
+      const st = db.prepare('INSERT OR IGNORE INTO job_pool (id, board, company, title, location, remote, url, apply_url, posted_at, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const j of jobs) st.run(j.id, j.board, j.company || '', j.title, j.location || '', j.remote ? 1 : 0, j.url || '', j.apply_url || '', j.posted_at, j.text || null);
+    },
+    jobPoolSince(since, limit) { return db.prepare('SELECT id, board, company, title, location, remote, url, apply_url, posted_at, text IS NOT NULL AS has_text FROM job_pool WHERE posted_at >= ? ORDER BY posted_at DESC LIMIT ?').all(since, limit); },
+    jobPoolGet(id) { return db.prepare('SELECT * FROM job_pool WHERE id = ?').get(id) ?? null; },
+    jobPoolSetText(id, text) { db.prepare('UPDATE job_pool SET text = ? WHERE id = ?').run(text, id); },
+    jobPoolPrune(before) { db.prepare('DELETE FROM job_pool WHERE posted_at < ?').run(before); },
     getSetting(uid, key, dflt = null) { const r = q.setGet.get(uid, key); return r ? JSON.parse(r.value) : dflt; },
     setSetting(uid, key, value) { q.setPut.run(uid, key, JSON.stringify(value)); },
 

@@ -271,7 +271,7 @@ async function watch() {
 }
 
 /* ================= views ================= */
-const TABS = [['today', 'Today'], ['inbox', 'Inbox'], ['jobs', 'Jobs'], ['library', 'Library'], ['ideas', 'Ideas'], ['decisions', 'Decisions & views'], ['radar', 'Radar'], ['outreach', 'Outreach'], ['all', 'All']];
+const TABS = [['today', 'Today'], ['inbox', 'Inbox'], ['jobs', 'Jobs'], ['library', 'Library'], ['ideas', 'Ideas'], ['decisions', 'Decisions & views'], ['radar', 'Radar'], ['all', 'All']];
 const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']];
 const open = (i) => !['done', 'archived'].includes(i.status);
 const isJob = (i) => i.kind === 'job' || i.kind === 'lead';
@@ -288,6 +288,14 @@ const FILTERS = {
 };
 let current = location.hash.slice(1) || 'today';
 if (current === 'learn') current = 'library';
+/* Radar has two modes: problems your skills can solve, and people your product can help (Outreach) */
+let radarMode = (() => { try { return localStorage.getItem('desk.radarMode') || 'skills'; } catch { return 'skills'; } })();
+if (current === 'outreach') { current = 'radar'; radarMode = 'product'; }
+const viewKey = () => (current === 'radar' && radarMode === 'product' ? 'outreach' : current);
+function radarModes() {
+  return `<div class="rmodes" role="tablist" aria-label="Radar mode"><button role="tab" aria-selected="${radarMode === 'skills'}" data-rmode="skills">For my skills<em>work I could do, posts to write</em></button><button role="tab" aria-selected="${radarMode === 'product'}" data-rmode="product">For my product<em>people my product can help</em></button></div>`;
+}
+function wireRadarModes() { $$('[data-rmode]').forEach((b) => (b.onclick = () => { radarMode = b.dataset.rmode; try { localStorage.setItem('desk.radarMode', radarMode); } catch { /* private mode */ } render(); })); }
 if (!FILTERS[current]) current = 'today';
 let query = '', serverHits = null;
 
@@ -305,11 +313,11 @@ function buildTabs() {
   });
 }
 function openMore() {
-  const acct = useApi() && server ? [['conn', 'Connections', ''], ['auto', 'Autopilot', ''], ...(server.owner ? [['users', 'Users', '']] : [])] : [];
+  const acct = useApi() && server ? [['page', 'My page', ''], ['conn', 'Connections', ''], ['cow', 'Coworkers', ''], ...(server.owner ? [['users', 'Users', '']] : [])] : [];
   openSheet(`<div class="sheet-list">${TABS.filter(([k]) => !SHORT[k]).map(([k, l]) => `<button data-go="${k}"><span>${l}</span><b>${items.filter(FILTERS[k]).length || ''}</b></button>`).join('')}</div>
     <div class="sheet-list sl2"><button data-m="resume"><span>Resume</span></button>${acct.map(([k, l, n]) => `<button data-m="${k}"><span>${l}</span><b>${n}</b></button>`).join('')}<button data-m="settings"><span>Settings</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`, (body) => {
     $$('[data-go]', body).forEach((b) => (b.onclick = () => { closeSheet(); select(b.dataset.go); }));
-    $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ resume: () => (location.href = '/orbit/resume.html'), conn: openConnections, gmail: openGmail, phone: openShortcuts, auto: openAutopilot, users: openUsers, settings: openSettings, lock: () => $('#b-lock').click() })[b.dataset.m](); }));
+    $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ resume: () => (location.href = '/orbit/resume.html'), page: openMyPage, conn: openConnections, gmail: openGmail, phone: openShortcuts, auto: openAutopilot, cow: openCoworkers, users: openUsers, settings: openSettings, lock: () => $('#b-lock').click() })[b.dataset.m](); }));
   });
 }
 function moveInk() {
@@ -383,7 +391,7 @@ function card(i, idx, mode = 'list') {
   const problems = e.status === 'partial' && e.errors?.length && !compact ? `<p class="problems">${esc(shortErr(e.errors))}</p>` : '';
   const canPlan = aiOn() && i.kind !== 'decision';
   const doIt = canPlan && !compact && !isJob(i) ? `<button class="btn small ${i.plan ? 'ghost' : 'do'}" data-act="plan">${i.plan ? 'New plan' : 'Do it'}</button>` : '';
-  const jobBtns = isJob(i) ? `${aiOn() && i.stage === 'interview' ? `<button class="btn small accent" data-act="prep">${i.prep ? 'Interview prep' : 'Prepare me'}</button>` : ''}${aiOn() && i.stage !== 'interview' ? '<button class="btn small accent" data-act="kit">Apply kit</button>' : ''}<button class="btn small ${rv || aiOn() ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>` : '';
+  const jobBtns = isJob(i) ? `${aiOn() && i.stage === 'interview' ? `<button class="btn small accent" data-act="prep">${i.prep ? 'Interview prep' : 'Prepare me'}</button>` : ''}${aiOn() && i.stage !== 'interview' ? '<button class="btn small accent" data-act="kit">Apply kit</button>' : ''}<button class="btn small ${rv || aiOn() ? 'ghost' : 'accent'}" data-act="open-review">${rv ? 'Review' : 'Review & track'}</button>${e.apply_url && !compact ? `<a class="btn small ghost" href="${esc(e.apply_url)}" target="_blank" rel="noopener noreferrer">Apply on their site ↗</a>` : ''}<button class="btn small ghost" data-act="answers">Form answers</button>` : '';
   const radarBtns = rad ? `${i.blog ? '' : '<button class="btn small" data-act="blog">Draft blog post</button>'}<button class="btn ghost small" data-act="copy-reply">Copy reply</button>` : '';
   const stepsDone = (i.done_steps || []).length;
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
@@ -392,6 +400,7 @@ function card(i, idx, mode = 'list') {
     <h3>${title}</h3>
     ${verdict}
     ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
+    ${isJob(i) && i.page_views?.length ? `<p class="pviews"><span aria-hidden="true">●</span> Your page was opened ${i.page_views.length === 1 ? 'once' : i.page_views.length + ' times'} from this application · last ${esc(ago(i.page_views[0]))}</p>` : ''}
     ${radarBody}
     ${mode !== 'board' ? mediaBlock(i) : ''}
     ${kp}${followBlock(i)}${compact ? '' : prepBlock(i) + planBlock(i) + studioBlock(i) + blogBlock(i)}${more}${problems}
@@ -444,41 +453,41 @@ function render() {
   $$('#tabs button').forEach((b) => {
     const k = b.dataset.k;
     // "More" counts what it holds that needs attention: radar finds not yet looked at
-    const n = k === 'more' ? 0 : k === 'today' ? items.filter((i) => FILTERS.today(i) || FILTERS.inbox(i)).length : k === 'radar' ? items.filter((i) => i.kind === 'pain' && i.status === 'inbox' && !i.replied_at).length : k === 'outreach' ? items.filter((i) => FILTERS.outreach(i) && ['found', 'replied'].includes(i.outreach.stage)).length : items.filter(FILTERS[k]).length;
+    const n = k === 'more' ? 0 : k === 'today' ? items.filter((i) => FILTERS.today(i) || FILTERS.inbox(i)).length : k === 'radar' ? items.filter((i) => (i.kind === 'pain' && i.status === 'inbox' && !i.replied_at) || (FILTERS.outreach(i) && ['found', 'replied'].includes(i.outreach.stage))).length : items.filter(FILTERS[k]).length;
     b.querySelector('.n').textContent = n || '';
   });
   weekStrip();
-  let list = items.filter(FILTERS[current]);
+  let list = items.filter(FILTERS[viewKey()]);
   if (current === 'today') list = [...items.filter((i) => FILTERS.inbox(i) && !FILTERS.today(i)), ...list]; // new things live on Today
   if (['all', 'library'].includes(current) && query) {
     if (serverHits) { const order = new Map(serverHits.map((h, n) => [h.id, n])); list = list.filter((i) => order.has(i.id)).sort((a, b) => order.get(a.id) - order.get(b.id)); }
     else { const q = query.toLowerCase(); list = list.filter((i) => [i.title, i.text, i.summary, i.next_action, i.kind, ...(i.tags || []), i.enrich?.caption, i.enrich?.transcript, i.enrich?.on_screen_text, ...(i.enrich?.key_points || [])].join(' ').toLowerCase().includes(q)); }
   }
   if (current === 'today') { const neu = list.filter((i) => i.status === 'inbox'); list = [...neu, ...list.filter((i) => i.status !== 'inbox').sort((a, b) => (a.remind_at || a.due || '9').localeCompare(b.remind_at || b.due || '9') || a.priority - b.priority)]; }
-  if (current === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
-  if (current === 'outreach') list = outreachList(list);
+  if (viewKey() === 'radar') list.sort((a, b) => (b.enrich?.radar?.severity || 0) - (a.enrich?.radar?.severity || 0));
+  if (viewKey() === 'outreach') list = outreachList(list);
 
   if (current === 'library' && libFilter !== 'all') list = list.filter(LIB_FILTERS[libFilter] || ((i) => (i.tags || []).includes(libFilter.slice(4))));
   if (current === 'jobs' && isPhone()) {
     const inStage = list.filter((i) => (i.stage || 'saved') === jobStage);
-    view.innerHTML = jobStats() + `<div class="chips">${STAGES.map(([k, l]) => `<button class="chip ${k === jobStage ? 'on' : ''}" data-stage-pick="${k}">${l} <b>${list.filter((i) => (i.stage || 'saved') === k).length}</b></button>`).join('')}</div>`
+    view.innerHTML = jobFeedBlock() + jobStats() + `<div class="chips">${STAGES.map(([k, l]) => `<button class="chip ${k === jobStage ? 'on' : ''}" data-stage-pick="${k}">${l} <b>${list.filter((i) => (i.stage || 'saved') === k).length}</b></button>`).join('')}</div>`
       + (inStage.length ? `<div class="list">${inStage.map((i, n) => card(i, n, 'list')).join('')}</div>` : `<div class="empty"><span class="note-hand">Nothing here.</span>${EMPTY.jobs[1]}</div>`);
     $$('[data-stage-pick]', view).forEach((b) => (b.onclick = () => { jobStage = b.dataset.stagePick; render(); }));
+    wireJobFeed();
   } else if (current === 'jobs') {
-    view.innerHTML = jobStats() + `<div class="board">${STAGES.map(([k, l]) => {
+    view.innerHTML = jobFeedBlock() + jobStats() + `<div class="board">${STAGES.map(([k, l]) => {
       const col = list.filter((i) => (i.stage || 'saved') === k);
       return `<section class="col" data-stage="${k}"><h4>${l}<span>${col.length}</span></h4><div class="list">${col.map((i, n) => card(i, n, 'board')).join('')}</div></section>`;
     }).join('')}</div>`;
-    wireBoard();
+    wireBoard(); wireJobFeed();
   } else {
-    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarHead() : current === 'outreach' ? outreachHead() : current === 'today' ? aiBanner() + startHere() + todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
+    const head = current === 'inbox' ? inboxHead(list.length) : current === 'decisions' ? decisionForm() : current === 'radar' ? radarModes() + (viewKey() === 'outreach' ? outreachHead() : radarHead()) : current === 'today' ? aiBanner() + startHere() + todayBrief() + inboxHead(items.filter(FILTERS.inbox).length) : current === 'library' ? libChips() : '';
     const body = list.length
       ? `<div class="${current === 'library' ? 'lib' : 'list'}">${list.map((i, n) => card(i, n, current === 'library' ? 'lib' : 'list')).join('')}</div>`
-      : `<div class="empty"><span class="note-hand">${EMPTY[current][0]}</span>${EMPTY[current][1]}</div>`;
+      : `<div class="empty"><span class="note-hand">${EMPTY[viewKey()][0]}</span>${EMPTY[viewKey()][1]}</div>`;
     view.innerHTML = head + body;
     if (current === 'decisions') wireDecisionForm();
-    if (current === 'radar') wireRadar();
-    if (current === 'outreach') wireOutreach();
+    if (current === 'radar') { wireRadarModes(); if (viewKey() === 'outreach') wireOutreach(); else wireRadar(); }
     if ($('#tri-go')) $('#tri-go').onclick = openTriage;
     $$('[data-start]', view).forEach((b) => (b.onclick = () => ({ save: () => (isPhone() ? openCapture() : $('#cap-text').focus()), resume: () => (location.href = '/orbit/resume.html'), radar: () => { select('radar'); openRadarSetup(); }, push: enablePush })[b.dataset.start]()));
     if (current === 'library') $$('[data-lib]', view).forEach((b) => (b.onclick = () => { libFilter = b.dataset.lib; render(); }));
@@ -508,6 +517,168 @@ function jobStats() {
   const rate = applied ? Math.round((replies / applied) * 100) : 0;
   return `<div class="jstats"><div><b>${jobs.length}</b><span>saved</span></div><div><b>${applied}</b><span>applied or messaged</span></div><div><b>${replies}</b><span>replies${applied ? ` (${rate}%)` : ''}</span></div><div><b>${jobs.filter((i) => i.stage === 'interview').length + ev('offer')}</b><span>interviews</span></div><div><b>${jobs.filter((i) => i.stage === 'offer').length}</b><span>offers</span></div></div>`;
 }
+/* ---- Orbit, the job coworker: new roles from company career pages, checked against the resume ---- */
+let jobFeed = null, jobFeedBusy = false;
+const BAND = { strong: 'Strong match', good: 'Good match', stretch: 'Stretch', weak: 'Weak match', blocked: 'Blocked' };
+function loadJobFeed() {
+  if (jobFeedBusy || !useApi()) return; jobFeedBusy = true;
+  api('/api/jobs/today').then((d) => { jobFeed = d; }).catch((x) => { jobFeed = { jobs: [], error: x.message }; }).finally(() => { jobFeedBusy = false; if (current === 'jobs') render(); });
+}
+function jobCard(j) {
+  const chips = [...(j.have || []).map((s) => `<span class="jk ok">✓ ${esc(s)}</span>`), ...(j.missing || []).map((s) => `<span class="jk no">${esc(s)}</span>`)].join('');
+  const tip = j.mirror?.[0] ? `<p class="jc-tip">Tip: write "${esc(j.mirror[0].job_says)}" like the job does (you wrote "${esc(j.mirror[0].you_say)}").</p>` : '';
+  return `<article class="jcard" data-jid="${esc(j.id)}">
+    <div class="jc-top"><button class="jc-score b-${esc(j.band)}" data-j="why" aria-label="ATS check ${j.score} of 100, ${esc(BAND[j.band] || '')}. See why"><b>${j.score}</b><span>${esc(BAND[j.band] || '')}</span></button>
+      <div class="jc-what"><h3><a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${esc(j.title)}</a></h3>
+      <p class="jc-meta"><b>${esc(j.company)}</b> · ${esc(j.location || 'Location not given')}${j.remote ? ' · remote' : ''} · ${esc(ago(j.posted_at))}${j.new ? ' · <span class="jc-new">new</span>' : ''}</p></div></div>
+    ${chips ? `<div class="jc-skills">${chips}</div>` : ''}${tip}
+    ${(j.knockouts || []).length ? `<p class="jc-warn">${esc(j.knockouts.join('; '))}</p>` : ''}
+    <div class="jc-acts"><button class="btn small accent" data-j="save">Save &amp; prepare</button><a class="btn small ghost" href="${esc(j.apply_url || j.url)}" target="_blank" rel="noopener noreferrer">Apply on their site ↗</a><button class="btn small ghost" data-j="why">Why ${j.score}?</button><span class="sp"></span><button class="linkish" data-j="no">Not for me</button></div>
+  </article>`;
+}
+function jobFeedBlock() {
+  if (!useApi() || !server) return '';
+  if (jobFeed === null) { loadJobFeed(); return '<section class="jfeed"><div class="jf-head"><div><p class="jf-who">Orbit · your job coworker</p><h2>New roles for you</h2></div></div><p class="muted">Loading…</p></section>'; }
+  const f = jobFeed; const jobs = f.jobs || [];
+  const meta = f.at ? `Checked ${esc(ago(f.at))} · ${f.boards?.ready || 0} company career pages · ${f.checked || 0} fresh roles read` : 'Orbit reads company career pages every morning at 7.';
+  const body = f.need_resume ? '<p class="jf-empty">Add your resume first. Orbit matches every role against it. <a href="/orbit/resume.html">Add resume</a></p>'
+    : !f.at ? '<p class="jf-empty">Nothing checked yet. Press <b>Check now</b> to look today.</p>'
+    : jobs.length ? `<div class="jlist">${jobs.map(jobCard).join('')}</div>${f.more_coming ? '<p class="muted jf-more">More roles are being read; they appear on the next check.</p>' : ''}`
+    : '<p class="jf-empty">No new role fits well today. Widen what you want, or add companies you like.</p>';
+  return `<section class="jfeed" aria-labelledby="jf-h"><div class="jf-head"><div><p class="jf-who">Orbit · your job coworker</p><h2 id="jf-h">New roles for you${jobs.length ? ` <span class="jf-n">${jobs.length}</span>` : ''}</h2><p class="jf-meta">${meta}</p></div>
+    <div class="jf-acts"><button class="btn small accent" id="jf-check">Check now</button><button class="btn small ghost" id="jf-prefs">What I want</button><button class="btn small ghost" id="jf-cos">Companies</button><button class="btn small ghost" id="jf-ans">Form answers</button></div></div>
+    ${f.error ? `<p class="jc-warn">${esc(f.error)}</p>` : ''}${body}
+    <p class="jf-rule">Orbit never applies for you. It finds, checks and prepares; you press Submit on the company's own page.</p></section>`;
+}
+function wireJobFeed() {
+  if (!$('#jf-check')) return;
+  $('#jf-check').onclick = async () => {
+    const b = $('#jf-check'); b.disabled = true; b.innerHTML = '<span class="thinking">Checking</span>';
+    try { const r = await api('/api/jobs/refresh', { method: 'POST' }); jobFeed = { ...jobFeed, ...r }; loadJobFeed(); toast(r.jobs?.length ? `${r.jobs.length} role${r.jobs.length > 1 ? 's' : ''} fit you.` : 'Nothing new above your bar.'); }
+    catch (x) { toast(x.message); const s = $('#jf-check'); if (s) { s.disabled = false; s.textContent = 'Check now'; } }
+  };
+  $('#jf-prefs').onclick = openJobPrefs; $('#jf-cos').onclick = openJobCompanies; $('#jf-ans').onclick = openApplyAnswers;
+  $$('.jcard [data-j]').forEach((el) => (el.onclick = async () => {
+    const card = el.closest('.jcard'); const id = card.dataset.jid; const what = el.dataset.j;
+    if (what === 'why') return openAtsCheck(id);
+    if (what === 'no') { card.classList.add('leaving'); try { await api(`/api/jobs/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }); } catch { /* still hide it */ } jobFeed.jobs = jobFeed.jobs.filter((j) => j.id !== id); return setTimeout(render, 250); }
+    if (what === 'save') {
+      el.disabled = true; el.innerHTML = '<span class="thinking">Saving</span>';
+      try {
+        const r = await api(`/api/jobs/${encodeURIComponent(id)}/save`, { method: 'POST' });
+        jobFeed.jobs = jobFeed.jobs.filter((j) => j.id !== id); items = await store.list(); freshIds = new Set([r.item_id]); jobStage = 'saved'; render();
+        const it = byId(r.item_id);
+        if (it && aiOn()) { toast('Saved. Making your tailored resume…'); openKit(it); } else toast('Saved to your board.');
+      } catch (x) { toast(x.message); el.disabled = false; el.textContent = 'Save & prepare'; }
+    }
+  }));
+}
+async function openAtsCheck(id) {
+  let d; try { d = await api(`/api/jobs/${encodeURIComponent(id)}/ats`); } catch (x) { return toast(x.message); }
+  const a = d.ats; const j = d.job;
+  const bar = (p) => p.of ? `<div class="ats-row"><span class="ats-n">${esc(p.name)}</span><span class="ats-bar"><i style="width:${Math.max(0, Math.round((p.got / p.of) * 100))}%"></i></span><span class="ats-v">${p.got}/${p.of}</span><span class="ats-note">${esc(p.note)}</span></div>`
+    : `<div class="ats-row bad"><span class="ats-n">${esc(p.name)}</span><span class="ats-v">${p.got}</span><span class="ats-note">${esc(p.note)}</span></div>`;
+  const li = (xs, f) => xs.length ? `<ul>${xs.map(f).join('')}</ul>` : '<p class="muted">None.</p>';
+  openSheet(`<h3 class="sheet-title">ATS check: ${a.score}/100 · ${esc(BAND[a.band] || a.band)}</h3>
+    <p class="sheet-note"><b>${esc(j.title)}</b> at ${esc(j.company)}. A rule-based check of what hiring software and recruiters screen for: must-have skills, their exact words, years, knockout questions and a readable resume. It is not the company's own score.</p>
+    <div class="ats-parts">${a.parts.map(bar).join('')}</div>
+    <div class="ats-cols"><div><h4>In your resume</h4>${li(a.must.have, (x) => `<li><b>${esc(x.skill)}</b> <span class="muted">${esc(x.where)}</span></li>`)}</div>
+      <div><h4>Missing</h4>${li(a.must.missing, (x) => `<li>${esc(x.skill)}</li>`)}${a.must.missing.length ? '<p class="muted">Add one only if it is true.</p>' : ''}</div></div>
+    ${a.fixes.length ? `<h4>What to change</h4><ol class="ats-fix">${a.fixes.map((f) => `<li>${esc(f)}</li>`).join('')}</ol>` : ''}
+    ${a.knockouts.length ? `<h4>Knockouts</h4><ul class="ats-ko">${a.knockouts.map((k) => `<li>${esc(k.text)}</li>`).join('')}</ul>` : ''}
+    <details class="more"><summary>Readable-resume checks</summary><ul class="ats-fmt">${a.format.map((f) => `<li class="${f.ok ? 'ok' : 'no'}">${f.ok ? '✓' : '✗'} ${esc(f.text)}</li>`).join('')}</ul></details>
+    <div class="row"><a class="btn small" href="${esc(j.apply_url || j.url)}" target="_blank" rel="noopener noreferrer">Open the job ↗</a></div>`);
+}
+async function openJobPrefs() {
+  let d; try { d = await api('/api/jobs/prefs'); } catch (x) { return toast(x.message); }
+  const p = d.prefs;
+  openSheet(`<h3 class="sheet-title">What Orbit looks for</h3>
+    ${d.guessed ? '<p class="sheet-note">Guessed from your resume. Change anything.</p>' : ''}
+    <div class="field"><label for="jp-roles">Roles (comma separated)</label><input id="jp-roles" value="${esc(p.roles.join(', '))}" placeholder="Backend Engineer, Java Developer"></div>
+    <div class="field"><label for="jp-places">Places (comma separated; "India" means any Indian city)</label><input id="jp-places" value="${esc(p.places.join(', '))}" placeholder="Bengaluru, Pune, India"></div>
+    <div class="field"><label for="jp-ex">Never show titles with</label><input id="jp-ex" value="${esc(p.exclude.join(', '))}" placeholder="sales, intern"></div>
+    <div class="field"><label for="jp-min">Show roles scoring at least</label><select id="jp-min">${[40, 50, 60, 70].map((n) => `<option ${n === p.min_score ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="toggles"><label class="tg"><input type="checkbox" id="jp-remote" ${p.remote ? 'checked' : ''}><span><b>Remote roles too</b><em>from anywhere they hire</em></span></label>
+      <label class="tg"><input type="checkbox" id="jp-on" ${p.on ? 'checked' : ''}><span><b>Check every morning</b><em>at 7, with a notification</em></span></label></div>
+    <div class="row"><button class="btn" id="jp-save">Save</button></div>`, (b) => {
+    $('#jp-save', b).onclick = async () => {
+      const body = { roles: $('#jp-roles', b).value, places: $('#jp-places', b).value, exclude: $('#jp-ex', b).value, min_score: +$('#jp-min', b).value, remote: $('#jp-remote', b).checked, on: $('#jp-on', b).checked };
+      try { await api('/api/jobs/prefs', { method: 'PUT', body: JSON.stringify(body) }); closeSheet(); toast('Saved. Press Check now to use it.'); } catch (x) { toast(x.message); }
+    };
+  });
+}
+async function openJobCompanies() {
+  let d; try { d = await api('/api/jobs/boards'); } catch (x) { return toast(x.message); }
+  const rows = d.boards.map((b) => `<li><b>${esc(b.company || b.key)}</b> <span class="muted">${b.fetched_at ? (b.ok ? `${b.n} recent roles` : 'could not read') : 'waiting'}${b.mine ? ' · added by you' : ''}</span></li>`).join('');
+  openSheet(`<h3 class="sheet-title">Companies Orbit reads</h3>
+    <p class="sheet-note">Straight from each company's own careers page, so roles show up the day they are posted.</p>
+    <div class="field"><label for="jc-url">Add a company: paste its careers link</label><input id="jc-url" placeholder="jobs.lever.co/company, boards.greenhouse.io/company, jobs.ashbyhq.com/company"></div>
+    <div class="row"><button class="btn small" id="jc-add">Add</button></div>
+    <ul class="jc-list">${rows}</ul>`, (b) => {
+    $('#jc-add', b).onclick = async () => {
+      const url = $('#jc-url', b).value.trim(); if (!url) return;
+      try { const r = await api('/api/jobs/boards', { method: 'POST', body: JSON.stringify({ url: /^https?:/.test(url) ? url : 'https://' + url }) }); closeSheet(); toast(`Added ${r.company}: ${r.open_roles} open roles. Press Check now.`); } catch (x) { toast(x.message); }
+    };
+  });
+}
+async function openApplyAnswers(job) {
+  let d; try { d = await api('/api/jobs/profile'); } catch (x) { return toast(x.message); }
+  const p = d.profile;
+  // for one application: a link to your page that tells this card when someone opens it
+  let link = null;
+  if (job?.id) { try { link = await api('/api/page/link', { method: 'POST', body: JSON.stringify({ item_id: job.id }) }); } catch (x) { link = { error: x.message }; } }
+  const full = (u) => (u && u.startsWith('/') ? (cfg.api || location.origin) + u : u);
+  const linkRow = !job?.id ? '' : link?.url
+    ? `<div class="ans-link"><b>Your page, for this application</b><code>${esc(full(link.url))}</code><button class="btn small" id="an-link">Copy</button><small>Put it in the portfolio or website box. When someone opens it, this job card says so.</small></div>`
+    : `<div class="ans-link"><b>Your page, for this application</b><small>${esc(link?.error || '')} <button class="linkish" id="an-page">Open My page</button></small></div>`;
+  openSheet(`<h3 class="sheet-title">Form answers</h3>
+    ${linkRow}
+    <p class="sheet-note">The same boxes every application form asks for. Fill them once, then copy each one into the form.${d.guessed ? ' Some are filled from your resume.' : ''}</p>
+    <div class="ans">${d.fields.map(([k, l]) => `<div class="ans-row"><label for="an-${k}">${esc(l)}</label><input id="an-${k}" data-k="${k}" value="${esc(p[k] || '')}"><button class="btn ghost small" data-copy="${k}" aria-label="Copy ${esc(l)}">Copy</button></div>`).join('')}</div>
+    <div class="row"><button class="btn" id="an-save">Save</button></div>`, (b) => {
+    $$('[data-copy]', b).forEach((x) => (x.onclick = () => copy($(`#an-${x.dataset.copy}`, b).value, 'Copied')));
+    if ($('#an-link', b)) $('#an-link', b).onclick = () => copy(full(link.url), 'Link copied');
+    if ($('#an-page', b)) $('#an-page', b).onclick = () => { closeSheet(); setTimeout(openMyPage, 260); };
+    $('#an-save', b).onclick = async () => {
+      const body = {}; $$('[data-k]', b).forEach((x) => (body[x.dataset.k] = x.value.trim()));
+      try { await api('/api/jobs/profile', { method: 'PUT', body: JSON.stringify(body) }); toast('Saved.'); } catch (x) { toast(x.message); }
+    };
+  });
+}
+/* ---- coworkers: who works on their own, what they did, switches ---- */
+async function openCoworkers() {
+  if (!useApi()) return toast('Coworkers need your server.');
+  let d; try { d = await api('/api/activity'); } catch (x) { return toast(x.message); }
+  const card = (c) => `<div class="cw"><div class="cw-top"><span class="cw-dot ${c.on ? 'on' : ''}" aria-hidden="true"></span><b>${esc(c.name)}</b><span class="muted">${esc(c.role)}</span>
+      <label class="cw-sw"><input type="checkbox" data-cw="${c.key}" ${c.on ? 'checked' : ''} aria-label="${esc(c.name)} on"><span></span></label></div>
+    <p class="cw-does">${esc(c.does)}</p><p class="cw-note">${esc(c.note)}${c.last ? ` · last: ${esc(c.last.text)} (${esc(ago(c.last.at))})` : ''}</p>
+    ${c.key !== 'writer' ? `<button class="btn ghost small" data-run="${c.key}">Run now</button>` : ''}</div>`;
+  const feed = d.items.length ? `<ul class="cw-feed">${d.items.slice(0, 25).map((x) => `<li><span class="cw-who">${esc((d.coworkers.find((c) => c.key === x.who) || {}).name || x.who)}</span> ${esc(x.text)} <span class="muted">${esc(ago(x.at))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet. Their work shows up here as it happens.</p>';
+  openSheet(`<h3 class="sheet-title">Your coworkers</h3>
+    <p class="sheet-note">They work on their own, even when this app is closed. Anything that leaves (an email, a reply, an application) waits for you.</p>
+    <div class="cws">${d.coworkers.map(card).join('')}</div>
+    <h4>What they did</h4>${feed}
+    <div class="row"><button class="btn ghost small" id="cw-times">Times and checks</button></div>`, (b) => {
+    $('#cw-times', b).onclick = () => { closeSheet(); setTimeout(openAutopilot, 260); };
+    $$('[data-cw]', b).forEach((x) => (x.onchange = async () => {
+      const on = x.checked;
+      try {
+        if (x.dataset.cw === 'jobs') { const p = (await api('/api/jobs/prefs')).prefs; await api('/api/jobs/prefs', { method: 'PUT', body: JSON.stringify({ ...p, on }) }); }
+        else await api('/api/agent/settings', { method: 'PUT', body: JSON.stringify({ [{ radar: 'radar_auto', inbox: 'brief_on', writer: 'blog_auto' }[x.dataset.cw]]: on }) });
+        x.closest('.cw').querySelector('.cw-dot').classList.toggle('on', on); toast(on ? 'On.' : 'Off.');
+      } catch (e) { x.checked = !on; toast(e.message); }
+    }));
+    $$('[data-run]', b).forEach((x) => (x.onclick = async () => {
+      const k = x.dataset.run; x.disabled = true; x.innerHTML = '<span class="thinking">Working</span>';
+      try {
+        if (k === 'jobs') { const r = await api('/api/jobs/refresh', { method: 'POST' }); jobFeed = null; toast(`${r.jobs.length} role${r.jobs.length === 1 ? '' : 's'} fit you.`); closeSheet(); select('jobs'); }
+        if (k === 'radar') { const r = await api('/api/radar/scan', { method: 'POST' }); items = await store.list(); toast(r.added ? `Found ${r.added} problem${r.added > 1 ? 's' : ''}.` : 'Nothing worth your time this round.'); }
+        if (k === 'inbox') { const r = await api('/api/agent/run', { method: 'POST', body: JSON.stringify({ job: 'brief' }) }); toast(r.brief.title + '. ' + r.brief.body.split('\n')[0]); }
+      } catch (e) { toast(e.message); } finally { x.disabled = false; x.textContent = 'Run now'; }
+    }));
+  });
+}
+
 /* ---- Library: filter by kind or tag ---- */
 let libFilter = 'all';
 let jobStage = 'saved';
@@ -626,6 +797,7 @@ $('#view').addEventListener('click', async (e) => {
   if (act === 'reply') return openReply(i);
   if (act === 'prep') return i.prep ? (expandedId = i.id, render()) : runPrep(i, el);
   if (act === 'kit') return openKit(i);
+  if (act === 'answers') return openApplyAnswers(i);
   if (act === 'fu-copy') return copy(`Subject: ${i.followup.subject}\n\n${i.followup.body}`, 'Follow-up copied');
   if (act === 'fu-mail') { location.href = `mailto:${encodeURIComponent(i.followup.to || '')}?subject=${encodeURIComponent(i.followup.subject || '')}&body=${encodeURIComponent(i.followup.body || '')}`; return; }
   if (act === 'fu-sent') return logEvent(i, 'followed');
@@ -799,6 +971,7 @@ $('#m-ask').onclick = () => (document.body.classList.contains('ask-open') ? clos
 $('#ask-x').onclick = closeAsk;
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.body.classList.contains('ask-open')) closeAsk();
+  else if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
   if (e.key === '/' && !e.target.closest('input, textarea, select, [contenteditable]') && !$('#m-ask').hidden && !$('#app').hidden) { e.preventDefault(); openAsk(); }
 });
 $('#m-menu').onclick = () => openSheet(`<h3 class="sheet-title">Orbit</h3>
@@ -893,6 +1066,7 @@ function openSettings() {
   $('#settings').showModal();
 }
 $('#s-gmail').onclick = () => { $('#settings').close(); openGmail(); };
+$('#b-page').onclick = () => openMyPage();
 $('#b-settings').onclick = () => { openSettings(); $('#s-tg').hidden = !(useApi() && server?.telegram && token()); };
 $('#s-tg').onclick = async () => {
   try { await api('/api/telegram/connect', { method: 'POST' }); toast('Telegram connected. Send your bot a link or a voice note.'); }
@@ -1464,7 +1638,7 @@ function outreachHead() {
     <p class="o-rule">Orbit writes, you send. The first message only helps. The product comes after they reply, with a line saying you work on it.</p>
     <div class="chips">${OUT_STAGES.map(([k, l]) => `<button class="chip ${k === outFilter ? 'on' : ''}" data-ostage="${k}">${l} <b>${count(k) || ''}</b></button>`).join('')}</div>`;
 }
-const refreshOutStats = (rerender = false) => api('/api/outreach/stats').then((s) => { const first = !outStats; outStats = s; if ((first || rerender) && current === 'outreach') render(); }).catch(() => {});
+const refreshOutStats = (rerender = false) => api('/api/outreach/stats').then((s) => { const first = !outStats; outStats = s; if ((first || rerender) && viewKey() === 'outreach') render(); }).catch(() => {});
 function wireOutreach() {
   $$('[data-ostage]').forEach((b) => (b.onclick = () => { outFilter = b.dataset.ostage; render(); }));
   if ($('#o-setup')) $('#o-setup').onclick = openOutreachSetup;
@@ -1479,7 +1653,7 @@ function wireOutreach() {
     } catch (e) { toast(e.message); } finally { const s = $('#o-find'); if (s) { s.disabled = false; s.textContent = 'Find people'; } }
   };
   if (!useApi()) return;
-  if (outProfile === null) api('/api/outreach/profile').then((d) => { outProfile = d.profile || false; if (current === 'outreach') render(); }).catch(() => {});
+  if (outProfile === null) api('/api/outreach/profile').then((d) => { outProfile = d.profile || false; if (viewKey() === 'outreach') render(); }).catch(() => {});
   if (!outStats) refreshOutStats();
 }
 function outreachCard(i, idx) {
@@ -1517,7 +1691,7 @@ async function outreachAct(act, i, el) {
     el.disabled = true;
     try {
       if (!outProfile) outProfile = (await api('/api/outreach/profile')).profile || false;
-      if (!outProfile?.offering) { toast('Set up Outreach first.'); select('outreach'); return openOutreachSetup(); }
+      if (!outProfile?.offering) { toast('Set up product mode first.'); radarMode = 'product'; select('radar'); return openOutreachSetup(); }
       const r = await api(`/api/items/${i.id}/outreach`, { method: 'POST' });
       if (!r.existing) items.unshift(r.item);
       render(); toast(r.existing ? 'Already a lead in Outreach.' : 'Added to Outreach.');
@@ -1654,10 +1828,91 @@ async function openOutreachSetup() {
       const v = (id) => $('#' + id, b).value.trim();
       const body = { website: v('os-web'), name: v('os-name'), offering: v('os-off'), audience: v('os-aud'), phrases: v('os-ph').split('\n').map((x) => x.trim()).filter(Boolean), sender_name: v('os-sn'), sender_role: v('os-sr'), disclosure: v('os-dis'), signature: v('os-sig'), opt_out: v('os-opt'), daily_cap: v('os-cap') };
       if (!body.offering) return $('#os-off', b).focus();
-      try { outProfile = (await api('/api/outreach/profile', { method: 'PUT', body: JSON.stringify(body) })).profile; outStats = null; closeSheet(); if (current !== 'outreach') select('outreach'); else render(); toast('Saved. Press Find people.'); }
+      try { outProfile = (await api('/api/outreach/profile', { method: 'PUT', body: JSON.stringify(body) })).profile; outStats = null; closeSheet(); radarMode = 'product'; if (current !== 'radar') select('radar'); else render(); toast('Saved. Press Find people.'); }
       catch (x) { toast(x.message); }
     };
   });
+}
+
+/* ================= my page: a public portfolio at <handle>.aicoworkerr.si, built from the resume ================= */
+async function openMyPage() {
+  if (!useApi()) return toast('Your page needs your Orbit server.');
+  let d; try { d = await api('/api/page'); } catch (x) { return toast(x.message); }
+  const pg = d.page; const apiBase = cfg.api || location.origin;
+  const link = (h) => (d.live ? `https://${h}.${d.domain}` : `${apiBase}/p/${h}`);
+  const tick = (id, label, on, note = '') => `<label class="pg-tick"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>${label}${note ? `<small>${note}</small>` : ''}</span></label>`;
+  const pay = d.pay || { paid: true };
+  const workRows = (w = {}) => `<div class="pg-w"><input class="o-in" data-w="title" value="${esc(w.title || '')}" placeholder="Title, e.g. Shop app" maxlength="80" aria-label="Work title"><input class="o-in" data-w="url" value="${esc(w.url || '')}" placeholder="Link (optional)" aria-label="Work link"><input class="o-in" data-w="text" value="${esc(w.text || '')}" placeholder="One line about it" maxlength="240" aria-label="One line about it"><input class="o-in" data-w="image" value="${esc(w.image || '')}" placeholder="Picture link, https (optional)" aria-label="Picture link"></div>`;
+  openSheet(`<h3 class="sheet-title">My page</h3>
+    <p class="sheet-note">A portfolio page made from your resume, at your own address. Phone numbers never show, and your email only if you say so.${pay.paid ? '' : ` <b>₹${pay.price} once</b> to put it live; edit it any time after.`}</p>
+    ${pg.published ? `<p class="pg-stat">${d.views_30d || 0} visit${d.views_30d === 1 ? '' : 's'} in the last 30 days</p>` : ''}
+    ${d.resume ? '' : '<p class="sheet-note o-why">Add your resume first (Resume → Import). The page is built from it.</p>'}
+    <label class="rs-l" for="pg-h">Your address</label>
+    <div class="pg-addr"><input id="pg-h" class="o-in" value="${esc(pg.handle)}" placeholder="yourname" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="30"><span>.${esc(d.domain)}</span></div>
+    <label class="rs-l" for="pg-bio">About you (leave empty to use your resume summary)</label>
+    <textarea id="pg-bio" class="o-in" rows="3" maxlength="600">${esc(pg.bio)}</textarea>
+    <label class="rs-l" for="pg-links">More links, one per line (your resume links are added already)</label>
+    <textarea id="pg-links" class="o-in" rows="2" placeholder="https://dribbble.com/you">${esc(pg.links.join('\n'))}</textarea>
+    <label class="rs-l" for="pg-photo">Your photo (a picture link starting with https; optional)</label>
+    <input id="pg-photo" class="o-in" value="${esc(pg.photo || '')}" placeholder="https://…/me.jpg">
+    <p class="rs-l">Selected work (up to 6; shown above your experience)</p>
+    <div id="pg-work">${(pg.work?.length ? pg.work : [{}]).map(workRows).join('')}</div>
+    <button class="btn ghost small" id="pg-add-w" type="button">Add another</button>
+    ${tick('pg-open', 'Open to work', pg.open_to_work, 'Shows a badge and the roles you set in Jobs → What I want.')}
+    ${tick('pg-show', 'Show my email', pg.show_email)}
+    <input id="pg-mail" class="o-in" type="email" value="${esc(pg.email)}" placeholder="email people can write to" aria-label="Email to show"${pg.show_email ? '' : ' hidden'}>
+    ${tick('pg-ink', 'Dark page', pg.theme === 'ink')}
+    ${tick('pg-pub', 'Published', pg.published, pay.paid ? 'Anyone with the address can see it.' : `Publishing takes ₹${pay.price}, once.`)}
+    <p class="sheet-note" id="pg-at">${pg.handle && pg.published ? `Live at <a href="${esc(link(pg.handle))}" target="_blank" rel="noopener">${esc(pg.handle)}.${esc(d.domain)}</a>` : ''}</p>
+    <div class="row"><button class="btn ${pay.paid ? 'do' : 'ghost'}" id="pg-save">Save</button>${pay.paid ? '' : `<button class="btn do" id="pg-buy">Publish for ₹${pay.price}</button>`}</div>`, (b) => {
+    $('#pg-h', b).oninput = (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); };
+    $('#pg-show', b).onchange = (e) => { $('#pg-mail', b).hidden = !e.target.checked; if (e.target.checked) $('#pg-mail', b).focus(); };
+    $('#pg-add-w', b).onclick = () => { if ($$('.pg-w', b).length >= 6) return toast('Six is the most a page shows.'); $('#pg-work', b).insertAdjacentHTML('beforeend', workRows()); $$('.pg-w', b).at(-1).querySelector('input').focus(); };
+    const bodyOf = (publish) => ({ handle: $('#pg-h', b).value.trim(), bio: $('#pg-bio', b).value.trim(), links: $('#pg-links', b).value.split('\n').map((x) => x.trim()).filter(Boolean),
+      photo: $('#pg-photo', b).value.trim(), work: $$('.pg-w', b).map((row) => Object.fromEntries($$('[data-w]', row).map((x) => [x.dataset.w, x.value.trim()]))).filter((w) => w.title),
+      open_to_work: $('#pg-open', b).checked, show_email: $('#pg-show', b).checked, email: $('#pg-mail', b).value.trim(), theme: $('#pg-ink', b).checked ? 'ink' : 'paper', published: publish ?? $('#pg-pub', b).checked });
+    const shown = (r) => {
+      $('#pg-at', b).innerHTML = r.page.published ? `Live at <a href="${esc(link(r.page.handle))}" target="_blank" rel="noopener">${esc(r.page.handle)}.${esc(d.domain)}</a>` : 'Saved. Not published, so nobody can see it.';
+      $('#pg-pub', b).checked = r.page.published;
+    };
+    const save = async (publish) => {
+      const body = bodyOf(publish);
+      if (!body.handle) { $('#pg-h', b).focus(); return null; }
+      const r = await api('/api/page', { method: 'PUT', body: JSON.stringify(body) }); d.live = r.live; shown(r); return r;
+    };
+    $('#pg-save', b).onclick = async () => {
+      const x = $('#pg-save', b); x.disabled = true;
+      try { const r = await save(); if (r) toast(r.page.published ? 'Your page is live.' : 'Saved.'); }
+      catch (e) { toast(e.message); if (/costs ₹/.test(e.message)) $('#pg-pub', b).checked = false; } finally { x.disabled = false; }
+    };
+    if ($('#pg-buy', b)) $('#pg-buy', b).onclick = async () => {
+      const x = $('#pg-buy', b); x.disabled = true; x.innerHTML = '<span class="thinking">Opening payment</span>';
+      const done = () => { x.disabled = false; x.textContent = `Publish for ₹${pay.price}`; };
+      try {
+        if (!(await save(false))) return done(); // keep their changes, and the name, before paying
+        const o = await api('/api/page/order', { method: 'POST' });
+        if (!o.paid) {
+          await loadRazorpay();
+          const res = await new Promise((resolve, reject) => {
+            const rz = new window.Razorpay({ key: o.key_id, order_id: o.order_id, amount: o.amount, currency: o.currency, name: o.name, description: o.description, prefill: { email: o.email },
+              theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2F5BEA' },
+              handler: resolve, modal: { ondismiss: () => reject(new Error('Payment closed. Nothing was charged.')) } });
+            rz.on('payment.failed', (e) => reject(new Error(e?.error?.description || 'The payment did not go through.')));
+            rz.open();
+          });
+          await api('/api/page/pay', { method: 'POST', body: JSON.stringify(res) });
+        }
+        pay.paid = true; const r = await save(true);
+        if (r?.page.published) { x.remove(); toast('Paid. Your page is live.'); }
+      } catch (e) { toast(e.message); done(); }
+    };
+  });
+}
+/* Razorpay's checkout script, only when someone presses Publish */
+let rzpLoading = null;
+function loadRazorpay() {
+  if (window.Razorpay) return Promise.resolve();
+  return (rzpLoading ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = ok; s.onerror = () => { rzpLoading = null; no(new Error('Could not load the payment window. Check your connection.')); }; document.head.appendChild(s); }));
 }
 
 /* ================= connections: everything Orbit plugs into, in one place ================= */
@@ -1789,6 +2044,7 @@ window.addEventListener('resize', moveInk);
     else { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) cfg = { api: c.api.replace(/\/+$/, ''), ai: true }; } catch { /* no config: this browser only */ } }
   }
   if (useApi() && !server) server = await probe(cfg.api);
+  $('#b-page').hidden = !(useApi() && server);
   if (useApi()) {
     if (!server) toast('Cannot reach the Orbit server right now.');
     if (token() && server) return enter();

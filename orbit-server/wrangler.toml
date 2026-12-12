@@ -11,6 +11,8 @@ main = "worker.mjs"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
+# people's pages: <name>.aicoworkerr.si (wildcard AAAA 100:: proxied in Cloudflare DNS)
+routes = [{ pattern = "*.aicoworkerr.si/*", zone_name = "aicoworkerr.si" }]
 
 [vars]
 ORBIT_SIGNUP = "open"          # anyone can create an account; set "owner" to allow only ORBIT_OWNER_EMAIL

@@ -22,7 +22,7 @@ ORBIT_PORTFOLIO_URL = "https://aicoworkerr.si"
 ORBIT_MODEL = "claude-opus-5-5"
 ORBIT_FAST_MODEL = "claude-haiku-5-5"
 ORBIT_PAGES_LIVE = "1"         # <name>.aicoworkerr.si is routed to this Worker (Cloudflare DNS, 2026-12-12)
-ORBIT_PAGE_PROXY = "somesh=https://aicoworkerr.si/"  # owner's hand-made portfolio; switch to /somesh/ once the new landing is live
+ORBIT_PAGE_PROXY = "somesh=https://aicoworkerr.si/somesh/"  # owner's hand-made portfolio
 
 [[d1_databases]]
 binding = "DB"

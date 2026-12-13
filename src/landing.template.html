@@ -167,7 +167,7 @@ h2{font:400 clamp(36px,4.4vw,56px)/1.03 var(--serif);margin:12px 0 14px;letter-s
 .jd{display:grid;grid-template-columns:96px 1fr;gap:6px 12px;font-size:14px;margin:auto 0 0;padding-top:14px;border-top:1px dashed var(--line2)}
 .jd dt{font:500 11.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:2px}.jd dd{margin:0}
 .job .act{display:flex;gap:10px;align-items:center}
-.job.lead{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:26px;background:linear-gradient(150deg,#fff 45%,color-mix(in srgb,var(--orbit) 7%,#fff))}
+.job.lead{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:26px;background:linear-gradient(150deg,#fff 45%,color-mix(in srgb,var(--orbit) 7%,#fff))}
 .job.lead .col{display:flex;flex-direction:column;gap:14px}
 .ats{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:11px;align-self:start}
 .ats .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
@@ -218,7 +218,30 @@ h2{font:400 clamp(36px,4.4vw,56px)/1.03 var(--serif);margin:12px 0 14px;letter-s
 .signs small{font:500 11px var(--mono);font-style:normal;display:block;color:var(--muted)}
 .signs .bots{display:flex;gap:2px}.signs .bot{width:44px}
 
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel.wide{display:grid;grid-template-columns:1.1fr .9fr;gap:20px 48px;align-items:center}
+.blueprint{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding:56px;border-radius:28px;color:#EAF1FF;overflow:hidden;
+ background-color:#103A86;background-image:linear-gradient(rgba(234,241,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(234,241,255,.07) 1px,transparent 1px),linear-gradient(rgba(234,241,255,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(234,241,255,.14) 1px,transparent 1px);
+ background-size:24px 24px,24px 24px,120px 120px,120px 120px;box-shadow:var(--shadow)}
+.blueprint:before{content:"";position:absolute;inset:12px;border:1px solid rgba(234,241,255,.28);border-radius:18px;pointer-events:none}
+.bp-txt{position:relative;display:flex;flex-direction:column;gap:18px}
+.bp-tag{align-self:flex-start;font:500 12px var(--mono);text-transform:uppercase;letter-spacing:.08em;border:1px dashed rgba(234,241,255,.6);border-radius:6px;padding:4px 10px}
+.blueprint h2{color:#fff;margin:0}
+.blueprint p{margin:0;color:#C9D8F5;font-size:17px}
+.bp-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:b}
+.bp-steps li{display:grid;grid-template-columns:34px 1fr;gap:2px 8px;counter-increment:b}
+.bp-steps li:before{content:counter(b,decimal-leading-zero);grid-row:span 2;font:500 12px var(--mono);border:1px solid rgba(234,241,255,.5);border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
+.bp-steps b{font-weight:600}.bp-steps span{color:#C9D8F5;font-size:15px}
+.blueprint .person span{color:#C9D8F5}.blueprint .person span.ph{background:#EAF1FF;color:#103A86}
+.person span.ph{font:400 28px var(--serif);color:#F4F2EE}
+.bp-btn{background:#EAF1FF;color:#103A86;border-color:#EAF1FF}.bp-line{color:#fff;border-color:rgba(234,241,255,.55)}
+.bp-art{position:relative;display:grid;gap:14px}
+.bp-art svg{width:100%;height:auto;display:block;overflow:visible}
+.bp-t{font:500 11px var(--mono);fill:#EAF1FF;letter-spacing:.06em}
+.bp-trace{stroke-dasharray:10 90;animation:trace 6s linear infinite}
+@keyframes trace{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+.titleblock{display:grid;grid-template-columns:repeat(4,1fr);margin:0;border:1px solid rgba(234,241,255,.45);font-family:var(--mono)}
+.titleblock div{padding:8px 10px;border-right:1px solid rgba(234,241,255,.45)}.titleblock div:last-child{border-right:0}
+.titleblock dt{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#A9C0EC}.titleblock dd{margin:2px 0 0;font-size:13px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:34px;display:flex;flex-direction:column;gap:14px}
 .panel h3{font:400 32px/1.08 var(--serif);margin:0}.panel p{color:var(--ink2);margin:0}
 .url{font:500 15px var(--mono);background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
@@ -244,14 +267,18 @@ footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{
 
 @media (max-width:1020px){
  header nav a:not(.keep){display:none}
- .hero-top,.standard,.duo,.final{grid-template-columns:1fr}
+ .hero-top,.standard,.panel.wide,.final{grid-template-columns:1fr}
  .crew{grid-template-columns:repeat(2,1fr);row-gap:26px}.doorbox{grid-column:1/-1}
  .floor{display:none}.nametag{border-radius:10px}.stage{padding-bottom:24px}
  .compare{grid-template-columns:1fr}
- .team{grid-template-columns:1fr 1fr}.job.lead{grid-column:span 2;grid-template-columns:1fr}
+ .job.lead{grid-template-columns:1fr}
  .steps{grid-template-columns:1fr 1fr}
  .rules{grid-template-columns:1fr 1fr}.rule:nth-child(2){border-right:0}.rule:nth-child(-n+2){border-bottom:1px solid var(--line)}
  .final .txt{padding-bottom:0}
+ .blueprint{grid-template-columns:1fr;padding:40px 28px}
+}
+@media (max-width:860px){
+ .team{grid-template-columns:1fr}
  .faq{grid-template-columns:1fr;gap:12px}
 }
 @media (max-width:600px){
@@ -260,9 +287,10 @@ footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{
  .bubble{font-size:12.5px;min-height:0;padding:8px 10px}.mate .bot{width:108px}
  .team,.steps,.rules,.soon-row{grid-template-columns:1fr}.job.soon{padding-bottom:84px}.job.soon > p{max-width:none}.job.lead{grid-column:auto}.rule{border-right:0;border-bottom:1px solid var(--line)}
  .bar{grid-template-columns:112px 1fr 34px}.final{padding:40px 22px 0;border-radius:20px}.final .line-up .bot{width:66px}
+ .blueprint{padding:32px 20px}.titleblock{grid-template-columns:1fr 1fr}.titleblock div:nth-child(2){border-right:0}.titleblock div:nth-child(-n+2){border-bottom:1px solid rgba(234,241,255,.45)}
  .contract{padding:28px 22px}header .btn{padding:0 12px}header .wrap{gap:12px}header nav{gap:12px}.logo{font-size:16px}.signs .bot{width:34px}
 }
-@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.peek{transform:translateX(-40%)!important}.peek.p2{display:none}.sneak{transform:translateY(-58px)!important}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.peek{transform:translateX(-40%)!important}.peek.p2{display:none}.bp-trace{stroke-dasharray:none;opacity:.35}.sneak{transform:translateY(-58px)!important}}
 </style>
 </head>
 <body>
@@ -371,12 +399,6 @@ footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{
    <dl class="jd"><dt>Schedule</dt><dd>9:00 brief</dd><dt>Asks you</dt><dd>Replies wait in your Drafts</dd></dl>
    <div class="act"><a class="btn line sm" href="/orbit/">Hire Inbox</a></div>
   </article>
-  <article class="job" style="--c:var(--ink)">
-   <div class="top"><span class="av"><span class="bot" data-bot="custom" style="--b:2.2s"></span></span><div><h3>Your own coworker</h3><div class="role">Built for your team</div></div><span class="badge b-req">On request</span></div>
-   <p>A job your team repeats every day, given to a coworker built just for it. Same agreement: a log, a schedule, your OK.</p>
-   <dl class="jd"><dt>Built by</dt><dd>Somesh, a real person</dd><dt>Start</dt><dd>Tell me the job in a message</dd></dl>
-   <div class="act"><a class="btn line sm" href="#custom">Tell me the job</a></div>
-  </article>
   <div class="soon-row">
   <article class="job soon" style="--c:var(--auto)">
    <div class="top"><span class="av"><span class="bot" data-bot="auto" data-ghost="1" style="--b:.5s"></span></span><div><h3>Automation coworker</h3><div class="role">Runs your repeat tasks</div></div><span class="badge b-soon">Coming</span></div>
@@ -390,6 +412,56 @@ footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{
    <div class="act" style="margin-top:auto"><a class="btn line sm" href="/somesh/#contact">Ask for early access</a></div>
    <div class="sneak" aria-hidden="true" style="--d:5s"><div class="bot" data-bot="mkt" data-ghost="1" style="--b:.3s"></div></div>
   </article>
+  </div>
+ </div>
+</div></section>
+
+<section id="custom" style="padding-top:0"><div class="wrap">
+ <div class="blueprint">
+  <div class="bp-txt">
+   <span class="bp-tag">On request · built to order</span>
+   <h2>Your own coworker, drawn up for your team.</h2>
+   <p>Have a job your team repeats every day? Tell me the job. I build a coworker just for it, held to the same agreement as the rest of the team.</p>
+   <ol class="bp-steps">
+    <li><b>You tell me the job</b><span>One message: what repeats, where it lives, who checks it.</span></li>
+    <li><b>I draw it up</b><span>What it does, what it never does, and what needs your OK.</span></li>
+    <li><b>It joins your team</b><span>With a schedule, a log in plain words, and an off switch.</span></li>
+   </ol>
+   <div class="person"><span class="ph">S</span><div><b>Somesh Shukla</b><span>Builds and runs aicoworkerr</span></div></div>
+   <div class="ctas"><a class="btn bp-btn" href="/somesh/#contact">Tell me the job</a><a class="btn bp-line" href="https://somesh.aicoworkerr.si/">See my work →</a></div>
+  </div>
+  <div class="bp-art" aria-hidden="true">
+   <svg viewBox="0 0 420 360">
+    <defs><marker id="bpa" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 8 4 0 8Z" fill="#EAF1FF"/></marker></defs>
+    <g stroke="#EAF1FF" stroke-width="1" fill="none" opacity=".7">
+     <line x1="126" y1="340" x2="294" y2="340" marker-start="url(#bpa)" marker-end="url(#bpa)"/>
+     <line x1="126" y1="320" x2="126" y2="348" stroke-dasharray="2 3"/><line x1="294" y1="320" x2="294" y2="348" stroke-dasharray="2 3"/>
+    </g>
+    <text x="210" y="356" class="bp-t" text-anchor="middle">SIZED TO YOUR TEAM</text>
+    <g transform="translate(90 40) scale(2)" fill="none" stroke="#EAF1FF" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round">
+     <line x1="60" y1="24" x2="60" y2="12"/><circle cx="60" cy="8" r="4"/>
+     <path id="bp-head" d="M48 24H72A30 30 0 0 1 102 54V60A30 30 0 0 1 72 90H48A30 30 0 0 1 18 60V54A30 30 0 0 1 48 24Z"/>
+     <rect x="28" y="36" width="64" height="40" rx="17" stroke-dasharray="3 2"/>
+     <ellipse cx="47" cy="55" rx="7" ry="8"/><ellipse cx="73" cy="55" rx="7" ry="8"/>
+     <path d="M54 67q6 5 12 0"/>
+     <rect x="32" y="90" width="56" height="46" rx="20"/>
+     <rect x="22" y="92" width="14" height="30" rx="7"/><rect x="84" y="92" width="14" height="30" rx="7"/>
+     <rect x="46" y="102" width="28" height="18" rx="6" stroke-dasharray="3 2"/>
+     <line x1="12" y1="57" x2="108" y2="57" stroke-dasharray="1 3" opacity=".5"/><line x1="60" y1="-4" x2="60" y2="142" stroke-dasharray="1 3" opacity=".5"/>
+     <path class="bp-trace" d="M48 24H72A30 30 0 0 1 102 54V60A30 30 0 0 1 72 90H48A30 30 0 0 1 18 60V54A30 30 0 0 1 48 24Z" pathLength="100" stroke="#FDE68A" stroke-width="1.6"/>
+     <circle r="2.4" fill="#FDE68A" stroke="none"><animateMotion dur="6s" repeatCount="indefinite"><mpath href="#bp-head"/></animateMotion></circle>
+    </g>
+    <g stroke="#EAF1FF" stroke-width="1" fill="none" opacity=".85">
+     <path d="M206 56H150L136 40"/><path d="M150 150H122L112 140"/><path d="M135 255H96L86 268"/><path d="M240 262H300L312 248"/><path d="M276 292H316L326 306"/>
+    </g>
+    <g fill="#EAF1FF"><circle cx="206" cy="56" r="2.5"/><circle cx="150" cy="150" r="2.5"/><circle cx="135" cy="255" r="2.5"/><circle cx="240" cy="262" r="2.5"/><circle cx="276" cy="292" r="2.5"/></g>
+    <text x="134" y="34" class="bp-t" text-anchor="end">A SCHEDULE</text>
+    <text x="110" y="134" class="bp-t" text-anchor="end">A LOG</text>
+    <text x="84" y="282" class="bp-t" text-anchor="end">OFF SWITCH</text>
+    <text x="314" y="242" class="bp-t">ONE CLEAR JOB</text>
+    <text x="328" y="320" class="bp-t">YOUR OK FIRST</text>
+   </svg>
+   <dl class="titleblock"><div><dt>Drawing</dt><dd>001</dd></div><div><dt>Coworker</dt><dd>Yours</dd></div><div><dt>Drawn by</dt><dd>S. Shukla</dd></div><div><dt>Status</dt><dd>On request</dd></div></dl>
   </div>
  </div>
 </div></section>
@@ -431,19 +503,15 @@ footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{
  </div>
 </div></section>
 
-<section style="padding-top:20px"><div class="wrap duo">
- <div class="panel" id="page">
-  <span class="kick">Also on your account · ₹100 once</span>
-  <h3>Your page, at your own address.</h3>
-  <p>Your resume as a portfolio. Orbit adds a link to it in each application and tells you when someone opens it.</p>
+<section style="padding-top:20px"><div class="wrap">
+ <div class="panel wide" id="page">
+  <div><span class="kick">Also on your account · ₹100 once</span>
+  <h3 style="margin:10px 0">Your page, at your own address.</h3>
+  <p>Your resume as a portfolio. Orbit adds a link to it in each application and tells you when someone opens it.</p></div>
+  <div style="display:grid;gap:12px">
   <div class="url">https://<b>yourname</b>.aicoworkerr.si</div>
   <div class="note"><span class="live" aria-hidden="true"></span>Example: opened from your Acme Pay application, 2h ago</div>
- </div>
- <div class="panel" id="custom">
-  <span class="kick">Need a coworker for your team?</span>
-  <div class="person"><span class="ph">S</span><div><b>Somesh Shukla</b><span>Builds and runs aicoworkerr</span></div></div>
-  <p>Have a job your team repeats every day? I build a coworker for it, held to the same agreement: a log, a schedule, and your OK before anything goes out.</p>
-  <div><a class="btn line sm" href="https://somesh.aicoworkerr.si/">somesh.aicoworkerr.si →</a></div>
+  </div>
  </div>
 </div></section>
 

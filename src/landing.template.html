@@ -3,17 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbit: new jobs you fit, every morning</title>
-<meta name="description" content="Orbit reads company career pages every morning, checks each new role against your resume the way hiring software does, and gets the application ready. You press Submit.">
+<title>aicoworkerr: hire AI coworkers, not another tool to learn</title>
+<meta name="description" content="Hire AI coworkers, not another tool to learn. Each coworker does one job every day: finding jobs, finding customers, writing, keeping your day in order. It shows what it did and asks before anything goes out.">
 <link rel="canonical" href="__SITE_URL__/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Orbit">
-<meta property="og:title" content="Orbit: new jobs you fit, every morning">
-<meta property="og:description" content="New roles from company career pages every morning, an ATS check that shows its working, and the application ready to send. You press Submit.">
+<meta property="og:site_name" content="aicoworkerr">
+<meta property="og:title" content="Hire AI coworkers. Not another tool to learn.">
+<meta property="og:description" content="Hire AI coworkers, not another tool to learn. Each coworker does one job every day: finding jobs, finding customers, writing, keeping your day in order. It shows what it did and asks before anything goes out.">
 <meta property="og:url" content="__SITE_URL__/">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1115" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F2EE">
 <link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/orbit/apple-touch-icon.png">
 <link rel="alternate" type="application/rss+xml" title="Writing" href="/rss.xml">
@@ -24,449 +23,549 @@
   // Old links to the portfolio (aicoworkerr.si/#work, #contact, #match...) now live at /somesh/.
   (function () { var go = function () { if (/^#(agents|notes|live|menu|match|work|build|stack|blog|find|about|hire|contact|roles)/.test(location.hash)) location.replace('/somesh/' + location.hash); }; go(); addEventListener('hashchange', go); })();
 </script>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"__SITE_URL__/#website","url":"__SITE_URL__/","name":"Orbit","inLanguage":"en"},{"@type":"SoftwareApplication","name":"Orbit","url":"__SITE_URL__/","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS (installable web app)","description":"Orbit reads company career pages every morning, checks each new role against your resume like an ATS and explains the score, and prepares a tailored resume, form answers and a follow-up. You apply yourself. On the same account: Radar, which finds people with a problem your skills or product can solve; Inbox, for a morning brief, reminders and Gmail; Writer, for weekly blog drafts; and a portfolio page from your resume (₹100 once).","creator":{"@type":"Person","name":"Somesh Shukla","url":"__SITE_URL__/somesh/"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does Orbit apply to jobs for me?","acceptedAnswer":{"@type":"Answer","text":"No. Orbit finds the role, checks it and fills in what it can; you read it and press Submit on the company's own site."}},{"@type":"Question","name":"Is the score the company's own ATS score?","acceptedAnswer":{"@type":"Answer","text":"No. Orbit checks for the same things those systems and recruiters screen for, and shows each part."}},{"@type":"Question","name":"Is Orbit free?","acceptedAnswer":{"@type":"Answer","text":"The app and the coworkers are free during early access, with an hourly AI limit. Putting your portfolio page live costs ₹100 once."}},{"@type":"Question","name":"Do I need my own OpenAI or Claude key?","acceptedAnswer":{"@type":"Answer","text":"No. The AI is included."}},{"@type":"Question","name":"Does Orbit send anything by itself?","acceptedAnswer":{"@type":"Answer","text":"No. Email replies go to your Gmail Drafts. Outreach emails go out only when you press Send on that email. Comments and DMs are copied for you to post yourself."}}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"__SITE_URL__/#website","url":"__SITE_URL__/","name":"aicoworkerr","inLanguage":"en"},{"@type":"SoftwareApplication","name":"aicoworkerr","url":"__SITE_URL__/","applicationCategory":"BusinessApplication","operatingSystem":"Web, Android, iOS (installable web app)","description":"AI coworkers that each do one job every day, keep a log of what they did, and ask before anything goes out. Live today: Orbit (job coworker), Radar (leads coworker), Writer (content coworker) and Inbox (assistant). Also: a portfolio page from your resume (₹100 once).","creator":{"@type":"Person","name":"Somesh Shukla","url":"__SITE_URL__/somesh/"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Do the coworkers send or apply by themselves?","acceptedAnswer":{"@type":"Answer","text":"No. Applications are submitted by you, on the company's own site. Email replies wait in your Gmail Drafts. Radar sends an email only when you press Send on that email, and comments and DMs are copied for you to post yourself."}},{"@type":"Question","name":"Which coworkers can I hire today?","acceptedAnswer":{"@type":"Answer","text":"Orbit (jobs), Radar (finding people who need your skill or product), Writer (a weekly post) and Inbox (a morning brief, reminders and Gmail). The Automation and Marketing coworkers are being built and are not available yet."}},{"@type":"Question","name":"Where do Orbit's jobs come from?","acceptedAnswer":{"@type":"Answer","text":"From companies' own career pages, through the public job lists that hiring systems like Greenhouse, Lever, Ashby and SmartRecruiters publish. Orbit starts with a list of companies hiring in India and remotely, and you can add any company by pasting its careers link."}},{"@type":"Question","name":"Is it free?","acceptedAnswer":{"@type":"Answer","text":"The app and the coworkers are free during early access, with an hourly limit on AI use so it stays fair. Putting your portfolio page live costs ₹100, once, through Razorpay. You will see any other price before anything changes."}},{"@type":"Question","name":"Do I need my own OpenAI or Claude key?","acceptedAnswer":{"@type":"Answer","text":"No. The AI is included. Sign up with an email and start."}},{"@type":"Question","name":"Who can see what I save?","acceptedAnswer":{"@type":"Answer","text":"Your work belongs to your account; other people using aicoworkerr cannot see it. Your page shows only your resume, and only after you publish it. You can export everything any time."}},{"@type":"Question","name":"Does it work on my phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Install it from the browser on Android or iPhone. Share a reel or link to it, or record a voice note in Hindi or English."}}]}]}</script>
 <style>
-:root {
-  --bg: #F3F2EF; --card: #FFFFFF; --card-2: #F7F6F3; --ink: #15171C; --ink-2: #3D414B; --muted: #6A6E79;
-  --line: #E5E2DC; --line-2: #D2CEC6; --acc: #2F5BEA; --acc-soft: rgba(47, 91, 234, .09); --dot: #F97316;
-  --good: #12825A; --job: #2F5BEA; --tool: #2C8653; --task: #8352B4;
-  --shadow: 0 1px 2px rgba(21, 23, 28, .05), 0 18px 40px -24px rgba(21, 23, 28, .28);
-  --serif: 'Instrument Serif', Georgia, serif; --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace;
+:root{
+ --bg:#F4F2EE;--paper:#FBFAF7;--card:#FFFFFF;--ink:#14161B;--ink2:#2A2D35;--muted:#5C606B;--line:#E3DFD7;--line2:#D6D1C6;
+ --good:#11804F;--warn:#B45309;
+ --orbit:#2F5BEA;--radar:#E2541B;--writer:#7C3AED;--inbox:#0F8A7E;--auto:#D97706;--mkt:#DB2777;
+ --serif:'Instrument Serif',Georgia,serif;--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;
+ --r:18px;--shadow:0 1px 0 rgba(20,22,27,.04),0 24px 48px -28px rgba(20,22,27,.28)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.mock{background:var(--ink);color:#F4F2EE;font:500 12px var(--mono);text-align:center;padding:6px}
+.mono{font-family:var(--mono)}
+.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:#fff;padding:8px 12px;border-radius:8px;z-index:30}.skip:focus{left:8px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--orbit);outline-offset:3px}
+.faq{display:grid;grid-template-columns:.8fr 1.2fr;gap:48px;align-items:start}
+.faq details{border-bottom:1px solid var(--line);padding:4px 0}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:56px;font:600 17px var(--sans)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:after{content:"+";font:400 24px var(--sans);color:var(--muted);flex:none}
+.faq details[open] summary:after{content:"−"}
+.faq details p{margin:0 0 18px;color:var(--ink2);max-width:40em}
+
+header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:32px;height:66px}
+.logo{display:flex;align-items:center;gap:10px;font:600 18px var(--sans);letter-spacing:-.01em;text-decoration:none}
+.logo svg{width:28px;height:28px}
+header nav{display:flex;gap:26px;margin-left:auto;font-size:15px}
+header nav a{text-decoration:none;color:var(--muted);padding:10px 0}header nav a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:12px;font:500 15px var(--sans);text-decoration:none;border:1px solid var(--ink);cursor:pointer;background:transparent;color:var(--ink);transition:transform .15s}
+.btn{white-space:nowrap}.btn:hover{transform:translateY(-1px)}
+@media (hover:none){.stage-h .hint{display:none}}
+.btn.dark{background:var(--ink);color:#fff}
+.btn.sm{min-height:40px;padding:0 14px;font-size:14px;border-radius:10px}
+.btn.line{border-color:var(--line2);background:var(--card)}
+
+/* ---------- characters ---------- */
+.bot svg{width:100%;height:auto;overflow:visible;display:block}
+.bot .bob{animation:bob 3.6s ease-in-out infinite;animation-delay:var(--d,0s)}
+@keyframes bob{50%{transform:translateY(-4px)}}
+.bot .shadow{animation:shad 3.6s ease-in-out infinite;animation-delay:var(--d,0s);transform-origin:60px 144px}
+@keyframes shad{50%{transform:scaleX(.86)}}
+.bot .eyes{transform-box:fill-box;transform-origin:center;animation:blink 5.2s infinite;animation-delay:var(--b,0s)}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+.bot .pupils{transition:transform .12s ease-out}
+.bot .arm-r{transform-box:fill-box;transform-origin:50% 8%}
+.mate:hover .arm-r,.job:hover .arm-r{animation:wave .9s ease-in-out 2}
+@keyframes wave{25%{transform:rotate(-38deg)}75%{transform:rotate(-18deg)}}
+.bot .dish{transform-origin:60px 13px;animation:sweep 3s ease-in-out infinite}
+@keyframes sweep{0%,100%{transform:rotate(-22deg)}50%{transform:rotate(22deg)}}
+.bot .sig{animation:sig 2s ease-out infinite;transform-origin:60px 8px}.bot .sig.s2{animation-delay:.6s}
+@keyframes sig{0%{opacity:0;transform:scale(.6)}40%{opacity:.9}100%{opacity:0;transform:scale(1.3)}}
+.bot .pencil{transform-origin:96px 116px;animation:scrib .5s ease-in-out infinite alternate}
+@keyframes scrib{to{transform:rotate(-10deg) translateX(-2px)}}
+.bot .line1{stroke-dasharray:16;stroke-dashoffset:16;animation:write 3s linear infinite}
+.bot .line2{stroke-dasharray:12;stroke-dashoffset:12;animation:write 3s linear infinite .9s}
+@keyframes write{40%,100%{stroke-dashoffset:0}}
+.bot .env{animation:drop 3.2s cubic-bezier(.5,0,.6,1) infinite}
+@keyframes drop{0%{transform:translateY(-34px);opacity:0}15%{opacity:1}55%{transform:translateY(94px);opacity:1}62%,100%{transform:translateY(98px);opacity:0}}
+.bot .gear{transform-box:fill-box;transform-origin:center;animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bot .sound{animation:sig 1.6s ease-out infinite;transform-origin:20px 108px}.bot .sound.s2{animation-delay:.5s}
+.bot .glow{filter:drop-shadow(0 0 4px rgba(255,255,255,.75))}
+
+/* ---------- hero ---------- */
+.hero{padding:64px 0 0}
+.hero-top{display:grid;grid-template-columns:1.25fr .75fr;gap:48px;align-items:end;margin-bottom:40px}
+.pill{display:inline-flex;gap:8px;align-items:center;font:500 13px var(--mono);color:var(--muted);border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px 6px 8px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 18%,transparent)}
+h1{font:400 clamp(46px,6.4vw,88px)/.97 var(--serif);letter-spacing:-.022em;margin:20px 0 0}
+h1 .soft{color:var(--muted);font-style:italic}
+.lede{font-size:18.5px;line-height:1.55;color:var(--ink2);margin:0 0 24px}
+.lede b{font-weight:600}
+.ctas{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.cta-note{font:500 13px var(--mono);color:var(--muted);margin-top:14px}
+
+.stage{position:relative;border:1px solid var(--line);border-radius:30px;background:
+ radial-gradient(1200px 300px at 50% 120%,color-mix(in srgb,var(--orbit) 9%,transparent),transparent 70%),
+ linear-gradient(180deg,var(--paper),#EFEBE4);overflow:hidden;padding:28px 28px 0;box-shadow:var(--shadow)}
+.stage-h{display:flex;align-items:center;gap:10px;font:500 13px var(--mono);color:var(--muted);margin-bottom:8px;flex-wrap:wrap}
+.stage-h b{color:var(--ink);font-family:var(--sans);font-weight:600;font-size:15px}
+.live{width:8px;height:8px;border-radius:50%;background:var(--good);animation:pulse 2.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 45%,transparent)}70%,100%{box-shadow:0 0 0 9px transparent}}
+.ex{margin-left:auto;font:500 11px var(--mono);letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--line2);padding:3px 8px;border-radius:6px;background:var(--card)}
+.crew{display:grid;grid-template-columns:repeat(4,1fr) 1.15fr;gap:14px;align-items:end;position:relative;z-index:1}
+.mate{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:default}
+.bubble{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.4;box-shadow:0 10px 24px -16px rgba(20,22,27,.35);width:100%;max-width:210px;min-height:84px;animation:float 5s ease-in-out infinite;animation-delay:var(--d,0s)}
+.bubble:after{content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+@keyframes float{50%{transform:translateY(-3px)}}
+.bubble .meta{display:flex;justify-content:space-between;gap:6px;font:500 11.5px var(--mono);color:var(--muted);margin-bottom:3px}
+.bubble .st{font:600 11px var(--mono);border-radius:6px;padding:1px 6px}
+.st.ok{color:var(--good);background:color-mix(in srgb,var(--good) 10%,#fff)}
+.st.ask{color:#fff;background:var(--ink)}
+.mate .bot{width:clamp(120px,13vw,156px);margin-top:2px}
+.nametag{position:relative;z-index:2;background:var(--ink);color:#F4F2EE;border-radius:10px 10px 0 0;padding:8px 12px 10px;text-align:center;width:100%;max-width:170px}
+.nametag b{display:block;font:600 15px var(--sans)}.nametag span{font:500 11.5px var(--mono);color:#B9BDC7}
+.floor{position:absolute;left:0;right:0;bottom:0;height:46px;background:repeating-linear-gradient(90deg,transparent 0 58px,rgba(20,22,27,.045) 58px 60px),linear-gradient(#E7E2D9,#E2DCD1);border-top:1px solid var(--line2)}
+
+/* door + sneaking coworkers */
+.doorbox{display:flex;flex-direction:column;align-items:center;gap:10px;position:relative}
+.sign{font:500 12px var(--mono);color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,#fff);border:1px dashed color-mix(in srgb,var(--warn) 45%,transparent);border-radius:8px;padding:6px 10px;text-align:center;line-height:1.35}
+.door{position:relative;width:100%;max-width:210px;height:236px;border-radius:16px 16px 0 0;background:#2A2D35;border:6px solid #3B3F49;border-bottom:0;overflow:hidden;perspective:600px}
+.door .dark{position:absolute;inset:0;background:radial-gradient(120px 160px at 30% 60%,#1D2027,#0B0C0F)}
+.door .panel{position:absolute;top:0;bottom:0;right:0;width:62%;background:linear-gradient(90deg,#C9B89D,#DCCDB4);transform-origin:right center;transform:rotateY(-28deg);box-shadow:-10px 0 20px rgba(0,0,0,.35);border-left:2px solid #B9A68A}
+.door .panel:before{content:"";position:absolute;inset:16px 14px;border:2px solid rgba(0,0,0,.08);border-radius:6px}
+.door .panel:after{content:"";position:absolute;left:12px;top:52%;width:9px;height:9px;border-radius:50%;background:#8A7556}
+.peek{position:absolute;bottom:-6px;left:4%;width:128px;transform:translateX(-110%);animation:peek 9s ease-in-out infinite}
+.peek.p2{animation-delay:4.5s}
+@keyframes peek{0%,8%{transform:translateX(-110%) rotate(0)}18%,40%{transform:translateX(-20%) rotate(8deg)}48%,100%{transform:translateX(-110%) rotate(0)}}
+.door .q{position:absolute;right:14px;top:12px;font:400 30px var(--serif);color:#8A7556;opacity:.7;z-index:3}
+.doorbox .nametag{background:#3B3F49}
+
+/* ---------- sections ---------- */
+section{padding:96px 0}
+.sh{max-width:740px;margin-bottom:44px}
+.kick{font:500 12.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+h2{font:400 clamp(36px,4.4vw,56px)/1.03 var(--serif);margin:12px 0 14px;letter-spacing:-.015em}
+.sh p{color:var(--ink2);font-size:18px;margin:0}
+
+.compare{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:26px;display:flex;flex-direction:column;gap:14px}
+.opt h3{margin:0;font:600 18px var(--sans)}.opt .says{font:400 22px/1.2 var(--serif);color:var(--muted);font-style:italic}
+.opt ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:15px}
+.opt li{display:flex;gap:10px}.opt li:before{flex:none;width:18px;text-align:center;font-weight:600}
+.opt li.n:before{content:"✕";color:var(--muted)}.opt li.y:before{content:"✓";color:var(--good)}
+.opt.us{background:var(--ink);color:#F4F2EE;border-color:var(--ink);position:relative;overflow:hidden;padding-right:110px}
+.opt.us .says{color:#B9BDC7}.opt.us li.y:before{color:#5EE3A1}
+.opt.us .bot{position:absolute;right:-4px;bottom:-14px;width:104px}
+
+.team{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;gap:14px;position:relative;transition:border-color .2s,box-shadow .2s;overflow:hidden}
+.job:hover{border-color:var(--line2);box-shadow:var(--shadow)}
+.job .top{display:flex;gap:14px;align-items:center}
+.job .av{width:64px;height:64px;border-radius:18px;background:color-mix(in srgb,var(--c) 10%,#fff);border:1px solid color-mix(in srgb,var(--c) 22%,transparent);display:grid;place-items:end center;overflow:hidden;flex:none}
+.job .av .bot{width:62px;margin-bottom:-6px}
+.job h3{margin:0;font:600 19px var(--sans)}.job .role{font-size:14px;color:var(--muted)}
+.badge{margin-left:auto;align-self:flex-start;font:500 11.5px var(--mono);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.badge.b-live{color:var(--good);background:color-mix(in srgb,var(--good) 9%,#fff);border:1px solid color-mix(in srgb,var(--good) 28%,transparent)}
+.badge.b-soon{color:#FCD34D;background:rgba(252,211,77,.08);border:1px solid rgba(252,211,77,.35)}
+.job p{margin:0;color:var(--ink2);font-size:15px}
+.jd{display:grid;grid-template-columns:96px 1fr;gap:6px 12px;font-size:14px;margin:auto 0 0;padding-top:14px;border-top:1px dashed var(--line2)}
+.jd dt{font:500 11.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding-top:2px}.jd dd{margin:0}
+.job .act{display:flex;gap:10px;align-items:center}
+.job.lead{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:26px;background:linear-gradient(150deg,#fff 45%,color-mix(in srgb,var(--orbit) 7%,#fff))}
+.job.lead .col{display:flex;flex-direction:column;gap:14px}
+.ats{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:11px;align-self:start}
+.ats .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.ats .score{font:400 52px/1 var(--serif);color:var(--orbit)}
+.bar{display:grid;grid-template-columns:130px 1fr 38px;gap:10px;align-items:center;font-size:13px}
+.bar i{height:6px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i:after{content:"";display:block;height:100%;width:var(--w);background:var(--orbit);border-radius:9px}
+.bar span{font:500 12px var(--mono);color:var(--muted);text-align:right}
+.miss{font-size:13px;color:var(--muted)}.miss b{color:var(--radar)}
+/* coming cards: dark, and a silhouette peeks up from below */
+.soon-row{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.badge.b-req{color:var(--ink2);border:1px solid var(--line2)}
+.job.soon > p{max-width:calc(100% - 130px)}
+.job.soon{background:#1C1E24;color:#E9EBF1;border-color:#2C3038;min-height:250px}
+.job.soon p{color:#B9BDC7;max-width:30em}.job.soon .role{color:#9AA0AE}
+.job.soon .av{background:#262931;border-color:#3B3F49}
+.job.soon .act .btn{border-color:#4A4F5B;background:transparent;color:#E9EBF1}
+.sneak{position:absolute;right:16px;bottom:-104px;width:112px;animation:sneak 8s ease-in-out infinite;animation-delay:var(--d,0s);pointer-events:none}
+@keyframes sneak{0%,50%,100%{transform:translateY(0)}60%,84%{transform:translateY(-58px) rotate(-7deg)}}
+.job.soon:hover .sneak{animation:none;transform:translateY(-74px);transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
+.job.soon .act{position:relative;z-index:2}
+
+.how{background:var(--paper);border-block:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.step{display:flex;flex-direction:column;gap:12px}
+.step .n{font:500 12.5px var(--mono);color:var(--muted)}
+.step h3{margin:0;font:600 18px var(--sans)}.step p{margin:0;color:var(--ink2);font-size:15px}
+.ui{align-content:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:13.5px;display:grid;gap:8px;min-height:150px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--paper)}
+.chip.on{border-color:var(--ink);background:var(--ink);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.field{border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink2);background:var(--paper);line-height:1.45}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:32px}
+.sw button{appearance:none;width:42px;height:24px;border-radius:99px;border:0;background:var(--line2);position:relative;cursor:pointer;flex:none}
+.sw button:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .18s}
+.sw button[aria-checked=true]{background:var(--good)}.sw button[aria-checked=true]:after{transform:translateX(18px)}
+.mini{display:grid;grid-template-columns:42px 1fr;gap:4px 8px;font-size:13px}.mini .t{font-family:var(--mono);color:var(--muted)}
+
+.standard{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;align-items:center}
+.contract{background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);padding:34px 36px;position:relative;font-size:15px}
+.contract:before{content:"";position:absolute;inset:8px;border:1px solid var(--line);border-radius:3px;pointer-events:none}
+.contract .ttl{font:400 28px var(--serif);margin:0 0 4px}.contract .sub{font:500 12px var(--mono);color:var(--muted);margin-bottom:20px}
+.contract ol{margin:0;padding:0;list-style:none;display:grid;gap:14px;counter-reset:c}
+.contract li{display:grid;grid-template-columns:30px 1fr;gap:4px}
+.contract li:before{counter-increment:c;content:counter(c,decimal-leading-zero);font:500 12px var(--mono);color:var(--muted);padding-top:3px}
+.contract li b{display:block;font-weight:600}.contract li span{color:var(--ink2)}
+.signs{display:flex;justify-content:space-between;align-items:end;margin-top:24px;padding-top:16px;border-top:1px solid var(--line);font:400 22px var(--serif);font-style:italic;color:var(--muted)}
+.signs small{font:500 11px var(--mono);font-style:normal;display:block;color:var(--muted)}
+.signs .bots{display:flex;gap:2px}.signs .bot{width:44px}
+
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:34px;display:flex;flex-direction:column;gap:14px}
+.panel h3{font:400 32px/1.08 var(--serif);margin:0}.panel p{color:var(--ink2);margin:0}
+.url{font:500 15px var(--mono);background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
+.url b{color:var(--inbox)}
+.note{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--good)}
+.person{display:flex;gap:16px;align-items:center}
+.ph{width:60px;height:60px;border-radius:50%;background:var(--ink);color:#F4F2EE;display:grid;place-items:center;font:400 26px var(--serif);flex:none}
+.person b{display:block;font-size:17px}.person span{color:var(--muted);font-size:14px}
+
+.rules{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
+.rule{padding:26px;border-right:1px solid var(--line)}.rule:last-child{border-right:0}
+.rule small{font:500 12px var(--mono);color:var(--muted)}.rule b{display:block;font:600 17px var(--sans);margin:8px 0 6px}.rule p{margin:0;color:var(--ink2);font-size:14.5px}
+
+.final{background:var(--ink);color:#F4F2EE;border-radius:28px;padding:64px 56px 0;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:end;overflow:hidden}
+.final h2{color:#F4F2EE;margin:0}.final p{color:#B9BDC7;margin:0 0 22px}
+.final .btn{border-color:#F4F2EE;color:#F4F2EE}.final .btn.dark{background:#F4F2EE;color:var(--ink)}
+.final .txt{padding-bottom:64px}
+.final .line-up{display:flex;align-items:end;justify-content:center;gap:4px}
+.final .line-up .bot{width:100px;margin-bottom:-10px}
+footer{padding:36px 0 52px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:center}footer .r{margin-left:auto;display:flex;gap:4px 18px;flex-wrap:wrap}
+footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{color:var(--ink)}
+
+@media (max-width:1020px){
+ header nav a:not(.keep){display:none}
+ .hero-top,.standard,.duo,.final{grid-template-columns:1fr}
+ .crew{grid-template-columns:repeat(2,1fr);row-gap:26px}.doorbox{grid-column:1/-1}
+ .floor{display:none}.nametag{border-radius:10px}.stage{padding-bottom:24px}
+ .compare{grid-template-columns:1fr}
+ .team{grid-template-columns:1fr 1fr}.job.lead{grid-column:span 2;grid-template-columns:1fr}
+ .steps{grid-template-columns:1fr 1fr}
+ .rules{grid-template-columns:1fr 1fr}.rule:nth-child(2){border-right:0}.rule:nth-child(-n+2){border-bottom:1px solid var(--line)}
+ .final .txt{padding-bottom:0}
+ .faq{grid-template-columns:1fr;gap:12px}
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #0F1115; --card: #171A21; --card-2: #1C2028; --ink: #E9EBF1; --ink-2: #BAC0CC; --muted: #8E94A3;
-    --line: #262A34; --line-2: #353A47; --acc: #7D9BFF; --acc-soft: rgba(125, 155, 255, .13);
-    --good: #3FD08E; --job: #7D9BFF; --tool: #5BC58A; --task: #B99AE6;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 22px 48px -26px rgba(0, 0, 0, .7); }
+@media (max-width:600px){
+ .wrap{padding:0 16px}.hero{padding:40px 0 0}section{padding:72px 0}
+ .stage{padding:20px 12px 20px;border-radius:22px}.crew{gap:10px}
+ .bubble{font-size:12.5px;min-height:0;padding:8px 10px}.mate .bot{width:108px}
+ .team,.steps,.rules,.soon-row{grid-template-columns:1fr}.job.soon{padding-bottom:84px}.job.soon > p{max-width:none}.job.lead{grid-column:auto}.rule{border-right:0;border-bottom:1px solid var(--line)}
+ .bar{grid-template-columns:112px 1fr 34px}.final{padding:40px 22px 0;border-radius:20px}.final .line-up .bot{width:66px}
+ .contract{padding:28px 22px}header .btn{padding:0 12px}header .wrap{gap:12px}header nav{gap:12px}.logo{font-size:16px}.signs .bot{width:34px}
 }
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 20px; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--sans); }
-a { color: inherit; text-underline-offset: 3px; }
-:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; border-radius: 6px; }
-.wrap { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
-.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--bg); padding: 8px 12px; border-radius: 8px; z-index: 9; }
-.skip:focus { left: 8px; }
-.mark { width: 26px; height: 26px; flex: none; }
-
-/* bar */
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; padding-bottom: 20px; }
-.brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; min-height: 44px; font: 400 1.75rem/1 var(--serif); letter-spacing: -.01em; }
-.brand i { color: var(--acc); font-style: normal; }
-.bar nav { display: flex; align-items: center; gap: 2px; }
-.bar nav a { text-decoration: none; font-size: .93rem; color: var(--ink-2); padding: 10px 12px; border-radius: 10px; white-space: nowrap; }
-.bar nav a:hover { color: var(--ink); background: var(--card-2); }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 12px; font: 600 .97rem var(--sans); text-decoration: none; border: 1px solid transparent; white-space: nowrap; cursor: pointer; }
-.btn.solid { background: var(--ink); color: var(--bg); }
-.btn.solid:hover { background: var(--acc); color: #fff; }
-.btn.line { border-color: var(--line-2); background: var(--card); }
-.btn.line:hover { border-color: var(--ink); }
-.bar .btn { min-height: 40px; padding: 0 16px; font-size: .9rem; margin-left: 6px; }
-.bar nav a.btn { color: var(--bg); }
-.bar nav a.btn:hover { background: var(--acc); color: #fff; }
-@media (max-width: 860px) { .bar nav a.n-l { display: none; } }
-
-/* hero */
-.hero { padding-top: 48px; padding-bottom: 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
-.for { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0 0 22px; padding: 0; list-style: none; }
-.for li { font: 500 .78rem var(--mono); color: var(--ink-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 11px; background: var(--card); }
-h1 { font: 400 clamp(3rem, 6.6vw, 5.4rem)/.96 var(--serif); letter-spacing: -.02em; margin: 0 0 24px; }
-h1 em { font-style: italic; color: var(--acc); }
-.lede { font-size: 1.15rem; color: var(--ink-2); max-width: 31em; margin: 0 0 30px; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; }
-.ticks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 22px 0 0; padding: 0; list-style: none; font-size: .9rem; color: var(--muted); }
-.ticks li { display: inline-flex; align-items: center; gap: 7px; }
-.ticks li::before { content: ''; width: 14px; height: 8px; border: solid var(--good); border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-3px); }
-
-/* the demo */
-.demo { background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); overflow: hidden; }
-.demo-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--card-2); }
-.demo-top .who { display: inline-flex; align-items: center; gap: 8px; font: 400 1.2rem var(--serif); }
-.demo-top .who .mark { width: 20px; height: 20px; }
-.demo-top small { font: 500 .7rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.tabs { display: flex; gap: 6px; padding: 14px 14px 0; flex-wrap: wrap; }
-.tabs button { font: 500 .84rem var(--sans); color: var(--ink-2); background: transparent; border: 1px solid var(--line-2); border-radius: 999px; padding: 0 14px; min-height: 36px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
-.tabs button svg { width: 15px; height: 15px; }
-.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.panel { padding: 14px; }
-.input { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-2); border-radius: 14px; padding: 12px 14px; font: 400 .9rem/1.45 var(--mono); color: var(--ink-2); min-height: 58px; background: var(--bg); }
-.input svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
-.input .txt { overflow-wrap: anywhere; }
-.input .caret { display: inline-block; width: 2px; height: 1.05em; background: var(--acc); vertical-align: -2px; margin-left: 1px; animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-.arrow { display: flex; align-items: center; gap: 10px; margin: 12px 4px; font: 500 .74rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-.arrow::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.out { border: 1px solid var(--line); border-radius: 16px; padding: 16px; position: relative; min-height: 262px; transition: opacity .35s ease, transform .35s ease; }
-.out::before { content: ''; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--k, var(--acc)); }
-.out.wait { opacity: .35; transform: translateY(4px); }
-.out .kind { font: 600 .68rem var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--k, var(--acc)); }
-.out h3 { font: 600 1.04rem/1.35 var(--sans); margin: 4px 0 2px; }
-.out .meta { font-size: .84rem; color: var(--muted); margin: 0 0 12px; }
-.verdict { display: inline-flex; align-items: center; gap: 6px; font: 600 .8rem var(--sans); color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); border-radius: 8px; padding: 3px 9px; margin-bottom: 10px; }
-.verdict[hidden] { display: none; }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
-.steps li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: baseline; font-size: .9rem; color: var(--ink-2); padding: 8px 10px; background: var(--card-2); border-radius: 10px; }
-.steps b { font: 600 .66rem var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
-.demo-foot { padding: 0 14px 14px; margin: 0; font-size: .78rem; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .out { transition: none; } .input .caret { animation: none; } }
-
-/* sections */
-section { padding: 80px 0; }
-.label { font: 500 .76rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--acc); margin: 0 0 14px; }
-h2 { font: 400 clamp(2.1rem, 4.6vw, 3.3rem)/1.02 var(--serif); letter-spacing: -.015em; margin: 0 0 14px; }
-.sec-h { max-width: 680px; margin-bottom: 40px; }
-.sec-h p { color: var(--ink-2); margin: 0; font-size: 1.06rem; }
-
-/* not a builder */
-.nope { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 56px 0; }
-.nope-in { display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: end; }
-.nope p.big { font: 400 clamp(1.9rem, 4vw, 3rem)/1.08 var(--serif); margin: 0; letter-spacing: -.01em; }
-.nope p.big s { text-decoration-thickness: 2px; text-decoration-color: var(--muted); color: var(--muted); }
-.nope p.big em { font-style: italic; color: var(--acc); }
-.nope p.small { color: var(--ink-2); margin: 0; }
-
-/* features */
-.feat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.fcol { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 20px; }
-.fcol h3 { font: 400 1.55rem/1.1 var(--serif); margin: 0 0 4px; }
-.fcol > p { font-size: .9rem; color: var(--muted); margin: 0 0 16px; }
-.fcol dl { margin: 0; display: grid; gap: 14px; }
-.fcol dt { font-weight: 600; font-size: .95rem; }
-.fcol dd { margin: 2px 0 0; font-size: .89rem; color: var(--ink-2); line-height: 1.5; }
-
-/* products */
-.prods { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.prod { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
-.prod .ph { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.prod .pn { display: inline-flex; align-items: center; gap: 9px; font: 400 1.9rem/1 var(--serif); margin: 0; }
-.prod .pn .mark { width: 22px; height: 22px; }
-.prod .price { font: 500 .74rem var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--good); border: 1px solid var(--line-2); border-radius: 999px; padding: 3px 10px; }
-.prod .who { font: 500 .78rem var(--mono); color: var(--muted); margin: -6px 0 0; }
-.prod > p { margin: 0; color: var(--ink-2); }
-.prod ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.prod li { font-size: .93rem; color: var(--ink-2); padding-left: 22px; position: relative; }
-.prod li::before { content: ''; position: absolute; left: 2px; top: .5em; width: 10px; height: 6px; border: solid var(--acc); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
-.prod .cta { margin-top: auto; padding-top: 6px; }
-.url { font: 500 1.05rem var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-wrap: anywhere; }
-.url em { font-style: normal; color: var(--acc); }
-.chat { display: grid; gap: 8px; }
-.msg { font-size: .88rem; line-height: 1.5; border-radius: 14px; padding: 10px 13px; max-width: 88%; margin: 0; }
-.msg small { display: block; font: 500 .66rem var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 3px; }
-.msg.them { background: var(--card-2); border: 1px solid var(--line); }
-.msg.you { background: var(--acc-soft); border: 1px solid color-mix(in srgb, var(--acc) 25%, transparent); justify-self: end; }
-
-/* promises */
-.prom { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--card); }
-.pr { padding: 24px 22px; border-right: 1px solid var(--line); }
-.pr:last-child { border-right: 0; }
-.pr span { font: 500 .72rem var(--mono); color: var(--muted); }
-.pr h3 { font: 400 1.4rem/1.15 var(--serif); margin: 10px 0 8px; }
-.pr p { margin: 0; font-size: .9rem; color: var(--ink-2); }
-
-/* faq */
-.faq { display: grid; grid-template-columns: .8fr 1.2fr; gap: 48px; }
-details { border-bottom: 1px solid var(--line); }
-details:first-child { border-top: 1px solid var(--line); }
-summary { cursor: pointer; list-style: none; padding: 18px 36px 18px 0; font-weight: 600; position: relative; min-height: 44px; }
-summary::-webkit-details-marker { display: none; }
-summary::after { content: '+'; position: absolute; right: 6px; top: 14px; font: 400 1.4rem var(--sans); color: var(--muted); }
-details[open] summary::after { content: '–'; }
-details p { margin: 0 0 18px; color: var(--ink-2); max-width: 60ch; }
-
-.end { text-align: center; padding-top: 88px; padding-bottom: 96px; }
-.end h2 { font-size: clamp(2.4rem, 5.4vw, 4rem); }
-.end p { color: var(--ink-2); margin: 0 auto 28px; max-width: 34em; }
-.end .cta { justify-content: center; }
-
-footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
-.foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: .9rem; color: var(--muted); align-items: center; }
-.foot nav { display: flex; gap: 18px; flex-wrap: wrap; }
-.foot a { color: var(--ink-2); display: inline-block; padding: 4px 0; min-height: 24px; }
-
-@media (max-width: 980px) {
-  .hero { grid-template-columns: 1fr; gap: 40px; }
-  .feat { grid-template-columns: 1fr 1fr; }
-  .prom { grid-template-columns: 1fr 1fr; }
-  .pr:nth-child(2) { border-right: 0; }
-  .pr:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-  .nope-in, .faq { grid-template-columns: 1fr; gap: 20px; }
-}
-@media (max-width: 680px) {
-  .hero { padding-top: 24px; }
-  section { padding: 56px 0; }
-  .prods, .feat, .prom { grid-template-columns: 1fr; }
-  .pr { border-right: 0; border-bottom: 1px solid var(--line); }
-  .pr:last-child { border-bottom: 0; }
-  .cta .btn { flex: 1 1 100%; }
-  .prod { padding: 22px; }
-  .steps li { grid-template-columns: 1fr; gap: 2px; }
-}
-@media (max-width: 400px) { .bar nav a:not(.btn) { padding: 10px 8px; } .bar .btn { margin-left: 2px; } }
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}html{scroll-behavior:auto}.peek{transform:translateX(-40%)!important}.peek.p2{display:none}.sneak{transform:translateY(-58px)!important}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="m" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-dasharray="54 18" stroke-linecap="round" transform="rotate(-30 16 16)"/><circle cx="16" cy="16" r="4.6" fill="#F97316"/></symbol>
-</svg>
 <a class="skip" href="#main">Skip to content</a>
-<header class="wrap bar">
-  <a class="brand" href="/" aria-label="Orbit, home"><svg class="mark" aria-hidden="true"><use href="#m"/></svg><span>Orbit<i>.</i></span></a>
-  <nav aria-label="Site">
-    <a class="n-l" href="#how">How it works</a>
-    <a class="n-l" href="#coworkers">Coworkers</a>
-    <a class="n-l" href="#page">Your page</a>
-    <a href="/orbit/">Sign in</a>
-    <a class="btn solid" href="/orbit/">Start free</a>
-  </nav>
-</header>
+<header><div class="wrap">
+ <a class="logo" href="/" aria-label="aicoworkerr home"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#14161B"/><circle cx="11" cy="15" r="4.2" fill="none" stroke="#F4F2EE" stroke-width="2"/><circle cx="19" cy="9" r="2.4" fill="#7D9BFF"/></svg>aicoworkerr</a>
+ <nav aria-label="Site"><a href="#coworkers">Coworkers</a><a href="#how">How hiring works</a><a href="#why">Why not a chatbot</a><a class="keep" href="/orbit/">Sign in</a></nav>
+ <a class="btn dark sm" href="/orbit/">Hire a coworker</a>
+</div></header>
 
 <main id="main">
-  <div class="wrap hero">
-    <div>
-      <ul class="for" aria-label="Made for"><li>Job seekers</li><li>Freshers</li><li>Career switchers</li></ul>
-      <h1>New jobs you fit, <em>every morning</em>.</h1>
-      <p class="lede">At 7 every morning Orbit reads company career pages, checks each new role against your resume the way hiring software does, and gets the application ready: a tailored resume, your form answers, a follow-up date. You press Submit.</p>
-      <div class="cta">
-        <a class="btn solid" href="/orbit/">Start free</a>
-        <a class="btn line" href="#how">How it works</a>
-      </div>
-      <ul class="ticks"><li>Straight from career pages</li><li>Every score explained</li><li>Never applies for you</li></ul>
-    </div>
-
-    <div class="demo" role="region" aria-label="Example: what Orbit makes from what you save">
-      <div class="demo-top"><span class="who"><svg class="mark" aria-hidden="true"><use href="#m"/></svg>Orbit</span><small>Example</small></div>
-      <div class="tabs" id="demo-tabs" role="tablist" aria-label="Pick something to save">
-        <button type="button" role="tab" id="t-job" aria-controls="demo-panel" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>Job link</button>
-        <button type="button" role="tab" id="t-reel" aria-controls="demo-panel" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>Reel</button>
-        <button type="button" role="tab" id="t-voice" aria-controls="demo-panel" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voice note</button>
-      </div>
-      <div class="panel" id="demo-panel" role="tabpanel" aria-labelledby="t-job" aria-live="polite">
-        <div class="input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="txt" id="d-in">linkedin.com/jobs/view/backend-engineer-acme-pay</span></div>
-        <div class="arrow">Orbit made</div>
-        <div class="out" id="d-out" style="--k:var(--job)">
-          <span class="kind" id="d-kind">Job</span>
-          <h3 id="d-title">Backend Engineer · Acme Pay</h3>
-          <p class="meta" id="d-meta">Bengaluru, hybrid · checked against your resume</p>
-          <span class="verdict" id="d-verdict">Apply · 4 of 5 must-haves match</span>
-          <ul class="steps" id="d-steps">
-            <li><b>Resume</b><span>A tailored copy: same facts, bullets reordered for payments</span></li>
-            <li><b>Copy</b><span>Your answer to "Why Acme Pay?", ready to paste</span></li>
-            <li><b>Remind</b><span>Thursday 10:00, follow up if nobody replied</span></li>
-          </ul>
-        </div>
-      </div>
-      <p class="demo-foot">Made-up examples to show the idea. Your own cards come from what you save.</p>
-    </div>
+<section class="hero"><div class="wrap">
+ <div class="hero-top">
+  <div>
+   <span class="pill"><i></i>Early access · free while we grow</span>
+   <h1>Hire AI coworkers. <span class="soft">Not another tool to learn.</span></h1>
   </div>
-
-  <div class="nope">
-    <div class="wrap nope-in">
-      <p class="big"><s>Scroll five job sites.</s> <s>Send 300 applications.</s> <s>Trust an auto-apply bot.</s><br>Apply to fewer, <em>earlier and better</em>.</p>
-      <p class="small">Every opening now gets a flood of applications, and recruiters skip the ones that read like a bot sent them. What still works is plain: apply in the first days, on the company's own site, with a resume that uses the job's own words. Orbit does the finding and the checking every morning, so that is all you have to do.</p>
-    </div>
+  <div>
+   <p class="lede">Each coworker does <b>one job, every day</b>: finding jobs, finding customers, writing, keeping your day in order. It works while you're busy, shows what it did, and <b>asks before anything goes out.</b></p>
+   <div class="ctas"><a class="btn dark" href="/orbit/">Hire your first coworker</a><a class="btn line" href="#coworkers">Meet the team</a></div>
+   <div class="cta-note">No prompts to write. No workflow to build.</div>
   </div>
+ </div>
 
-  <section id="how" aria-labelledby="h-title">
-    <div class="wrap">
-      <div class="sec-h">
-        <p class="label">How Orbit gets you hired</p>
-        <h2 id="h-title">Four steps, and only the last one is yours.</h2>
-        <p>Add your resume once. Orbit does the first three every morning.</p>
-      </div>
-      <div class="feat">
-        <div class="fcol"><h3>Find</h3><p>7 am, every day</p>
-          <dl>
-            <dt>Straight from career pages</dt><dd>New roles from the companies' own hiring pages, often the day they go up, before job sites list them.</dd>
-            <dt>Only what fits you</dt><dd>Your roles, your cities, your level. A role that is remote for another country only is left out.</dd>
-            <dt>Add any company</dt><dd>Paste its careers link. Orbit reads Greenhouse, Lever, Ashby and SmartRecruiters pages.</dd>
-          </dl></div>
-        <div class="fcol"><h3>Check</h3><p>An ATS check you can read</p>
-          <dl>
-            <dt>A score with its working</dt><dd>Must-have skills, the job's exact words, years asked, title, a readable resume. Every point shown.</dd>
-            <dt>Knockouts flagged</dt><dd>Work permits, visas and clearances that would end an application before a person reads it.</dd>
-            <dt>Fixes that stay true</dt><dd>"Write PostgreSQL the way the job does." A missing skill is named, never added for you.</dd>
-          </dl></div>
-        <div class="fcol"><h3>Prepare</h3><p>Save, and it is ready</p>
-          <dl>
-            <dt>Tailored resume</dt><dd>Reworded and reordered for the role. It cannot add a skill, a number or a job you don't have.</dd>
-            <dt>Form answers</dt><dd>Name, links, notice period, expected pay: filled once, one tap to copy into any form.</dd>
-            <dt>A note to the hiring manager</dt><dd>Short, specific to the role, ready to paste.</dd>
-          </dl></div>
-        <div class="fcol"><h3>You apply</h3><p>On the company's own site</p>
-          <dl>
-            <dt>You press Submit</dt><dd>Orbit never applies for you, so nothing goes out that you have not read.</dd>
-            <dt>Follow-ups on time</dt><dd>Quiet for a few days? A polite follow-up is drafted for you to send.</dd>
-            <dt>Interview prep</dt><dd>The questions this job is likely to ask, from the post itself.</dd>
-          </dl></div>
-      </div>
+ <div class="stage" role="region" aria-label="Example: your coworkers at work">
+  <div class="stage-h"><span class="live" aria-hidden="true"></span><b>Your team, this morning</b><span class="hint">· move your mouse, they're watching</span><span class="ex">Example</span></div>
+  <div class="crew">
+   <div class="mate">
+    <div class="bubble"><div class="meta"><span>07:02</span><span class="st ok">Done</span></div>Found 4 roles you fit. Best match 82.</div>
+    <div class="bot" data-bot="orbit" style="--d:0s;--b:.4s"></div>
+    <div class="nametag"><b>Orbit</b><span>Job coworker</span></div>
+   </div>
+   <div class="mate">
+    <div class="bubble" style="--d:.8s"><div class="meta"><span>11:40</span><span class="st ask">Your OK?</span></div>Someone needs a payment bug fixed. Reply drafted.</div>
+    <div class="bot" data-bot="radar" style="--d:.7s;--b:2.1s"></div>
+    <div class="nametag"><b>Radar</b><span>Leads coworker</span></div>
+   </div>
+   <div class="mate">
+    <div class="bubble" style="--d:1.6s"><div class="meta"><span>Fri</span><span class="st ask">Your OK?</span></div>This week's post is drafted from a real question.</div>
+    <div class="bot" data-bot="writer" style="--d:1.3s;--b:3.3s"></div>
+    <div class="nametag"><b>Writer</b><span>Content coworker</span></div>
+   </div>
+   <div class="mate">
+    <div class="bubble" style="--d:2.4s"><div class="meta"><span>09:00</span><span class="st ok">Done</span></div>Brief sent: 2 follow-ups due, a call at 11.</div>
+    <div class="bot" data-bot="inbox" style="--d:2s;--b:1.2s"></div>
+    <div class="nametag"><b>Inbox</b><span>Assistant</span></div>
+   </div>
+   <div class="doorbox">
+    <div class="sign">Two more coworkers<br>are getting ready…</div>
+    <div class="door" aria-hidden="true">
+     <div class="dark"></div>
+     <div class="peek"><div class="bot" data-bot="auto" data-ghost="1" style="--b:.8s"></div></div>
+     <div class="peek p2"><div class="bot" data-bot="mkt" data-ghost="1" style="--b:2.6s"></div></div>
+     <div class="panel"></div><span class="q">?</span>
     </div>
-  </section>
-
-  <section id="coworkers" aria-labelledby="f-title" style="padding-top:8px">
-    <div class="wrap">
-      <div class="sec-h">
-        <p class="label">On the same account</p>
-        <h2 id="f-title">More coworkers, each with one job.</h2>
-        <p>Switch each one on or off. They work while the app is closed, and anything that leaves waits for you.</p>
-      </div>
-      <div class="feat">
-        <div class="fcol"><h3>Radar</h3><p>Finds people with a problem you can solve</p>
-          <dl>
-            <dt>For your skills</dt><dd>Posts on Reddit, Hacker News and forums where someone needs what you do, with a reply that helps first.</dd>
-            <dt>For your product</dt><dd>People describing the problem your product solves. The product comes up only after they reply, with a line saying you work on it.</dd>
-          </dl></div>
-        <div class="fcol"><h3>Inbox</h3><p>Keeps the day in order</p>
-          <dl>
-            <dt>Morning brief</dt><dd>New roles, follow-ups due, interviews and reminders, in one notification.</dd>
-            <dt>Gmail</dt><dd>Star an email and it becomes a task, with a reply drafted in the same thread.</dd>
-            <dt>Reminders in plain words</dt><dd>"Remind me tomorrow 9am to call Acme."</dd>
-          </dl></div>
-        <div class="fcol"><h3>Writer</h3><p>Shows what you know</p>
-          <dl>
-            <dt>A post a week</dt><dd>Drafted from a real question Radar found. You read it and publish it.</dd>
-            <dt>On your own page</dt><dd>Posts go to your page, under your name, only when you say so.</dd>
-          </dl></div>
-        <div class="fcol"><h3>Your workspace</h3><p>Where everything lands</p>
-          <dl>
-            <dt>Save anything</dt><dd>A job link, a reel, a voice note in Hindi or English. Each gets a next step.</dd>
-            <dt>Library and decisions</dt><dd>Reels play inside the card; choices keep their reason and a date to check them.</dd>
-            <dt>Ask</dt><dd>Ask in your own words and get an answer from what you saved.</dd>
-          </dl></div>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="p-title" style="padding-top:8px">
-    <div class="wrap">
-      <div class="sec-h">
-        <p class="label">Also included</p>
-        <h2 id="p-title">Your page, and Radar for products.</h2>
-        <p>One shows recruiters your work. One helps a product find the people who need it.</p>
-      </div>
-      <div class="prods">
-        <article class="prod" id="page">
-          <div class="ph"><h3 class="pn"><svg class="mark" aria-hidden="true"><use href="#m"/></svg>Your page</h3><span class="price">₹100 once</span></div>
-          <p class="who">For anyone with a resume</p>
-          <p>Your portfolio at your own address, made from the resume Orbit already checks jobs against. Update the resume and the page follows; add a photo and your best work.</p>
-          <div class="url"><em>yourname</em>.aicoworkerr.si</div>
-          <ul><li>A link to it for each application, and a note on that job when someone opens it</li><li>"Open to work" with the roles you are looking for</li><li>Your phone number never shows; your email only if you choose</li></ul>
-          <div class="cta"><a class="btn solid" href="/orbit/">Make my page</a><a class="btn line" href="/somesh/">See an example</a></div>
-        </article>
-        <article class="prod" id="teams">
-          <div class="ph"><h3 class="pn"><svg class="mark" aria-hidden="true"><use href="#m"/></svg>Radar for products</h3><span class="price">Early access</span></div>
-          <p class="who">For founders and product teams</p>
-          <p>Finds people on LinkedIn, X, Reddit and forums who are describing the problem your product solves, and helps you start a conversation that helps first.</p>
-          <div class="chat" aria-label="Example conversation">
-            <p class="msg them"><small>Their post</small>Our OTPs fail between 1 and 3 am and I can't see why.</p>
-            <p class="msg you"><small>Your first message</small>That window is often one operator route dropping. Worth checking which route those failures took. How many a night?</p>
-            <p class="msg you"><small>After they reply</small>…a second route fixes it. Full disclosure: I work on a product that does this.</p>
-          </div>
-          <ul><li>Only real posts, from links search actually returned</li><li>Your product comes up after they reply, with a disclosure</li><li>Email only when you press Send, with a daily limit and an opt-out</li></ul>
-          <div class="cta"><a class="btn line" href="/orbit/">Set it up for your product</a></div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="r-title" style="padding-top:8px">
-    <div class="wrap">
-      <div class="sec-h">
-        <p class="label">Promises</p>
-        <h2 id="r-title">Four things Orbit will never do.</h2>
-      </div>
-      <div class="prom">
-        <div class="pr"><span>01</span><h3>Apply for you</h3><p>Orbit finds and prepares. You press Submit on the company's own site.</p></div>
-        <div class="pr"><span>02</span><h3>Make up your experience</h3><p>A tailored resume can reword and reorder. Code checks it cannot invent.</p></div>
-        <div class="pr"><span>03</span><h3>Send without you</h3><p>Replies wait in your Gmail Drafts. Messages wait for you to post them.</p></div>
-        <div class="pr"><span>04</span><h3>Sell in secret</h3><p>Every recommendation says you work on the product.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="q-title" style="padding-top:8px">
-    <div class="wrap faq">
-      <div><p class="label">Questions</p><h2 id="q-title">Plain answers.</h2></div>
-      <div>
-        <details><summary>Does Orbit apply to jobs for me?</summary><p>No, on purpose. Recruiters skip applications that look bot-sent, and a wrong answer on a form can cost you the role. Orbit finds the role, checks it, and fills in everything it can; you read it and press Submit yourself.</p></details>
-        <details><summary>Where do the jobs come from?</summary><p>From companies' own career pages, through the public job lists that hiring systems like Greenhouse, Lever, Ashby and SmartRecruiters publish. Orbit starts with a list of companies hiring in India and remotely, and you can add any company by pasting its careers link.</p></details>
-        <details><summary>Is the score the company's own ATS score?</summary><p>No. No outside tool can see a company's ATS. Orbit's check looks for the same things those systems and recruiters screen for, and shows each part so you can see what to change.</p></details>
-        <details><summary>Is Orbit free?</summary><p>The app and the coworkers are free during early access, with an hourly limit on AI use so it stays fair. Putting your portfolio page live costs ₹100, once, through Razorpay; after that you can change it as often as you like. You will see any other price before anything changes.</p></details>
-        <details><summary>Do I need my own OpenAI or Claude key?</summary><p>No. The AI is included. Sign up with an email and start saving.</p></details>
-        <details><summary>Does Orbit send anything by itself?</summary><p>No. Email replies go to your Gmail Drafts. Radar for products sends an email only when you press Send on that email. Comments and DMs are copied for you to post yourself.</p></details>
-        <details><summary>Who can see what I save?</summary><p>Your cards belong to your account; other people using Orbit cannot see them. Your page shows only your resume, and only after you publish it. You can export everything any time.</p></details>
-        <details><summary>Is it only for tech jobs?</summary><p>Today the starting company list is mostly tech, and the skills check knows tech skills best. You can add any company whose careers page runs on one of the four systems above; for roles outside tech, the check tells you when it could not read the must-haves instead of guessing.</p></details>
-        <details><summary>Does it work on my phone?</summary><p>Yes. Install it from the browser on Android or iPhone. Share a reel or link to it, or record a voice note in Hindi or English.</p></details>
-      </div>
-    </div>
-  </section>
-
-  <div class="wrap end">
-    <h2>Tomorrow's roles go up tonight.</h2>
-    <p>Add your resume once. Orbit checks every morning.</p>
-    <div class="cta"><a class="btn solid" href="/orbit/">Start free</a><a class="btn line" href="/somesh/">Who builds Orbit</a></div>
+    <div class="nametag"><b>Coming soon</b><span>Automation · Marketing</span></div>
+   </div>
   </div>
+  <div class="floor" aria-hidden="true"></div>
+ </div>
+</div></section>
+
+<section id="why" style="padding-top:88px"><div class="wrap">
+ <div class="sh"><span class="kick">Why hire, not prompt</span><h2>A chatbot waits for you. A coworker gets on with it.</h2><p>Most AI still needs you to sit down, ask, and build. A coworker already knows its job.</p></div>
+ <div class="compare">
+  <div class="opt"><h3>A chat AI</h3><div class="says">"What should I do today?"</div><ul><li class="n">Works only when you ask</li><li class="n">Starts from zero each time</li><li class="y">Good for one-off questions</li></ul></div>
+  <div class="opt"><h3>An automation tool</h3><div class="says">"First, design the workflow."</div><ul><li class="n">You build and fix every step</li><li class="n">Breaks when a site changes</li><li class="y">Good once it's built</li></ul></div>
+  <div class="opt us"><h3>An aicoworkerr coworker</h3><div class="says">"Here's what I did. Two things need your OK."</div><ul><li class="y">Already knows its job</li><li class="y">Runs on a schedule, app closed</li><li class="y">Keeps a log, asks before sending</li></ul><div class="bot" data-bot="orbit" style="--b:1.7s" aria-hidden="true"></div></div>
+ </div>
+</div></section>
+
+<section id="coworkers" style="padding-top:20px"><div class="wrap">
+ <div class="sh"><span class="kick">The team</span><h2>Meet your coworkers.</h2><p>Each one has a name, a role and a job description. Hire one, then add the rest when you need them.</p></div>
+ <div class="team">
+  <article class="job lead" style="--c:var(--orbit)">
+   <div class="col">
+    <div class="top"><span class="av"><span class="bot" data-bot="orbit" style="--b:.9s"></span></span><div><h3>Orbit</h3><div class="role">Job coworker</div></div><span class="badge b-live">Live</span></div>
+    <p>Every morning Orbit reads company career pages, checks each new role against your resume like an ATS, and prepares the application. You press Submit.</p>
+    <dl class="jd"><dt>Schedule</dt><dd>7:00 every morning</dd><dt>Asks you</dt><dd>Before every application: it never applies</dd></dl>
+    <div class="act"><a class="btn dark sm" href="/orbit/">Hire Orbit</a></div>
+   </div>
+   <div class="ats" aria-label="Example ATS check">
+    <div class="h"><span>Backend Engineer · Acme Pay</span><span class="mono" style="color:var(--muted);font-size:12px">example</span></div>
+    <div class="score">82</div>
+    <div class="bar">Must-have skills<i style="--w:80%"></i><span>4/5</span></div>
+    <div class="bar">Job's own words<i style="--w:70%"></i><span>70%</span></div>
+    <div class="bar">Title and years<i style="--w:90%"></i><span>9/10</span></div>
+    <div class="miss">Missing: <b>Kafka</b>. Named, never added for you.</div>
+   </div>
+  </article>
+  <article class="job" style="--c:var(--radar)">
+   <div class="top"><span class="av"><span class="bot" data-bot="radar" style="--b:2.4s"></span></span><div><h3>Radar</h3><div class="role">Leads coworker</div></div><span class="badge b-live">Live</span></div>
+   <p>Finds public posts from people who need your skill or your product, reads the whole thread, and drafts a reply that helps first.</p>
+   <dl class="jd"><dt>Schedule</dt><dd>Through the day</dd><dt>Asks you</dt><dd>Before every reply</dd></dl>
+   <div class="act"><a class="btn line sm" href="/orbit/">Hire Radar</a></div>
+  </article>
+  <article class="job" style="--c:var(--writer)">
+   <div class="top"><span class="av"><span class="bot" data-bot="writer" style="--b:3.6s"></span></span><div><h3>Writer</h3><div class="role">Content coworker</div></div><span class="badge b-live">Live</span></div>
+   <p>Drafts one post a week from a real question people asked, in your voice, for your page or blog.</p>
+   <dl class="jd"><dt>Schedule</dt><dd>Weekly</dd><dt>Asks you</dt><dd>Before publishing</dd></dl>
+   <div class="act"><a class="btn line sm" href="/orbit/">Hire Writer</a></div>
+  </article>
+  <article class="job" style="--c:var(--inbox)">
+   <div class="top"><span class="av"><span class="bot" data-bot="inbox" style="--b:1.4s"></span></span><div><h3>Inbox</h3><div class="role">Assistant</div></div><span class="badge b-live">Live</span></div>
+   <p>A morning brief, reminders in plain words, and starred Gmail turned into tasks with a reply drafted.</p>
+   <dl class="jd"><dt>Schedule</dt><dd>9:00 brief</dd><dt>Asks you</dt><dd>Replies wait in your Drafts</dd></dl>
+   <div class="act"><a class="btn line sm" href="/orbit/">Hire Inbox</a></div>
+  </article>
+  <article class="job" style="--c:var(--ink)">
+   <div class="top"><span class="av"><span class="bot" data-bot="custom" style="--b:2.2s"></span></span><div><h3>Your own coworker</h3><div class="role">Built for your team</div></div><span class="badge b-req">On request</span></div>
+   <p>A job your team repeats every day, given to a coworker built just for it. Same agreement: a log, a schedule, your OK.</p>
+   <dl class="jd"><dt>Built by</dt><dd>Somesh, a real person</dd><dt>Start</dt><dd>Tell me the job in a message</dd></dl>
+   <div class="act"><a class="btn line sm" href="#custom">Tell me the job</a></div>
+  </article>
+  <div class="soon-row">
+  <article class="job soon" style="--c:var(--auto)">
+   <div class="top"><span class="av"><span class="bot" data-bot="auto" data-ghost="1" style="--b:.5s"></span></span><div><h3>Automation coworker</h3><div class="role">Runs your repeat tasks</div></div><span class="badge b-soon">Coming</span></div>
+   <p>Describe a task you repeat, in plain words. It sets it up across your apps and runs it, with the same log and approvals.</p>
+   <div class="act" style="margin-top:auto"><a class="btn line sm" href="/somesh/#contact">Ask for early access</a></div>
+   <div class="sneak" aria-hidden="true" style="--d:1s"><div class="bot" data-bot="auto" data-ghost="1" style="--b:1.9s"></div></div>
+  </article>
+  <article class="job soon" style="--c:var(--mkt)">
+   <div class="top"><span class="av"><span class="bot" data-bot="mkt" data-ghost="1" style="--b:2.9s"></span></span><div><h3>Marketing coworker</h3><div class="role">Campaigns and posts</div></div><span class="badge b-soon">Coming</span></div>
+   <p>Plans the week's posts and campaigns, drafts them, and finds the people to reach. You approve what goes out.</p>
+   <div class="act" style="margin-top:auto"><a class="btn line sm" href="/somesh/#contact">Ask for early access</a></div>
+   <div class="sneak" aria-hidden="true" style="--d:5s"><div class="bot" data-bot="mkt" data-ghost="1" style="--b:.3s"></div></div>
+  </article>
+  </div>
+ </div>
+</div></section>
+
+<section id="how" class="how"><div class="wrap">
+ <div class="sh"><span class="kick">How hiring works</span><h2>Four steps. You stay the manager.</h2></div>
+ <div class="steps">
+  <div class="step"><span class="n">01</span><h3>Pick a role</h3><p>Choose the job you want off your plate.</p>
+   <div class="ui"><div class="chips"><span class="chip on">Job coworker</span><span class="chip">Leads</span><span class="chip">Content</span><span class="chip">Assistant</span></div></div></div>
+  <div class="step"><span class="n">02</span><h3>Brief it once</h3><p>Your resume, your service or your product. Never again.</p>
+   <div class="ui"><div class="field">"Backend engineer, Java and Spring, 3 years. Bengaluru or remote."</div></div></div>
+  <div class="step"><span class="n">03</span><h3>Set what needs your OK</h3><p>Anything that leaves waits for you. Try the switches.</p>
+   <div class="ui">
+    <div class="sw"><span>Ask before replies</span><button type="button" role="switch" aria-checked="true" aria-label="Ask before replies"></button></div>
+    <div class="sw"><span>Ask before emails</span><button type="button" role="switch" aria-checked="true" aria-label="Ask before emails"></button></div>
+    <div class="sw"><span>Morning summary</span><button type="button" role="switch" aria-checked="false" aria-label="Morning summary"></button></div>
+   </div></div>
+  <div class="step"><span class="n">04</span><h3>Read the log</h3><p>What it did, in plain words. Say yes or no.</p>
+   <div class="ui"><div class="mini"><span class="t">07:02</span><span>4 roles found</span><span class="t">07:03</span><span>2 applications ready</span><span class="t">07:03</span><span><b>Waiting for you</b></span></div></div></div>
+ </div>
+</div></section>
+
+<section><div class="wrap standard">
+ <div>
+  <span class="kick">The standard</span>
+  <h2>Every coworker signs the same job description.</h2>
+  <p style="color:var(--ink2);font-size:18px;margin:0">Whatever the role, the rules don't change. That's how you can hire a new one without learning anything new.</p>
+ </div>
+ <div class="contract">
+  <p class="ttl">Coworker agreement</p><div class="sub">applies to every role on aicoworkerr</div>
+  <ol>
+   <li><div><b>One clear job</b><span>What it does, and what it never does.</span></div></li>
+   <li><div><b>A schedule</b><span>It runs on time, without you opening the app.</span></div></li>
+   <li><div><b>A log in plain words</b><span>Every run, what it found, what it made.</span></div></li>
+   <li><div><b>Your OK before anything leaves</b><span>Emails, replies, posts and applications wait for you.</span></div></li>
+   <li><div><b>An off switch</b><span>Pause or let it go at any time.</span></div></li>
+  </ol>
+  <div class="signs"><div><small>SIGNED BY</small><div class="bots" aria-hidden="true"><span class="bot" data-bot="orbit"></span><span class="bot" data-bot="radar" style="--d:.6s"></span><span class="bot" data-bot="writer" style="--d:1.2s"></span><span class="bot" data-bot="inbox" style="--d:1.8s"></span></div></div><div style="text-align:right"><small>MANAGER</small>you</div></div>
+ </div>
+</div></section>
+
+<section style="padding-top:20px"><div class="wrap duo">
+ <div class="panel" id="page">
+  <span class="kick">Also on your account · ₹100 once</span>
+  <h3>Your page, at your own address.</h3>
+  <p>Your resume as a portfolio. Orbit adds a link to it in each application and tells you when someone opens it.</p>
+  <div class="url">https://<b>yourname</b>.aicoworkerr.si</div>
+  <div class="note"><span class="live" aria-hidden="true"></span>Example: opened from your Acme Pay application, 2h ago</div>
+ </div>
+ <div class="panel" id="custom">
+  <span class="kick">Need a coworker for your team?</span>
+  <div class="person"><span class="ph">S</span><div><b>Somesh Shukla</b><span>Builds and runs aicoworkerr</span></div></div>
+  <p>Have a job your team repeats every day? I build a coworker for it, held to the same agreement: a log, a schedule, and your OK before anything goes out.</p>
+  <div><a class="btn line sm" href="https://somesh.aicoworkerr.si/">somesh.aicoworkerr.si →</a></div>
+ </div>
+</div></section>
+
+<section style="padding-top:20px"><div class="wrap">
+ <div class="sh"><span class="kick">House rules</span><h2>What no coworker will ever do.</h2></div>
+ <div class="rules">
+  <div class="rule"><small>01</small><b>Send without you</b><p>Emails and replies wait in your Drafts.</p></div>
+  <div class="rule"><small>02</small><b>Make things up</b><p>Your resume can be reworded, never invented.</p></div>
+  <div class="rule"><small>03</small><b>Apply for you</b><p>You press Submit on the company's own site.</p></div>
+  <div class="rule"><small>04</small><b>Sell in secret</b><p>Every recommendation says you work on it.</p></div>
+ </div>
+</div></section>
+
+<section aria-labelledby="q-title" style="padding-top:20px"><div class="wrap faq">
+ <div><span class="kick">Questions</span><h2 id="q-title">Plain answers.</h2></div>
+ <div>
+  <details><summary>Do the coworkers send or apply by themselves?</summary><p>No. Applications are submitted by you, on the company&#x27;s own site. Email replies wait in your Gmail Drafts. Radar sends an email only when you press Send on that email, and comments and DMs are copied for you to post yourself.</p></details>
+  <details><summary>Which coworkers can I hire today?</summary><p>Orbit (jobs), Radar (finding people who need your skill or product), Writer (a weekly post) and Inbox (a morning brief, reminders and Gmail). The Automation and Marketing coworkers are being built and are not available yet.</p></details>
+  <details><summary>Where do Orbit&#x27;s jobs come from?</summary><p>From companies&#x27; own career pages, through the public job lists that hiring systems like Greenhouse, Lever, Ashby and SmartRecruiters publish. Orbit starts with a list of companies hiring in India and remotely, and you can add any company by pasting its careers link.</p></details>
+  <details><summary>Is it free?</summary><p>The app and the coworkers are free during early access, with an hourly limit on AI use so it stays fair. Putting your portfolio page live costs ₹100, once, through Razorpay. You will see any other price before anything changes.</p></details>
+  <details><summary>Do I need my own OpenAI or Claude key?</summary><p>No. The AI is included. Sign up with an email and start.</p></details>
+  <details><summary>Who can see what I save?</summary><p>Your work belongs to your account; other people using aicoworkerr cannot see it. Your page shows only your resume, and only after you publish it. You can export everything any time.</p></details>
+  <details><summary>Does it work on my phone?</summary><p>Yes. Install it from the browser on Android or iPhone. Share a reel or link to it, or record a voice note in Hindi or English.</p></details>
+ </div>
+</div></section>
+
+<section style="padding-top:20px"><div class="wrap">
+ <div class="final">
+  <div class="txt"><span class="kick" style="color:#9AA0AE">Early access</span><h2 style="margin:12px 0 18px">Hire your first coworker today. It starts tomorrow morning.</h2><p>Free during early access. Start with one; add the team when you need it.</p><div class="ctas"><a class="btn dark" href="/orbit/">Hire a coworker</a><a class="btn" href="#coworkers">See all roles</a></div></div>
+  <div class="line-up" aria-hidden="true"><span class="bot" data-bot="writer" style="--d:.5s"></span><span class="bot" data-bot="orbit" style="--d:0s"></span><span class="bot" data-bot="radar" style="--d:1s"></span><span class="bot" data-bot="inbox" style="--d:1.5s"></span></div>
+ </div>
+</div></section>
 </main>
-
-<footer>
-  <div class="wrap foot">
-    <span>© __YEAR__ Orbit. Built by <a href="/somesh/">Somesh Shukla</a>.</span>
-    <nav aria-label="Footer"><a href="/orbit/">Open Orbit</a><a href="#how">How it works</a><a href="#coworkers">Coworkers</a><a href="#page">Your page</a><a href="/blog/">Writing</a><a href="/llms.txt">llms.txt</a></nav>
-  </div>
-</footer>
+<footer><div class="wrap"><span>© __YEAR__ aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav class="r" aria-label="Footer"><a href="/orbit/">Open the app</a><a href="#how">How hiring works</a><a href="/blog/">Writing</a><a href="/somesh/#contact">Contact</a><a href="/llms.txt">llms.txt</a></nav></div></footer>
 
 <script>
-(function () {
-  var ex = [
-    { k: 'var(--job)', kind: 'Job', icon: 0, input: 'linkedin.com/jobs/view/backend-engineer-acme-pay', title: 'Backend Engineer · Acme Pay', meta: 'Bengaluru, hybrid · checked against your resume', verdict: 'Apply · 4 of 5 must-haves match',
-      steps: [['Resume', 'A tailored copy: same facts, bullets reordered for payments'], ['Copy', 'Your answer to "Why Acme Pay?", ready to paste'], ['Remind', 'Thursday 10:00, follow up if nobody replied']] },
-    { k: 'var(--tool)', kind: 'Tool', icon: 1, input: 'instagram.com/reel/… "5 free tools to build a portfolio"', title: '5 free tools to build a portfolio', meta: 'Reel · plays inside the card', verdict: '',
-      steps: [['Open', 'Framer sign-up (link checked, it works)'], ['Copy', 'A two-line bio for your profile'], ['Remind', 'Saturday 11:00, finish the first page']] },
-    { k: 'var(--task)', kind: 'Task', icon: 2, input: '"Kal subah Acme ko proposal ka follow up karna hai"', title: 'Follow up with Acme on the proposal', meta: 'Voice note · Hindi', verdict: '',
-      steps: [['Remind', 'Tomorrow 9:00, at the top of Today'], ['Email', 'A follow-up draft in your Gmail, same thread'], ['Done', 'Tick it off when they reply']] }
-  ];
-  var icons = [
-    '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-    '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/>',
-    '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
-  ];
-  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var tabs = [].slice.call(document.querySelectorAll('#demo-tabs [role=tab]'));
-  var $ = function (id) { return document.getElementById(id); };
-  var cur = 0, timer = null, typing = null, picked = false;
-  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  function fill(e) {
-    $('d-out').style.setProperty('--k', e.k); $('d-kind').textContent = e.kind; $('d-title').textContent = e.title; $('d-meta').textContent = e.meta;
-    $('d-verdict').textContent = e.verdict; $('d-verdict').hidden = !e.verdict;
-    $('d-steps').innerHTML = e.steps.map(function (s) { return '<li><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></li>'; }).join('');
-  }
-  function show(i) {
-    cur = i; var e = ex[i];
-    tabs.forEach(function (t, j) { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; });
-    $('demo-panel').setAttribute('aria-labelledby', tabs[i].id);
-    document.querySelector('.input svg').innerHTML = icons[e.icon];
-    clearInterval(typing);
-    if (calm) { $('d-in').textContent = e.input; fill(e); return; }
-    // the old card stays on screen (dimmed) until the new one is filled: nothing is ever hidden
-    $('d-out').classList.add('wait');
-    var n = 0; $('d-in').innerHTML = '<span class="caret"></span>';
-    typing = setInterval(function () {
-      n += 2; $('d-in').innerHTML = esc(e.input.slice(0, n)) + '<span class="caret"></span>';
-      if (n >= e.input.length) { clearInterval(typing); $('d-in').textContent = e.input; setTimeout(function () { fill(e); $('d-out').classList.remove('wait'); }, 250); }
-    }, 22);
-  }
-  function auto() { clearInterval(timer); if (calm || picked) return; timer = setInterval(function () { show((cur + 1) % ex.length); }, 6500); }
-  tabs.forEach(function (t, i) {
-    t.tabIndex = i === 0 ? 0 : -1;
-    t.addEventListener('click', function () { picked = true; clearInterval(timer); show(i); });
-    t.addEventListener('keydown', function (ev) {
-      var d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
-      ev.preventDefault(); var j = (i + d + tabs.length) % tabs.length; picked = true; clearInterval(timer); show(j); tabs[j].focus();
-    });
-  });
-  // rotate only while the example is on screen
-  if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) auto(); else clearInterval(timer); }); }).observe(document.querySelector('.demo'));
-})();
+/* ---- the coworkers: original SVG characters, drawn once per spot ---- */
+const PAL = {
+ orbit:{c:'#3D6AF2',d:'#2447B8',a:'#F5B83D'}, radar:{c:'#F0662E',d:'#C2410C',a:'#FDE68A'},
+ writer:{c:'#8B5CF6',d:'#6D28D9',a:'#F5C451'}, inbox:{c:'#14A394',d:'#0F766E',a:'#FFFFFF'},
+ custom:{c:'#3B3F49',d:'#14161B',a:'#7D9BFF'}, auto:{c:'#F59E0B',d:'#B45309',a:'#FCD34D'}, mkt:{c:'#EC4899',d:'#BE185D',a:'#FBCFE8'}
+};
+let uid = 0;
+function acc(kind,p){
+ switch(kind){
+  case 'orbit': { const id = 'o' + (uid++);
+   return `<line x1="60" y1="26" x2="60" y2="12" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/>
+   <g transform="rotate(-16 60 9)"><path id="${id}" d="M41 9 a19 5.5 0 1 0 38 0 a19 5.5 0 1 0 -38 0" fill="none" stroke="${p.a}" stroke-width="2.2"/>
+   <circle cx="60" cy="9" r="5.5" fill="${p.c}" stroke="${p.d}" stroke-width="1.5"/>
+   <circle r="3" fill="${p.a}"><animateMotion dur="2.8s" repeatCount="indefinite"><mpath href="#${id}"/></animateMotion></circle></g>`; }
+  case 'radar': return `<line x1="60" y1="26" x2="60" y2="14" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/>
+   <path class="sig" d="M46 -2 q14 -10 28 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>
+   <path class="sig s2" d="M40 -8 q20 -14 40 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>
+   <g class="dish"><path d="M46 4 q14 16 28 0 Z" fill="${p.a}" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/><line x1="60" y1="10" x2="60" y2="2" stroke="${p.d}" stroke-width="2"/><circle cx="60" cy="1.5" r="2.2" fill="${p.d}"/></g>`;
+  case 'writer': return `<ellipse cx="52" cy="27" rx="30" ry="10" fill="${p.d}"/><circle cx="62" cy="17" r="3.5" fill="${p.d}"/>
+   <g><rect x="0" y="96" width="28" height="34" rx="3" fill="#fff" stroke="#DDD6CA"/>
+   <line class="line1" x1="5" y1="106" x2="21" y2="106" stroke="#9AA0AE" stroke-width="2" stroke-linecap="round"/>
+   <line class="line2" x1="5" y1="113" x2="17" y2="113" stroke="#9AA0AE" stroke-width="2" stroke-linecap="round"/>
+   <line x1="5" y1="120" x2="19" y2="120" stroke="#E3DFD7" stroke-width="2" stroke-linecap="round"/></g>`;
+  case 'inbox': return `<circle cx="60" cy="20" r="4" fill="${p.d}"/><line x1="60" y1="26" x2="60" y2="22" stroke="${p.d}" stroke-width="3"/>
+   <g class="env"><rect x="51" y="0" width="18" height="13" rx="2" fill="#fff" stroke="${p.d}" stroke-width="1.5"/><path d="M51.5 1 l8.5 6.5 l8.5 -6.5" fill="none" stroke="${p.d}" stroke-width="1.5"/></g>`;
+  case 'custom': return `<line x1="60" y1="26" x2="60" y2="16" stroke="${p.d}" stroke-width="3"/><path d="M60 2v14M53 9h14" stroke="${p.a}" stroke-width="4" stroke-linecap="round"/>`;
+  case 'auto': return `<line x1="60" y1="26" x2="60" y2="18" stroke="${p.d}" stroke-width="3"/>
+   <g class="gear"><circle cx="60" cy="11" r="8.5" fill="none" stroke="${p.a}" stroke-width="5" stroke-dasharray="3.4 2.3"/><circle cx="60" cy="11" r="5.5" fill="${p.a}"/><circle cx="60" cy="11" r="2" fill="#1C1E24"/></g>`;
+  case 'mkt': return `<line x1="60" y1="26" x2="60" y2="16" stroke="${p.d}" stroke-width="3"/><path d="M60 6 l2.2 4.6 5 .7 -3.6 3.5 .9 5 -4.5 -2.4 -4.5 2.4 .9 -5 -3.6 -3.5 5 -.7Z" fill="${p.a}"/>`;
+ } return '';
+}
+function front(kind,p){
+ if(kind==='inbox') return `<path d="M30 112 h60 l-7 20 h-46 Z" fill="#fff" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/><path d="M36 118 h48" stroke="#E3DFD7" stroke-width="2"/>`;
+ if(kind==='mkt') return `<g><path d="M4 100 l18 -8 v28 l-18 -8 Z" fill="${p.a}" stroke="${p.d}" stroke-width="1.5" stroke-linejoin="round"/>
+   <path class="sound" d="M-2 102 q-5 4 0 8" fill="none" stroke="${p.a}" stroke-width="2" stroke-linecap="round"/><path class="sound s2" d="M-7 99 q-8 7 0 14" fill="none" stroke="${p.a}" stroke-width="2" stroke-linecap="round"/></g>`;
+ return '';
+}
+function bot(kind, ghost){
+ const real = PAL[kind];
+ const p = ghost ? {c:'#3A3E48',d:'#2C3038',a:real.c} : real;
+ const pencil = kind==='writer' ? `<g class="pencil"><rect x="93" y="98" width="5" height="22" rx="1.5" fill="${p.a}" transform="rotate(28 95 110)"/><path d="M101 118 l3 6 -5 -2Z" fill="#14161B" transform="rotate(28 95 110)"/></g>` : '';
+ const eye = ghost ? real.c : '#fff';
+ return `<svg viewBox="-10 -14 140 166" aria-hidden="true" focusable="false">
+  <ellipse class="shadow" cx="60" cy="144" rx="30" ry="4.5" fill="#14161B" opacity="${ghost?'.35':'.13'}"/>
+  <g class="bob">
+   ${acc(kind,p)}
+   <rect x="22" y="92" width="14" height="30" rx="7" fill="${p.d}"/>
+   <g class="arm-r"><rect x="84" y="92" width="14" height="30" rx="7" fill="${p.d}"/>${pencil}</g>
+   <rect x="32" y="84" width="56" height="52" rx="20" fill="${p.d}"/>
+   <rect x="46" y="100" width="28" height="18" rx="6" fill="#fff" opacity="${ghost?'.1':'.92'}"/>
+   <text x="60" y="113.5" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${ghost?real.c:p.d}">${ghost?'?':kind[0].toUpperCase()}</text>
+   <rect x="18" y="24" width="84" height="66" rx="30" fill="${p.c}"/>
+   <rect x="22" y="27" width="40" height="10" rx="5" fill="#fff" opacity="${ghost?'.06':'.18'}"/>
+   <rect x="28" y="36" width="64" height="40" rx="17" fill="#14161B"/>
+   <g class="eyes${ghost?' glow':''}"><ellipse cx="47" cy="55" rx="7" ry="8" fill="${eye}"/><ellipse cx="73" cy="55" rx="7" ry="8" fill="${eye}"/>
+    <g class="pupils"><circle cx="47" cy="56" r="3.4" fill="#14161B"/><circle cx="73" cy="56" r="3.4" fill="#14161B"/><circle cx="48.4" cy="54.4" r="1.1" fill="#fff"/><circle cx="74.4" cy="54.4" r="1.1" fill="#fff"/></g></g>
+   ${ghost?'':`<path d="M54 67 q6 5 12 0" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="35" cy="66" r="3" fill="#FF8FA3" opacity=".55"/><circle cx="85" cy="66" r="3" fill="#FF8FA3" opacity=".55"/>`}
+   ${front(kind,p)}
+  </g></svg>`;
+}
+document.querySelectorAll('.bot[data-bot]').forEach(el => { el.innerHTML = bot(el.dataset.bot, el.dataset.ghost === '1'); });
+
+/* ---- they look at you ---- */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reduce) document.querySelectorAll('.bot svg').forEach(s => s.pauseAnimations && s.pauseAnimations());
+const pupils = [...document.querySelectorAll('.bot .pupils')];
+let px = 0, py = 0, queued = false;
+function look(){
+ queued = false;
+ for (const p of pupils){
+  const r = p.ownerSVGElement.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > innerHeight) continue;
+  const cx = r.left + r.width/2, cy = r.top + r.height*.42;
+  const dx = px - cx, dy = py - cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d/260);
+  p.setAttribute('transform', `translate(${(dx/d*3.2*k).toFixed(2)} ${(dy/d*2.6*k).toFixed(2)})`);
+ }
+}
+if (!reduce){
+ addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; px = e.clientX; py = e.clientY; if (!queued){ queued = true; requestAnimationFrame(look); } }, {passive:true});
+ // on phones (no mouse), they glance around now and then
+ if (!matchMedia('(hover: hover)').matches) setInterval(() => {
+  const p = pupils[Math.floor(Math.random()*pupils.length)];
+  p.setAttribute('transform', `translate(${(Math.random()*6-3).toFixed(1)} ${(Math.random()*4-2).toFixed(1)})`);
+ }, 900);
+}
+document.querySelectorAll('.sw button').forEach(b => b.addEventListener('click', () => b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true')));
 </script>
 </body>
 </html>

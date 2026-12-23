@@ -4,67 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<title>Resume · Orbit</title>
+<title>Your resume · aicoworkerr</title>
 <link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Orbit">
+<meta name="apple-mobile-web-app-title" content="aicoworkerr">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/orbit/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/orbit/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/orbit/bots.css">
 <style>
-:root { --bg: #F3EFE6; --surface: #FBF8F2; --ink: #1C1A16; --ink-2: #3E3A32; --muted: #6B6457; --line: #DDD5C5; --accent: #C2410C; --accent-soft: rgba(194, 65, 12, .1); --ease: cubic-bezier(.2, .8, .2, 1); }
+/* Orbit's room; the page itself (.paper) never changes with the theme */
+:root { --bg: #F3F2EF; --surface: #FFFFFF; --surface-2: #F7F6F3; --ink: #15171C; --ink-2: #3D414B; --muted: #636875; --line: #E5E2DC; --line-strong: #CFCBC2; --accent: #2F5BEA; --accent-soft: rgba(47, 91, 234, .1); --good: #11804F; --warn: #A45306; --bad: #B42318; --on: #fff; --ease: cubic-bezier(.2, .8, .2, 1); --serif: "Instrument Serif", Georgia, serif; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0F1115; --surface: #171A21; --surface-2: #1C2028; --ink: #E9EBF1; --ink-2: #BAC0CC; --muted: #969CAB; --line: #262A34; --line-strong: #3C4250; --accent: #7D9BFF; --accent-soft: rgba(125, 155, 255, .15); --good: #3FD08E; --warn: #F0B54A; --bad: #FF7A66; --on: #0F1115; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
 a { color: inherit; }
 button, input, textarea, select { font: inherit; color: inherit; }
-.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; padding: 20px; align-items: start; }
-.side { position: sticky; top: 16px; display: grid; gap: 14px; }
-/* phones and tablets: one column, the page right under the Save box, the rest after it */
+.bar { position: sticky; top: 0; z-index: 9; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 20px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.bar .back { display: flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; font-weight: 600; } .bar .back .bot { width: 34px; }
+.bar h1 { font: 400 1.7rem/1 var(--serif); margin: 0; flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { font-size: .95rem; margin: 0; color: var(--muted); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); } .status.ok { color: var(--good); }
+.btn { border: 1px solid var(--ink); background: var(--ink); color: var(--bg); min-height: 44px; padding: 0 18px; border-radius: 12px; cursor: pointer; font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; } .btn:disabled { opacity: .5; cursor: progress; }
+.btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--line-strong); } .btn.accent { background: var(--accent); border-color: var(--accent); color: var(--on); }
+:is(a, button, input, textarea, summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.linkish { background: none; border: 0; padding: 0; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; color: var(--ink-2); } .linkish.del { color: var(--bad); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.layout { display: grid; grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); gap: 28px; padding: 20px; align-items: start; max-width: 1400px; margin: 0 auto; }
+.side { display: grid; gap: 26px; min-width: 0; } .stage { position: sticky; top: 86px; min-width: 0; } .fit { margin: 0 auto; overflow: hidden; } .fit .paper { transform-origin: top left; margin: 0; }
+h2 { font: 400 1.75rem/1.1 var(--serif); margin: 0 0 8px; } .side p { margin: 0 0 10px; color: var(--ink-2); }
+/* first visit: bring the resume you have */
+.first { padding: 20px; border-radius: 18px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); } .first h2 { font-size: 2.1rem; }
+.drop { display: grid; place-items: center; text-align: center; min-height: 120px; padding: 14px; border: 2px dashed var(--accent); border-radius: 14px; cursor: pointer; font-weight: 600; background: var(--surface); } .drop.over { background: var(--accent-soft); } .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; } .drop small { display: block; font-weight: 400; color: var(--muted); font-size: .95rem; } .drop:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* checks */
+.checks { list-style: none; margin: 0; padding: 0; } .checks li { display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); } .checks li::before { content: "✓"; color: var(--good); font-weight: 600; } .checks li.no::before { content: "!"; color: var(--on); background: var(--warn); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .85rem; } .checks small { color: var(--muted); font-size: .94rem; grid-column: 2 / -1; } .done { color: var(--ink-2); } .done summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+/* the form */
+.sec { border-top: 1px solid var(--line-strong); padding-top: 14px; } .sec h2 { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .sec h2 .linkish { font: 500 1rem "IBM Plex Sans", system-ui, sans-serif; }
+.fl { display: block; margin: 0 0 12px; } .fl span { display: block; font-weight: 500; font-size: .95rem; margin-bottom: 4px; } .fl input, .fl textarea, .side textarea, .bl textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); min-height: 46px; resize: vertical; line-height: 1.45; }
+.fl textarea, .bl textarea { field-sizing: content; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } .ent { padding: 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 12px; } .bl { display: grid; grid-template-columns: 1fr 44px; gap: 6px; margin-bottom: 8px; } .bl button { border: 0; background: none; font-size: 1.3rem; color: var(--muted); cursor: pointer; min-height: 44px; }
+.flash { animation: fl 1.4s var(--ease); } @keyframes fl { 0%, 60% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 45%, transparent); } }
+.versions { list-style: none; margin: 0; padding: 0; } .versions a { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); text-decoration: none; } .versions a:hover { color: var(--accent); } .versions a.on { font-weight: 600; } .versions small { color: var(--muted); font-size: .93rem; white-space: nowrap; font-weight: 400; }
+.notes { margin: 0; padding-left: 20px; color: var(--ink-2); }
+.tabs { display: none; }
 @media (max-width: 1000px) {
-  .layout { display: flex; flex-direction: column; gap: 14px; padding: 12px; }
-  .side { display: contents; }
-  .side > .box { order: 2; }
-  .side > .box:first-child { order: 0; position: sticky; top: 0; z-index: 5; box-shadow: 0 10px 24px -18px rgba(40, 30, 10, .5); }
-  .stage { order: 1; }
+  .bar { padding: 8px 14px; } .bar h1 { font-size: 1.4rem; } .bar .status { flex: 1 1 100%; order: 9; } .layout { display: block; padding: 14px; } .stage { position: static; width: 100%; overflow: hidden; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; order: 8; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; } .tabs button { min-height: 44px; border: 0; background: var(--surface); font-weight: 500; cursor: pointer; } .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  body[data-show="write"] .stage, body[data-show="page"] .side { display: none; }
 }
-/* the A4 page shrinks to fit a narrow screen; the PDF is still full size */
-.stage { min-width: 0; }
-.fit { margin: 0 auto; overflow: hidden; }
-@media (max-width: 1000px) { .stage { width: 100%; overflow: hidden; } }
-.fit .paper { transform-origin: top left; margin: 0; }
-.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; animation: rise .5s var(--ease) both; }
-.box:nth-child(2) { animation-delay: .05s; } .box:nth-child(3) { animation-delay: .1s; } .box:nth-child(4) { animation-delay: .15s; }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-.box h2 { font: 400 1.5rem/1 "Instrument Serif", serif; margin: 0 0 8px; }
-.box h3 { font: 600 .7rem "IBM Plex Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
-.brand { display: flex; align-items: baseline; justify-content: space-between; }
-.brand a { font: 400 2rem/1 "Instrument Serif", serif; text-decoration: none; }
-.brand a em { color: var(--accent); font-style: normal; }
-.btn { border: 1px solid var(--ink); background: var(--ink); color: var(--bg); padding: 7px 12px; border-radius: 4px; cursor: pointer; font-weight: 500; transition: transform .15s var(--ease); }
-.btn:hover { transform: translateY(-1px); } .btn:disabled { opacity: .5; cursor: progress; transform: none; }
-.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-textarea, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); resize: vertical; }
-.versions { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
-.versions a { display: block; padding: 6px 8px; border-radius: 4px; text-decoration: none; }
-.versions a:hover { background: var(--accent-soft); }
-.versions a.on { background: var(--ink); color: var(--bg); }
-.versions small { display: block; opacity: .7; font-size: .75rem; }
-.notes { margin: 0; padding-left: 18px; font-size: .88rem; color: var(--ink-2); }
-.notes li { margin-bottom: 4px; }
-.status { font-size: .85rem; min-height: 1.3em; color: var(--muted); }
-.status.warn { color: #B45309; } .status.bad { color: #B91C1C; } .status.ok { color: #15803D; }
-.banner { background: var(--accent-soft); border: 1px dashed var(--accent); border-radius: 6px; padding: 10px 12px; font-size: .88rem; }
-.hand { font: 600 1.25rem "Caveat", cursive; color: var(--accent); }
 
 /* ---------- the locked template (one A4 page) ---------- */
-.stage { overflow: auto; padding-bottom: 30px; }
-.paper { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; color: #000; padding: .42in .45in; box-shadow: 0 30px 60px -40px rgba(40, 30, 10, .6), 0 0 0 1px rgba(0,0,0,.04);
-  font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 9.8pt; line-height: 1.24; position: relative; animation: rise .6s .1s var(--ease) both; }
+.paper { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; color: #000; padding: .42in .45in; box-shadow: 0 0 0 1px rgba(0,0,0,.08);
+  font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 9.8pt; line-height: 1.24; position: relative; }
 .paper .r-name { font-size: 18pt; font-weight: 700; text-align: center; letter-spacing: .02em; text-transform: uppercase; }
 .paper .r-head { font-size: 11pt; font-weight: 700; text-align: center; margin: 2px 0; }
 .paper .r-contact { text-align: center; }
@@ -75,64 +69,61 @@ textarea, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid v
 .paper .r-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .paper .r-row b:last-child { white-space: nowrap; }
 .paper [contenteditable="true"] { outline: none; border-radius: 2px; transition: background .2s; }
-.paper [contenteditable="true"]:hover { background: rgba(194, 65, 12, .07); }
-.paper [contenteditable="true"]:focus { background: rgba(194, 65, 12, .12); }
+.paper [contenteditable="true"]:hover { background: rgba(47, 91, 234, .08); }
+.paper [contenteditable="true"]:focus { background: rgba(47, 91, 234, .14); }
 .paper .changed { background: rgba(21, 128, 61, .1); box-shadow: inset 2px 0 0 #15803D; }
+@media screen { .paper.blank::after { content: "Your page fills in here."; position: absolute; inset: 40% 0 auto; text-align: center; color: #767676; font-size: 13pt; } }
 .overflow-line { position: absolute; left: 0; right: 0; top: calc(297mm - .42in); border-top: 2px dashed #DC2626; pointer-events: none; }
 .overflow-line span { position: absolute; right: 6px; top: -18px; font: 600 10px "IBM Plex Mono", monospace; color: #DC2626; background: #fff; padding: 0 4px; }
 
 @media print {
   @page { size: A4; margin: 0; }
   body { background: #fff; }
-  .side, .overflow-line { display: none !important; }
-  .layout { display: block; padding: 0; }
+  .side, .bar, .overflow-line { display: none !important; }
+  body[data-show] .stage { display: block !important; position: static; }
+  .layout { display: block; padding: 0; max-width: none; }
   .paper { box-shadow: none; margin: 0; animation: none; transform: none !important; }
   .fit { width: auto !important; height: auto !important; }
   .paper .changed { background: none; box-shadow: none; }
 }
 </style>
 </head>
-<body>
+<body data-show="write">
+<header class="bar">
+  <a class="back" href="/orbit/#jobs"><span class="bot" data-bot="orbit" aria-hidden="true"></span>Orbit</a>
+  <h1 id="what">Your resume</h1>
+  <p class="status" id="status" role="status"></p>
+  <button class="btn ghost" id="to-master" hidden>Your usual resume</button>
+  <button class="btn ghost" id="print">Download PDF</button>
+  <button class="btn accent" id="save">Save</button>
+  <div class="tabs"><button type="button" data-show="write" aria-pressed="true">Write</button><button type="button" data-show="page" aria-pressed="false">See the page</button></div>
+</header>
 <div class="layout">
-  <aside class="side">
-    <div class="box">
-      <div class="brand"><a href="/orbit/">Orbit<em>.</em></a><span class="hand" id="mode">master</span></div>
-      <p style="margin:6px 0 10px; color:var(--muted)" id="what">Your master resume. Every tailored copy uses this exact layout; only the wording changes.</p>
-      <div class="row">
-        <button class="btn" id="save">Save</button>
-        <button class="btn ghost" id="print">Download PDF</button>
-        <button class="btn ghost" id="to-master" hidden>Back to master</button>
-      </div>
-      <p class="status" id="status"></p>
-      <div class="banner" id="starter" hidden>This is a starter built from your portfolio. Edit it right on the page, or import your real resume below, then press Save.</div>
-    </div>
-
-    <div class="box" id="guide-box" hidden>
-      <h3>Guide a change</h3>
-      <textarea id="guide" rows="3" placeholder="e.g. lead with the payments work, mention Kafka only if it is true, make the summary shorter"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn" id="guide-go">Rewrite this copy</button></div>
-      <h3 style="margin-top:12px">What changed</h3>
-      <ul class="notes" id="notes"></ul>
-    </div>
-
-    <div class="box" id="import-box">
-      <h3>Import my real resume</h3>
-      <p style="margin:0 0 8px; color:var(--muted); font-size:.88rem">PDF, or paste the text. The AI copies your wording into the template; check it, then Save.</p>
-      <div class="row"><input type="file" id="pdf" accept="application/pdf"></div>
-      <textarea id="paste" rows="3" style="margin-top:8px" placeholder="…or paste the text of your resume"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn ghost" id="import-go">Import</button></div>
-    </div>
-
-    <div class="box">
-      <h3>Tailored copies</h3>
-      <ul class="versions" id="versions"><li class="status">None yet. Open a job in Orbit and press "Tailor my resume".</li></ul>
-    </div>
-  </aside>
-
-  <main class="stage"><div class="fit" id="fit"><article class="paper" id="paper" aria-label="Resume preview"></article></div></main>
+  <div class="side">
+    <section class="first" id="import-box" hidden>
+      <h2 id="im-h">Bring the resume you have.</h2>
+      <p>Orbit copies your own words into a clean one-page layout that hiring software can read. Nothing is added.</p>
+      <label class="drop" id="drop"><span>Choose your PDF<small id="drop-n">or drop it here</small></span><input type="file" id="pdf" accept="application/pdf"></label>
+      <details><summary class="linkish" style="display:flex;align-items:center">No PDF? Paste the text</summary><textarea id="paste" rows="5" aria-label="Text of your resume"></textarea><button class="btn ghost" id="import-go" style="margin-top:8px">Use this text</button></details>
+    </section>
+    <section id="guide-box" hidden>
+      <h2>Tell Orbit what to change</h2>
+      <p>Green on the page is worded differently from your usual resume.</p>
+      <textarea id="guide" rows="3" aria-label="What to change" placeholder="Lead with the payments work. Shorter summary."></textarea>
+      <div class="row" style="margin:8px 0 14px"><button class="btn" id="guide-go">Rewrite it</button></div>
+      <details><summary class="linkish" style="display:flex;align-items:center">What changed for this job</summary><ul class="notes" id="notes"></ul></details>
+    </section>
+    <section id="checks" aria-live="polite"></section>
+    <form id="form" autocomplete="off"></form>
+    <section class="sec"><h2>Made for a job</h2><ul class="versions" id="versions"></ul></section>
+    <button class="linkish" id="re-import" hidden>Start again from another PDF</button>
+  </div>
+  <main class="stage"><div class="fit" id="fit"><article class="paper" id="paper" aria-label="How the page looks"></article></div></main>
 </div>
 
 <script type="module">
+import { mountBots, wakeBots } from './bots.js';
+mountBots(); wakeBots();
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
@@ -149,7 +140,7 @@ async function api(path, opts = {}) {
 }
 const status = (msg, cls = '') => { const s = $('#status'); s.textContent = msg; s.className = 'status ' + cls; };
 
-let master = null, doc = null, versionId = new URLSearchParams(location.search).get('v'), version = null, dirty = false, server = null;
+let master = null, doc = null, versionId = new URLSearchParams(location.search).get('v'), version = null, dirty = false, server = null, isNew = false, canImport = false;
 
 /* ---------- render the template; every text is editable in place ---------- */
 function render() {
@@ -164,12 +155,12 @@ function render() {
     <div class="r-name">${ed('name', r.name)}</div>
     <div class="r-head">${ed('headline', r.headline)}</div>
     <div class="r-contact">${r.contact.map((c, i) => ed(`contact.${i}`, c)).join('')}</div>
-    <h4>Summary</h4><p>${ed('summary', r.summary)}</p>
-    <h4>Skills</h4>${r.skills.map((s, i) => `<p><b>${ed(`skills.${i}.label`, s.label)}:</b> ${ed(`skills.${i}.items`, s.items)}</p>`).join('')}
-    <h4>Experience</h4>${r.experience.map((e, i) => `<div class="r-row"><span><b>${ed(`experience.${i}.role`, e.role)}</b>, ${ed(`experience.${i}.org`, e.org)}</span><b>${ed(`experience.${i}.when`, e.when)}</b></div>
+    ${r.summary ? `<h4>Summary</h4><p>${ed('summary', r.summary)}</p>` : ''}
+    ${r.skills.length ? '<h4>Skills</h4>' : ''}${r.skills.map((s, i) => `<p><b>${ed(`skills.${i}.label`, s.label)}:</b> ${ed(`skills.${i}.items`, s.items)}</p>`).join('')}
+    ${r.experience.length ? '<h4>Experience</h4>' : ''}${r.experience.map((e, i) => `<div class="r-row"><span><b>${ed(`experience.${i}.role`, e.role)}</b>, ${ed(`experience.${i}.org`, e.org)}</span><b>${ed(`experience.${i}.when`, e.when)}</b></div>
       <ul>${e.bullets.map((b, j) => `<li>${ed(`experience.${i}.bullets.${j}`, b)}</li>`).join('')}</ul>`).join('')}
-    <h4>Projects</h4>${r.projects.map((p, i) => `<p><b>${ed(`projects.${i}.name`, p.name)}:</b> ${ed(`projects.${i}.text`, p.text)}</p>`).join('')}
-    <h4>Education</h4>${r.education.map((e, i) => `<div class="r-row"><span><b>${ed(`education.${i}.degree`, e.degree)}</b>, ${ed(`education.${i}.school`, e.school)}</span><b>${ed(`education.${i}.when`, e.when)}</b></div>`).join('')}
+    ${r.projects.length ? '<h4>Projects</h4>' : ''}${r.projects.map((p, i) => `<p><b>${ed(`projects.${i}.name`, p.name)}:</b> ${ed(`projects.${i}.text`, p.text)}</p>`).join('')}
+    ${r.education.length ? '<h4>Education</h4>' : ''}${r.education.map((e, i) => `<div class="r-row"><span><b>${ed(`education.${i}.degree`, e.degree)}</b>, ${ed(`education.${i}.school`, e.school)}</span><b>${ed(`education.${i}.when`, e.when)}</b></div>`).join('')}
     ${r.certs ? `<h4>Certifications</h4><p>${ed('certs', r.certs)}</p>` : ''}`;
   // changed highlighting for versions uses ids, not positions, for experience and projects
   if (was) {
@@ -179,10 +170,75 @@ function render() {
   requestAnimationFrame(checkFit);
 }
 
+/* ---------- the same resume as a form: easy on a phone, and the only place to add or remove lines ---------- */
+const at = (path) => path.split('.').reduce((o, k) => o?.[k], doc);
+const setAt = (path, v) => { const ks = path.split('.'); let o = doc; for (const k of ks.slice(0, -1)) o = o[k]; o[ks.at(-1)] = v; };
+const NEW = { contact: () => '', skills: () => ({ label: '', items: '' }), experience: () => ({ id: 'e' + Date.now().toString(36), role: '', org: '', when: '', bullets: [''] }), projects: () => ({ id: 'p' + Date.now().toString(36), name: '', text: '' }), education: () => ({ degree: '', school: '', when: '' }), bullets: () => '' };
+function form() {
+  const f = (path, label, ph = '', big) => `<label class="fl"><span>${label}</span>${big ? `<textarea data-f="${path}" rows="${big}" placeholder="${esc(ph)}">${esc(at(path))}</textarea>` : `<input data-f="${path}" value="${esc(at(path))}" placeholder="${esc(ph)}">`}</label>`;
+  const sec = (key, title, add, body) => `<section class="sec"><h2>${title}${add ? `<button type="button" class="linkish" data-add="${key}">${add}</button>` : ''}</h2>${body}</section>`;
+  const del = (path, what) => `<button type="button" class="linkish del" data-del="${path}">Remove ${what}</button>`;
+  $('#form').innerHTML = sec('', 'You', '', f('name', 'Name') + f('headline', 'What you do, in one line', 'Backend Developer, Java and Spring Boot') + f('summary', 'Summary', 'Two or three sentences: what you do, for how long, the best thing you have done.', 4))
+    + sec('contact', 'How to reach you', 'Add', doc.contact.map((_, i) => `<div class="bl"><input class="ci" data-f="contact.${i}" value="${esc(doc.contact[i])}" aria-label="Contact ${i + 1}" placeholder="Phone, email, city or a link" style="width:100%;padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)"><button type="button" data-del="contact.${i}" aria-label="Remove contact ${i + 1}">×</button></div>`).join(''))
+    + sec('experience', 'Work', 'Add a job', doc.experience.map((e, i) => `<div class="ent"><div class="two">${f(`experience.${i}.role`, 'Role')}${f(`experience.${i}.when`, 'When', 'Jun 2025 to now')}</div>${f(`experience.${i}.org`, 'Company, city')}
+      ${e.bullets.map((_, j) => `<div class="bl"><textarea data-f="experience.${i}.bullets.${j}" rows="2" aria-label="What you did, line ${j + 1}" placeholder="What you did, and what changed because of it. A number helps.">${esc(e.bullets[j])}</textarea><button type="button" data-del="experience.${i}.bullets.${j}" aria-label="Remove line ${j + 1}">×</button></div>`).join('')}
+      <div class="row"><button type="button" class="linkish" data-add="experience.${i}.bullets">Add a line</button>${del(`experience.${i}`, 'this job')}</div></div>`).join(''))
+    + sec('projects', 'Projects', 'Add a project', doc.projects.map((_, i) => `<div class="ent">${f(`projects.${i}.name`, 'Name')}${f(`projects.${i}.text`, 'What it does and what you did', '', 2)}${del(`projects.${i}`, 'this project')}</div>`).join(''))
+    + sec('skills', 'Skills', 'Add a group', doc.skills.map((_, i) => `<div class="ent">${f(`skills.${i}.label`, 'Group', 'Languages')}${f(`skills.${i}.items`, 'Skills, with commas', 'Java, SQL, Python', 2)}${del(`skills.${i}`, 'this group')}</div>`).join(''))
+    + sec('education', 'Education', 'Add', doc.education.map((_, i) => `<div class="ent">${f(`education.${i}.degree`, 'Degree')}<div class="two">${f(`education.${i}.school`, 'College or school')}${f(`education.${i}.when`, 'When')}</div>${del(`education.${i}`, 'this')}</div>`).join(''))
+    + sec('', 'Certificates', '', f('certs', 'Names, with commas'));
+}
+$('#form').onsubmit = (e) => e.preventDefault();
+$('#form').addEventListener('input', (e) => {
+  const p = e.target.dataset.f; if (!p) return; const v = e.target.value.replace(/\s+/g, ' ').trimStart(); setAt(p, v);
+  const el = $(`#paper [data-path="${p}"]`); if (el && v.trim()) { el.textContent = v; touched(); } else { touched(); render(); }
+});
+$('#form').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-add], [data-del]'); if (!b) return;
+  if (b.dataset.add) { const list = at(b.dataset.add); list.push(NEW[b.dataset.add.split('.').at(-1)]()); }
+  else { const ks = b.dataset.del.split('.'); const n = +ks.pop(); const list = at(ks.join('.')); const full = JSON.stringify(list[n]).replace(/[\[\]{}",:]|id|role|org|when|bullets|name|text|label|items|degree|school/g, '').length > 24; if (full && !confirm('Remove this from your resume?')) return; list.splice(n, 1); }
+  form(); touched(); render();
+  if (b.dataset.add) { const xs = document.querySelectorAll(`#form [data-f^="${b.dataset.add}.${at(b.dataset.add).length - 1}"]`); xs[0]?.focus(); }
+});
+
+/* ---------- checks: plain rules, each one says where to look ---------- */
+function checks() {
+  const r = doc, all = r.contact.join(' '), lines = r.experience.flatMap((e, i) => e.bullets.map((b, j) => [b, `experience.${i}.bullets.${j}`])).filter(([b]) => b.trim());
+  const words = (t) => (String(t).match(/\S+/g) || []).length; const numbered = lines.filter(([b]) => /\d/.test(b)).length;
+  const weak = lines.find(([b]) => /^(responsible for|worked on|helped|involved in|duties|assisted|participated)/i.test(b)), long = lines.find(([b]) => words(b) > 32), me = lines.find(([b]) => /\b(I|my|me)\b/.test(b));
+  const nodate = r.experience.findIndex((e) => !/\d{4}/.test(e.when)); const paper = $('#paper');
+  return [
+    [/@/.test(all) && /\d{8,}|\d[\d\s-]{8,}/.test(all), 'Phone and email are there', 'Add your phone and email', 'Without both, nobody can call you.', 'contact.0'],
+    [words(r.summary) >= 20 && words(r.summary) <= 75, 'Summary is a good length', words(r.summary) ? `Summary is ${words(r.summary)} words` : 'Write a short summary', 'Two or three sentences, 20 to 75 words.', 'summary'],
+    [r.experience.length > 0 || r.projects.length > 1, 'There is work to show', 'Add a job, or two projects', 'Projects count when you have no job yet.', 'experience'],
+    [lines.length === 0 || numbered / lines.length >= .4, 'Your work has numbers', `${numbered} of ${lines.length} lines have a number`, 'How many users, orders, hours, rupees? Use only real ones.', (lines.find(([b]) => !/\d/.test(b)) || [])[1]],
+    [!weak, 'Lines start with what you did', 'A line starts weakly', weak ? `"${weak[0].split(' ').slice(0, 5).join(' ')}…" Start with the action: built, cut, moved, fixed.` : '', weak?.[1]],
+    [!long && !me, 'Lines are easy to read', long ? 'A line is too long' : 'Drop "I" and "my"', long ? 'Over 32 words. Split it or cut it.' : 'Resumes read better without them.', (long || me)?.[1]],
+    [nodate < 0, 'Every job has dates', 'A job has no year', 'Hiring software counts your years from the dates.', nodate < 0 ? '' : `experience.${nodate}.when`],
+    [r.skills.reduce((n, x) => n + x.items.split(',').filter((y) => y.trim()).length, 0) >= 6, 'Skills are listed', 'List at least six skills', 'Software looks for the exact words from the job.', 'skills'],
+    [paper.scrollHeight <= paper.offsetWidth * 297 / 210 + 2, 'It fits on one page', 'It runs onto a second page', 'Cut the oldest or weakest lines first.', 'experience'],
+  ];
+}
+function showChecks() {
+  if (!doc) return; const blank = isNew && !doc.name.trim() && !doc.experience.length && !doc.summary.trim();
+  $('#paper').classList.toggle('blank', blank); if (blank) { $('#checks').innerHTML = ''; $('#checks').dataset.h = ''; return; } // nothing to judge yet
+  const cs = checks(), bad = cs.filter((c) => !c[0]), good = cs.filter((c) => c[0]);
+  const html = `<h2>${bad.length ? `${bad.length} thing${bad.length > 1 ? 's' : ''} to fix` : 'Nothing left to fix'}</h2>${bad.length ? `<ul class="checks">${bad.map(([, , t, why, path]) => `<li class="no"><b>${esc(t)}</b>${path ? `<button type="button" class="linkish" data-go="${path}">Show me</button>` : ''}<small>${esc(why)}</small></li>`).join('')}</ul>` : '<p>Next: open a job in Orbit, and it is reworded for that job.</p>'}
+    ${good.length ? `<details class="done"${$('#checks details')?.open ? ' open' : ''}><summary>${good.length} already fine</summary><ul class="checks">${good.map((c) => `<li>${esc(c[1])}</li>`).join('')}</ul></details>` : ''}`;
+  if ($('#checks').dataset.h !== html) { $('#checks').innerHTML = html; $('#checks').dataset.h = html; }
+}
+$('#checks').addEventListener('click', (e) => {
+  const p = e.target.dataset?.go; if (!p) return; let el = $(`#form [data-f="${p}"]`) || $(`#form [data-f^="${p}."]`);
+  if (!el) { $(`#form [data-add="${p.split('.')[0]}"]`)?.click(); el = $(`#form [data-f^="${p.split('.')[0]}."]`); }
+  if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); el.focus({ preventScroll: true }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+});
+let checkT; function touched() { dirty = true; status('Not saved yet', 'warn'); clearTimeout(checkT); checkT = setTimeout(checkFit, 250); }
+document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { document.body.dataset.show = b.dataset.show; document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); scrollTo(0, 0); checkFit(); }));
+
 /* one page or not: draw a red line where page 2 would start */
 /* shrink the A4 page to the screen width (phones) without changing the layout itself */
 function scaleToScreen() {
-  const paper = $('#paper'), fit = $('#fit'), stage = paper.closest('.stage');
+  const paper = $('#paper'), fit = $('#fit'), stage = paper.closest('.stage'); if (!stage.clientWidth) return; // hidden behind the Write tab
   paper.style.transform = 'none';
   const pad = innerWidth <= 1000 ? 24 : 0;
   const w = paper.offsetWidth, h = paper.offsetHeight, room = Math.min(stage.clientWidth, document.documentElement.clientWidth - pad);
@@ -195,10 +251,9 @@ function checkFit() {
   scaleToScreen();
   const pageH = paper.offsetWidth * 297 / 210; // unscaled size, so the check is the same on every screen
   if (paper.scrollHeight > pageH + 2) {
-    const over = Math.ceil((paper.scrollHeight - pageH) / 15);
-    paper.insertAdjacentHTML('beforeend', `<div class="overflow-line"><span>page 2 starts here · about ${over} lines too long</span></div>`);
-    status(`Too long for one page by about ${over} lines. Shorten something, or ask: "shorten to fit one page".`, 'warn');
-  } else if (!dirty) status(version ? 'Fits on one page.' : 'Fits on one page.', 'ok');
+    paper.insertAdjacentHTML('beforeend', '<div class="overflow-line"><span>page 2 starts here</span></div>');
+  }
+  showChecks();
 }
 
 $('#paper').addEventListener('input', (e) => {
@@ -206,7 +261,8 @@ $('#paper').addEventListener('input', (e) => {
   const keys = el.dataset.path.split('.'); let o = doc;
   for (const k of keys.slice(0, -1)) o = o[k];
   o[keys.at(-1)] = el.textContent.replace(/\s+/g, ' ').trim();
-  dirty = true; status('Unsaved changes'); checkFit();
+  const f = $(`#form [data-f="${el.dataset.path}"]`); if (f) f.value = at(el.dataset.path);
+  touched();
 });
 $('#paper').addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
 $('#paper').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
@@ -224,27 +280,26 @@ async function load() {
   let owner = true;
   if (online) { const r = await api('/api/resume'); master = r.resume; owner = r.owner !== false; }
   else master = LS.get('desk.resume', null);
-  if (!master && owner) { master = await fetch('starter-resume.json').then((r) => r.json()); $('#starter').hidden = false; }
+  if (!master && owner) { master = await fetch('starter-resume.json').then((r) => r.json()); isNew = true; }
   else if (!master) { // a new account: an empty page in the same layout, never someone else's resume
-    master = { name: 'Your name', headline: 'What you do, in one line', summary: '', contact: {}, skills: [], experience: [], projects: [], education: [] };
-    $('#starter').textContent = 'Start your master resume: import your PDF below, or write on the page, then press Save.'; $('#starter').hidden = false;
+    master = { name: '', headline: '', summary: '', contact: ['', ''], skills: [], experience: [], projects: [], education: [], certs: '' }; isNew = true;
   }
-  $('#import-box').hidden = !online || !server.ai;
+  canImport = !!(online && server.ai); $('#import-box').hidden = !(canImport && isNew); $('#re-import').hidden = !(canImport && !isNew);
   if (online) await listVersions();
   if (versionId && online) { version = await api('/api/resume/versions/' + versionId); doc = structuredClone(version.data); showVersion(); }
   else { doc = structuredClone(master); }
-  render();
-  if (!online) status(base === null ? 'Not connected to your Orbit server: edits save in this browser only, and AI tools are off.' : 'Sign in to Orbit first to sync your resume.', 'warn');
+  form(); render();
+  if (!online) status(base === null ? 'Saved in this browser only.' : 'Sign in first to keep your resume in your account.', 'warn');
 }
 function showVersion() {
-  $('#mode').textContent = 'tailored'; $('#to-master').hidden = false; $('#guide-box').hidden = !server?.ai; $('#starter').hidden = true; $('#import-box').hidden = true;
-  $('#what').textContent = 'Tailored for: ' + version.label + '. Green marks wording that differs from your master. Same layout, same facts.';
+  $('#to-master').hidden = false; $('#guide-box').hidden = !server?.ai; $('#import-box').hidden = true; $('#re-import').hidden = true;
+  $('#what').textContent = 'For ' + version.label;
   $('#notes').innerHTML = (version.notes || []).map((n) => `<li>${esc(n)}</li>`).join('') || '<li>No notes.</li>';
   document.title = version.label + ' · Resume';
 }
 async function listVersions() {
   const vs = await api('/api/resume/versions');
-  $('#versions').innerHTML = vs.length ? vs.map((v) => `<li><a href="?v=${v.id}" class="${v.id === versionId ? 'on' : ''}">${esc(v.label)}<small>${new Date(v.created_at.replace(' ', 'T') + (v.created_at.endsWith('Z') ? '' : 'Z')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></a></li>`).join('') : '<li class="status">None yet. Open a job in Orbit and press "Tailor my resume".</li>';
+  $('#versions').innerHTML = vs.length ? vs.map((v) => `<li><a href="?v=${v.id}" class="${v.id === versionId ? 'on' : ''}">${esc(v.label)}<small>${new Date(v.created_at.replace(' ', 'T') + (v.created_at.endsWith('Z') ? '' : 'Z')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small></a></li>`).join('') : '<li class="status">None yet. Open a job in Orbit and press Get it ready.</li>';
 }
 
 /* ---------- actions ---------- */
@@ -252,9 +307,9 @@ $('#save').onclick = async () => {
   const btn = $('#save'); btn.disabled = true;
   try {
     if (version) { version = await api('/api/resume/versions/' + version.id, { method: 'PUT', body: JSON.stringify({ resume: doc }) }); doc = structuredClone(version.data); }
-    else if (base !== null && token()) { master = (await api('/api/resume', { method: 'PUT', body: JSON.stringify({ resume: doc }) })).resume; doc = structuredClone(master); $('#starter').hidden = true; }
+    else if (base !== null && token()) { master = (await api('/api/resume', { method: 'PUT', body: JSON.stringify({ resume: doc }) })).resume; doc = structuredClone(master); }
     else { LS.set('desk.resume', doc); master = structuredClone(doc); }
-    dirty = false; status('Saved.', 'ok'); render();
+    dirty = false; isNew = false; $('#import-box').hidden = true; $('#re-import').hidden = !canImport || !!version; form(); render(); status('Saved', 'ok');
   } catch (e) { status(e.message, 'bad'); } finally { btn.disabled = false; }
 };
 $('#print').onclick = () => {
@@ -267,23 +322,26 @@ $('#to-master').onclick = () => { location.href = 'resume.html'; };
 $('#guide-go').onclick = async () => {
   const instructions = $('#guide').value.trim(); if (!instructions) return;
   const btn = $('#guide-go'); btn.disabled = true; status('Rewriting this copy… (layout stays the same)');
-  try { version = await api(`/api/resume/versions/${version.id}/revise`, { method: 'POST', body: JSON.stringify({ instructions }) }); doc = structuredClone(version.data); $('#guide').value = ''; showVersion(); dirty = false; render(); status('Done. Check the green parts.', 'ok'); }
+  try { version = await api(`/api/resume/versions/${version.id}/revise`, { method: 'POST', body: JSON.stringify({ instructions }) }); doc = structuredClone(version.data); $('#guide').value = ''; showVersion(); dirty = false; form(); render(); status('Done. Check the green parts.', 'ok'); }
   catch (e) { status(e.message, 'bad'); } finally { btn.disabled = false; }
 };
 
-$('#import-go').onclick = async () => {
-  const file = $('#pdf').files[0], text = $('#paste').value.trim();
+async function bring(file, text) {
   if (!file && !text) return status('Choose a PDF or paste the text first.', 'warn');
-  const btn = $('#import-go'); btn.disabled = true; status('Reading your resume…');
+  const btn = $('#import-go'); btn.disabled = true; $('#drop-n').textContent = 'Reading it. About half a minute…'; status('Reading your resume…');
   try {
     let body;
     if (file) { if (file.size > 8e6) throw new Error('That PDF is over 8 MB.'); const buf = new Uint8Array(await file.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); body = { pdf_base64: btoa(s) }; }
     else body = { text };
     const r = await api('/api/resume/import', { method: 'POST', body: JSON.stringify(body) });
-    doc = r.resume; dirty = true; $('#starter').hidden = true; render();
-    status('Imported. Check every line against your original, then press Save.', 'warn');
-  } catch (e) { status(e.message, 'bad'); } finally { btn.disabled = false; }
-};
+    doc = r.resume; dirty = true; $('#import-box').hidden = true; form(); render();
+    status('Your resume is in. Check each line against the original, then save.', 'warn');
+  } catch (e) { status(e.message, 'bad'); $('#drop-n').textContent = e.message; } finally { btn.disabled = false; }
+}
+$('#import-go').onclick = () => bring(null, $('#paste').value.trim());
+$('#pdf').onchange = (e) => bring(e.target.files[0]);
+$('#re-import').onclick = () => { $('#im-h').textContent = 'Start again from another PDF.'; $('#import-box').hidden = false; $('#re-import').hidden = true; $('#import-box').scrollIntoView({ block: 'center' }); };
+for (const t of ['dragover', 'dragleave', 'drop']) $('#drop').addEventListener(t, (e) => { e.preventDefault(); $('#drop').classList.toggle('over', t === 'dragover'); if (t === 'drop') { const f = e.dataTransfer.files[0]; if (f?.type === 'application/pdf') bring(f); else status('That is not a PDF.', 'warn'); } });
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', checkFit);
 load().catch((e) => status(e.message, 'bad'));

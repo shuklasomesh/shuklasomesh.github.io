@@ -3,7 +3,13 @@
 //
 //   node build.mjs                      build (published posts only)
 //   node build.mjs --drafts             build including draft posts (marked noindex)
-//   node build.mjs new "Post title" --series backend|ai|product
+//   node build.mjs new "Post title" --series backend|ai|product --for somesh|aicoworkerr|both
+//
+// One folder of posts, two front doors. `for:` in a post decides where it is listed:
+//   somesh (default)  the portfolio, /somesh/writing/
+//   aicoworkerr       the product blog, /blog/, in the product's look
+//   both              listed in both; the page keeps the portfolio's look
+// Every post lives at /blog/<slug>/ whatever it says, so moving one never breaks a link.
 //   node build.mjs --out some/dir       choose the output folder
 //
 import fs from 'node:fs';
@@ -11,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { md, esc, slugify } from './src/markdown.mjs';
 import * as T from './src/templates.mjs';
+import * as B from './src/brand.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -22,6 +29,8 @@ if (args[0] === 'new') {
   const title = args[1];
   const si = args.indexOf('--series'); const series = si > -1 ? args[si + 1] : 'backend';
   if (!title || !['backend', 'ai', 'product'].includes(series)) { console.error('Usage: node build.mjs new "Post title" --series backend|ai|product'); process.exit(1); }
+  const fi = args.indexOf('--for'); const site = fi > -1 ? args[fi + 1] : 'somesh';
+  if (!['somesh', 'aicoworkerr', 'both'].includes(site)) { console.error('--for must be somesh, aicoworkerr or both'); process.exit(1); }
   const slug = slugify(title);
   const file = path.join(root, 'site/posts', slug + '.md');
   if (fs.existsSync(file)) { console.error('Already exists: ' + file); process.exit(1); }
@@ -31,6 +40,7 @@ title: ${title}
 description: One sentence (120-160 characters) that says what the reader will be able to do after reading.
 date: ${today}
 series: ${series}
+for: ${site}
 tags: spring boot, java
 draft: true
 ---
@@ -88,11 +98,12 @@ function parsePost(file) {
   for (const key of ['title', 'description', 'date', 'series']) if (!fm[key]) throw new Error(`${name}: front matter is missing "${key}"`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fm.date)) throw new Error(`${name}: date must look like 2026-12-31`);
   if (!cfg.seriesLabels[fm.series]) throw new Error(`${name}: series must be backend, ai or product`);
+  if (fm.for && !['somesh', 'aicoworkerr', 'both'].includes(fm.for)) throw new Error(`${name}: for must be somesh, aicoworkerr or both`);
   if (fm.description.length > 175) console.warn(`  warning: ${name}: description is ${fm.description.length} characters; search engines cut it near 160`);
   const body = md(m[2]);
   return {
     slug: fm.slug || path.basename(file, '.md'), title: fm.title, description: fm.description, date: fm.date, updated: fm.updated || '',
-    series: fm.series, tags: (fm.tags || '').split(',').map(t => t.trim()).filter(Boolean), draft: /^true$/i.test(fm.draft || ''),
+    series: fm.series, site: fm.for || 'somesh', tags: (fm.tags || '').split(',').map(t => t.trim()).filter(Boolean), draft: /^true$/i.test(fm.draft || ''),
     html: body.html, toc: body.toc, faq: body.faq, words: body.words, minutes: Math.max(1, Math.round(body.words / 200)), markdown: m[2].trim()
   };
 }
@@ -102,6 +113,7 @@ const allPosts = fs.existsSync(postsDir)
   : [];
 const posts = allPosts.filter(p => withDrafts || !p.draft).sort((a, b) => (a.date < b.date ? 1 : -1));
 const published = posts.filter(p => !p.draft);
+const mine = posts.filter(p => p.site !== 'aicoworkerr'), brand = posts.filter(p => p.site !== 'somesh'); // portfolio list, product list
 const slugs = new Set(); for (const p of posts) { if (slugs.has(p.slug)) throw new Error('Duplicate post slug: ' + p.slug); slugs.add(p.slug); }
 
 /* ---------- output helpers ---------- */
@@ -117,7 +129,7 @@ function renderWriting() {
     const lab = cfg.seriesLabels[series];
     const planned = plan[series] || [];
     const items = planned.map(it => ({ ...it, post: posts.find(p => p.slug === it.slug) }));
-    for (const p of posts.filter(p => p.series === series && !planned.some(it => it.slug === p.slug))) items.push({ slug: p.slug, title: p.title, post: p });
+    for (const p of mine.filter(p => p.series === series && !planned.some(it => it.slug === p.slug))) items.push({ slug: p.slug, title: p.title, post: p });
     const lis = items.map(it => {
       const cls = 'post' + (it.pillar ? ' pillar' : '');
       if (it.post) return `<li class="${cls}"><a href="/blog/${it.slug}/"><b>${esc(it.post.title)}</b><span class="pill">${it.post.draft ? 'Draft' : 'Read · ' + it.post.minutes + ' min'}</span></a></li>`;
@@ -130,7 +142,7 @@ function renderWriting() {
             ${lis}
           </ul>
         </article>`;
-  }).join('\n        ') + (published.length ? `\n        <p class="label" style="grid-column:1/-1;margin:6px 0 0"><a class="link-out" href="/blog/">All articles →</a> &nbsp; <a class="link-out" href="/rss.xml">RSS</a></p>` : '');
+  }).join('\n        ') + (mine.some(p => !p.draft) ? `\n        <p class="label" style="grid-column:1/-1;margin:6px 0 0"><a class="link-out" href="/somesh/writing/">All articles →</a> &nbsp; <a class="link-out" href="/rss.xml">RSS</a></p>` : '');
 }
 
 function renderProfiles() {
@@ -188,13 +200,16 @@ write('somesh/index.html', home);
 /* ---------- Orbit: the product home at / ---------- */
 const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));
 write('index.html', landing);
+write('hire/index.html', B.hirePage(cfg));
 
 /* ---------- blog ---------- */
 for (const p of posts) {
-  const related = posts.filter(x => x.series === p.series && x.slug !== p.slug && !x.draft).slice(0, 3);
+  if (p.site === 'aicoworkerr') { write(`blog/${p.slug}/index.html`, B.brandPost(cfg, p)); continue; }
+  const related = mine.filter(x => x.series === p.series && x.slug !== p.slug && !x.draft).slice(0, 3);
   write(`blog/${p.slug}/index.html`, T.postPage(cfg, p, { related }));
 }
-write('blog/index.html', T.blogIndex(cfg, posts));
+write('somesh/writing/index.html', T.blogIndex(cfg, mine));
+write('blog/index.html', B.brandBlog(cfg, brand));
 write('404.html', T.notFound(cfg));
 
 /* ---------- feeds and crawler files ---------- */
@@ -212,8 +227,8 @@ ${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.sl
 </rss>
 `);
 
-const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }, { loc: U + '/somesh/', lastmod: today, priority: '0.9' }];
-if (published.length) urls.push({ loc: U + '/blog/', lastmod: published[0].updated || published[0].date, priority: '0.8' });
+const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }, { loc: U + '/hire/', lastmod: today, priority: '0.9' }, { loc: U + '/somesh/', lastmod: today, priority: '0.9' }];
+for (const [loc, list] of [['/blog/', brand], ['/somesh/writing/', mine]]) { const l = list.filter(p => !p.draft)[0]; if (l) urls.push({ loc: U + loc, lastmod: l.updated || l.date, priority: '0.8' }); }
 for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -245,7 +260,8 @@ write('llms.txt', `# ${cfg.name}
 ${facts.availability}
 
 ## Start here
-- [Orbit](${U}/): the product he builds and runs. A job coworker: every morning it reads company career pages, checks each new role against your resume like an ATS (and shows the working), and prepares a tailored resume, form answers and follow-ups; the person applies. Same account: Radar (people with a problem your skills or product solve), Inbox (brief, reminders, Gmail), Writer (weekly blog drafts) and a portfolio page at <name>.aicoworkerr.si (₹100 once, linked to each job application).
+- [aicoworkerr](${U}/): the product he builds and runs. AI coworkers that each do one job: Orbit (finds roles, checks them against your resume and prepares each application; you submit), Radar (people who need your skill or product), Builder (turns an idea into a first version you can open, and reads the websites a reel talks about), Writer (posts in your voice) and Inbox (reminders, a morning brief, Gmail). They draft and ask; you approve. Free during early access; putting a portfolio page live costs ₹100, once.
+- [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try.
 - [Portfolio](${U}/somesh/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
 - [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
 - [Contact](${U}/somesh/#contact): a short request builder, or email ${cfg.email}.
@@ -292,6 +308,6 @@ write('llms-full.txt', full.join('\n\n') + '\n');
 copyDir(path.join(root, 'site/static'), out);
 
 console.log(`Built ${path.relative(root, out) || '.'}/`);
-console.log(`  Orbit home, portfolio (/somesh/), blog index, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);
+console.log(`  home, /hire/, portfolio (/somesh/), two blog lists, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);
 console.log(`  rss.xml, sitemap.xml (${urls.length} urls), robots.txt, llms.txt, llms-full.txt`);
 console.log(`  profiles live: ${liveProfiles.map(p => p.name).join(', ')}; coming: ${profiles.length - liveProfiles.length}`);

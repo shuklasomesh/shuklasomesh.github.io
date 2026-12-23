@@ -16,6 +16,12 @@ import { googleCallback, googleReady } from './google.mjs';
 import { studioRoute, autoApplyPack, runIntent, radarFor } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
 import { jobsRoute } from './jobs.mjs';
+import { crewRoute, hireRoute } from './crew.mjs';
+import { builderRoute, serveVersion, makeVersion, visitSites, wantsVisit, VERSION_HEADERS } from './builder.mjs';
+import { workRoute, workTurn } from './work.mjs';
+import { labRoute } from './lab.mjs';
+import { squadRoute } from './squad.mjs';
+import { waRoute, waHook, sendBatch } from './broadcast.mjs';
 import { pageRoute, servePage, handleFromHost, pageDomain, RESERVED, PAGE_HEADERS } from './pages.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
@@ -38,6 +44,9 @@ function cfgFrom(env) {
     googleId: env.GOOGLE_CLIENT_ID || '', googleSecret: env.GOOGLE_CLIENT_SECRET || '',
     githubToken: env.GITHUB_TOKEN || '', githubRepo: env.GITHUB_REPO || 'shuklasomesh/shuklasomesh.github.io',
     fetchImpl: (...a) => fetch(...a), allowPrivateFetch: env.ALLOW_PRIVATE_FETCH === '1', resolveHost: null,
+    // whole jobs (work.mjs): the owner's own Claude key, used for the owner's jobs only, never for other people who sign up
+    ownerClaudeKey: env.OWNER_ANTHROPIC_API_KEY || '', agentModel: env.ORBIT_AGENT_MODEL || 'claude-opus-5-6', workFor: env.ORBIT_WORK_FOR || 'owner', youtubeKey: env.YOUTUBE_API_KEY || '',
+    turnFetches: Number(env.ORBIT_TURN_FETCHES) || 40, // Cloudflare's free plan allows about 50 outside requests in one run; the paid plan 10,000
     owner: String(env.ORBIT_OWNER_EMAIL || '').trim().toLowerCase(),
     openSignup: env.ORBIT_SIGNUP === 'open', // anyone can create an account; the owner keeps the owner-only parts
     origins: String(env.ORBIT_ORIGINS || 'https://aicoworkerr.si').split(',').map((s) => s.trim()).filter(Boolean),
@@ -106,7 +115,7 @@ function setup(env) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
     : null;
-  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: async (uid) => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000) };
+  const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, notify, startWork: (uid, run) => env.ENRICH.create({ params: { uid, run } }), startSend: (uid, send) => env.ENRICH.create({ params: { uid, send } }), review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: async (uid) => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000) };
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log: console.log });
   return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders, agent };
 }
@@ -114,8 +123,14 @@ function setup(env) {
 /* ---------------- the background work: one durable step at a time ---------------- */
 export class EnrichFlow extends WorkflowEntrypoint {
   async run(event, step) {
-    const { uid, id } = event.payload;
+    const { uid, id, run, send } = event.payload;
     const { steps, agent, repo } = setup(this.env);
+    // a long job is a chain: every step runs in a fresh instance, so it never meets the limits of one run
+    if (run || send) {
+      const more = await step.do('do the next part', { retries: { limit: 1, delay: '20 seconds' }, timeout: '30 minutes' }, () => (run ? workTurn(agent, uid, run) : sendBatch(agent, uid, send)));
+      if (more) await step.do('carry on', async () => { await (run ? agent.startWork(uid, run) : agent.startSend(uid, send)); return true; });
+      return;
+    }
     const info = await step.do('read the link', () => steps.read(uid, id));
     if (!info) return;
     const tErr = await step.do('transcribe', { retries: { limit: 1, delay: '15 seconds' }, timeout: '6 minutes' }, () => steps.transcribe(uid, id, info));
@@ -124,8 +139,10 @@ export class EnrichFlow extends WorkflowEntrypoint {
       ? await step.do('review the job', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.review(uid, id); return []; } catch (e) { return ['Review: ' + e.message]; } })
       : [];
     if (f.review) await step.do('make the apply pack', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await autoApplyPack(agent, uid, id); } catch (e) { console.log('apply pack: ' + e.message); } return true; });
-    await step.do('do what they asked', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.intent && !it.studio) { try { await runIntent(agent, uid, id, it.intent); } catch (e) { console.log('intent: ' + e.message); } } return true; });
-    const pErr = await step.do('plan the next steps', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.plan(uid, id); return []; } catch (e) { return ['Plan: ' + e.message]; } });
+    await step.do('do what they asked', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.intent && !it.studio && !it.build && !it.found) { if (['build', 'use'].includes(it.intent)) await repo.patchServer(uid, id, { enrich: { status: it.intent === 'build' ? 'making' : 'visiting' } }); try { await (it.intent === 'build' ? makeVersion(agent, uid, id) : it.intent === 'use' ? visitSites(agent, uid, id).catch(() => runIntent(agent, uid, id, 'use')) : runIntent(agent, uid, id, it.intent)); } catch (e) { console.log('intent: ' + e.message); } } return true; });
+    // a reel or tool that names websites: go and read them; a plan of links is only the fallback
+    const went = await step.do('visit the websites', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.found) return true; if (!wantsVisit(it)) return false; await repo.patchServer(uid, id, { enrich: { status: 'visiting' } }); try { await visitSites(agent, uid, id); return true; } catch (e) { console.log('visit: ' + e.message); return false; } });
+    const pErr = went ? [] : await step.do('plan the next steps', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.plan(uid, id); return []; } catch (e) { return ['Plan: ' + e.message]; } });
     await step.do('finish', () => steps.finish(uid, id, [...info.errors, ...tErr, ...f.errors, ...rErr, ...pErr]));
   }
 }
@@ -174,6 +191,7 @@ export default {
         const r = await servePage(app, pm[1], { via: url.searchParams.get('via') || '', ua: M === 'GET' ? req.headers.get('user-agent') || '' : '' });
         return new Response(M === 'HEAD' ? null : r.html, { status: r.status, headers: { ...PAGE_HEADERS, 'x-robots-tag': 'noindex' } });
       }
+      if (M === 'GET' && p.startsWith('/v/')) { const v = await serveVersion(app.agent, p); if (v) return new Response(v.html, { status: v.status, headers: VERSION_HEADERS }); }
       if (!p.startsWith('/api/')) return Response.redirect(cfg.portfolioUrl + '/orbit/', 302);
 
       if (p === '/api/health' && M === 'GET') {
@@ -189,6 +207,13 @@ export default {
         const update = await readJson(req);
         ctx.waitUntil(telegram.handle(update.message).catch((e) => console.log('telegram: ' + e.message)));
         return send(200, { ok: true });
+      }
+
+      /* Meta calls this when somebody answers a WhatsApp message */
+      if (p.startsWith('/api/wa-hook/') && (M === 'GET' || M === 'POST')) {
+        if (await repo.limited('wahook', 6000, 60 * 60_000)) return fail(429, 'slow down');
+        const r = await waHook(agent, { p, M, query: url.searchParams, raw: M === 'POST' ? await readBody(req) : null, signature: req.headers.get('x-hub-signature-256') });
+        return r ? new Response(r.text, { status: r.status, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' } }) : fail(404, 'not found');
       }
 
       /* the Gmail script: it signs with the owner's ingest key, not a login */
@@ -231,6 +256,10 @@ export default {
         return send(200, { token: await signToken(env, u.id), email });
       }
 
+      /* anyone may draft a coworker, or ask for one to be built, before making an account */
+      const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms), notify });
+      if (hr) return send(hr.status, hr.body);
+
       const uid = await readToken(env, req, repo, cfg);
       if (!uid) return fail(401, 'sign in first');
       ctx.waitUntil((async () => { const ls = await repo.getSetting(uid, 'last_seen', null); if (!ls || Date.now() - Date.parse(ls) > 15 * 60_000) await repo.setSetting(uid, 'last_seen', new Date().toISOString()); })().catch(() => {}));
@@ -244,6 +273,12 @@ export default {
       if (pr) return send(pr.status, pr.body);
       const jr = await jobsRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
       if (jr) return send(jr.status, jr.body);
+      const br = await builderRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (br) return send(br.status, br.body);
+      const cr = await crewRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: url.origin });
+      if (cr) return send(cr.status, cr.body);
+      const wr = (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: url.origin })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: url.origin }));
+      if (wr) return send(wr.status, wr.body);
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
       if (ar) return send(ar.status, ar.body);
 

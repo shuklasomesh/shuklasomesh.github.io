@@ -138,6 +138,12 @@ export async function googleSync(ctx, uid, { enqueue } = {}) {
   return added;
 }
 
+/* Find mail with Gmail's own search words. Reads only. */
+export async function googleSearch(ctx, uid, q, n = 8) {
+  const list = await gmailApi(ctx, uid, 'messages?' + new URLSearchParams({ q, maxResults: String(n) }));
+  return Promise.all((list.messages || []).map(async (m) => { const f = await gmailApi(ctx, uid, `messages/${m.id}?format=full`); const h = Object.fromEntries((f.payload?.headers || []).map((x) => [x.name.toLowerCase(), x.value])); return { from: h.from || '', to: h.to || '', date: h.date || '', subject: h.subject || '', text: (textOf(f.payload) || f.snippet || '').trim().slice(0, 4000) }; }));
+}
+
 /* A plain-text email as Gmail's base64url "raw" message. */
 const mimeWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + btoa(String.fromCharCode(...te.encode(s))) + '?=');
 const oneLine = (s) => String(s || '').replace(/[\r\n]/g, ' ').trim();

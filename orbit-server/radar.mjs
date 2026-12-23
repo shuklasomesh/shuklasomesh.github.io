@@ -135,7 +135,7 @@ export async function fromLobsters(cfg, s) {
   return { posts, errors };
 }
 
-async function fromHN(cfg, s) {
+export async function fromHN(cfg, s) {
   const since = Math.floor(Date.now() / 1000) - s.days * 86400;
   const posts = [], errors = [];
   for (const q of s.hn_queries.slice(0, 6)) {
@@ -151,7 +151,7 @@ async function fromHN(cfg, s) {
 }
 
 /* Stack Exchange: Software Recommendations is people describing exactly the tool they wish existed. */
-async function fromStackExchange(cfg, s) {
+export async function fromStackExchange(cfg, s) {
   const since = Math.floor(Date.now() / 1000) - s.days * 86400;
   const posts = [], errors = [];
   for (const site of (s.stack_sites || []).slice(0, 4)) {
@@ -221,7 +221,7 @@ export async function scanRadar({ cfg, repo, uid, profile, settings }) {
   const analyse = (batch) => claudeJSON(cfg, { tier: 'fast',
     system: `You look for business problems that ${profile} could solve for a client: custom software, backends, integrations, automations, AI agents, internal tools.
 For each post decide if it describes a real, specific pain (relevant) that this person could plausibly solve. Skip promotion, vague musings and jobs that need other skills.
-For relevant posts: pain (one sentence, concrete), who has it, severity (3 = costing them money or hours every week), how_i_would_solve (a practical approach in 2-3 sentences, honest about effort), blog_title (a title the person with this pain would search for), blog_outline (5-7 section headings), helpful_reply (a genuinely useful answer to post in the thread: practical steps first, no sales pitch, no links), tags.
+For relevant posts: pain (one sentence, concrete), who has it, severity (3 = costing them money or hours every week), how_i_would_solve (a practical approach in 2-3 sentences, honest about effort), blog_title (a title the person with this pain would search for), blog_outline (5-7 section headings), helpful_reply (an answer to post in the thread that a tired beginner understands on first read, in the language they wrote in: first line = the answer itself, then 2-4 short steps, then one tiny example with their own case. Everyday words, explain any term in brackets. No sales pitch, no links, no made-up experience), tags.
 Return one result per post, using its index. For irrelevant posts set relevant false and leave the other fields short.`,
     content: JSON.stringify(batch.map((p, i) => ({ index: i, where: p.where, title: p.title, text: p.text }))),
     schema: ANALYSIS_SCHEMA, effort: 'medium',

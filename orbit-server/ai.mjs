@@ -29,11 +29,40 @@ async function claudeCall(cfg, { system, content, schema, effort = 'low', maxTok
   const res = /haiku/.test(model)
     ? await client.messages.create(body)
     : await client.beta.messages.create({ ...body, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+  cfg.onUsage?.(res.model || model, res.usage);
   if (res.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined this request'), { status: 422 });
   if (res.stop_reason === 'max_tokens') throw Object.assign(new Error('the answer was cut off'), { status: 502 });
   const block = res.content.find((b) => b.type === 'text');
   if (!block) throw Object.assign(new Error('no answer from Claude'), { status: 502 });
   try { return JSON.parse(block.text); } catch { throw Object.assign(new Error('Claude did not return valid JSON'), { status: 502 }); }
+}
+
+/* One turn of a longer job: Claude picks its own tools. The caller keeps `messages` append-only (thinking blocks included)
+   and runs the tools. Needs an account with 30-day data retention, which Claude Opus 5.6 requires. */
+export async function claudeTurn(cfg, { system, tools, messages, model, container, effort = 'high', maxTokens = 64000 }) {
+  const client = await anthropic(cfg); const m = model || cfg.agentModel || 'claude-opus-5-6';
+  // streamed, because a hard step can think for many minutes; the API shortens the oldest part itself when a job grows very long
+  const res = await client.beta.messages.stream({ model: m, max_tokens: maxTokens, system, tools, messages, ...(container ? { container } : {}), cache_control: { type: 'ephemeral' }, thinking: { type: 'adaptive', display: 'updates' }, output_config: { effort }, context_management: { edits: [{ type: 'compact_20260112', trigger: { type: 'input_tokens', value: 200_000 } }] }, betas: ['server-side-fallback-2026-07-01', 'thinking-display-updates-2026-08-18', 'compact-2026-01-12'], fallbacks: 'default' }).finalMessage();
+  cfg.onUsage?.(res.model || m, res.usage);
+  return res;
+}
+/* What Claude can use on Anthropic's side: the live web, and a small computer without internet that makes real files */
+export const CLAUDE_TOOLS = [
+  { type: 'web_search_20260318', name: 'web_search', response_inclusion: 'excluded', user_location: { type: 'approximate', country: 'IN', timezone: 'Asia/Kolkata' } },
+  { type: 'web_fetch_20260318', name: 'web_fetch', response_inclusion: 'excluded', max_content_tokens: 60_000 },
+  { type: 'code_execution_20260521', name: 'code_execution' },
+];
+export async function putFile(cfg, { name, type, bytes }) { const c = await anthropic(cfg); const { toFile } = await import('@anthropic-ai/sdk'); const f = await c.files.upload({ file: await toFile(bytes, name, { type }) }); return { id: f.id, bytes: f.size_bytes }; }
+export async function fileInfo(cfg, id) { const f = await (await anthropic(cfg)).files.retrieveMetadata(id); return { id, name: f.filename, type: f.mime_type, bytes: f.size_bytes }; }
+export async function fileBytes(cfg, id) { return new Uint8Array(await (await (await anthropic(cfg)).files.download(id)).arrayBuffer()); }
+export async function dropFile(cfg, id) { await (await anthropic(cfg)).files.delete(id); }
+/* What a call cost, in US dollars per million tokens: [input, output, read from cache]. Unknown models count as the dearest here. */
+const PRICES = [[/haiku-5/, 0.1, 0.5, 0.01], [/sonnet-5/, 2, 10, 0.1], [/opus-5-[56]/, 4, 20, 0.2], [/fable-5-2/, 8, 40, 0.2], [/./, 10, 50, 1]];
+export function usageCost(model, u = {}) {
+  const web = (u.server_tool_use?.web_search_requests || 0) * 0.01;
+  if (u.iterations?.length) return web + u.iterations.reduce((n, x) => n + usageCost(x.model || model, { ...x, iterations: null, server_tool_use: null }), 0); // the totals leave out shortening the job
+  const [, i, o, c] = PRICES.find(([re]) => re.test(String(model)));
+  return ((u.input_tokens || 0) * i + (u.cache_creation_input_tokens || 0) * i * 1.25 + (u.cache_read_input_tokens || 0) * c + (u.output_tokens || 0) * o) / 1e6 + web;
 }
 
 /* Map Anthropic SDK errors to something a person can act on. */
@@ -82,7 +111,7 @@ async function geminiChain(cfg, family) {
   const flash = await geminiModel(cfg, 'flash');
   const flashes = cfg.geminiModel ? [cfg.geminiModel] : (cfg._gemModels.flashAll || [flash]);
   const pro = family === 'pro' ? await geminiModel(cfg, 'pro').catch(() => null) : null;
-  return [...new Set([pro, ...flashes.slice(0, 4), ...(cfg._gemModels.liteAll || []).slice(0, 2)].filter(Boolean))];
+  return [...new Set([pro, ...flashes.slice(0, 4), ...(cfg._gemModels?.liteAll || []).slice(0, 2)].filter(Boolean))];
 }
 const BUSY = (e) => e.status === 429 || e.status >= 500 || /high demand|overloaded|unavailable|try again/i.test(e.message || '');
 const QUOTA = (e) => e?.status === 429 || /quota|rate.?limit|exceeded/i.test(e?.message || '');

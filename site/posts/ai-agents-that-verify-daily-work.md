@@ -3,6 +3,7 @@ title: An AI reviewer needs something real to check
 description: How Teamvow's five AI agents turn a spoken daily update into a report, then check it against real commits, tasks and meetings before anyone trusts it.
 date: 2026-12-03
 series: ai
+for: both
 tags: ai agents, llm, tool calling, slack, multi-agent
 draft: false
 ---

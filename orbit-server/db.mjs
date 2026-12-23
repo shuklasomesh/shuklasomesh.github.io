@@ -193,7 +193,11 @@ export function makeRepo(db) {
     jobPoolGet(id) { return db.prepare('SELECT * FROM job_pool WHERE id = ?').get(id) ?? null; },
     jobPoolSetText(id, text) { db.prepare('UPDATE job_pool SET text = ? WHERE id = ?').run(text, id); },
     jobPoolPrune(before) { db.prepare('DELETE FROM job_pool WHERE posted_at < ?').run(before); },
+    settingsLike(uid, prefix) { return db.prepare('SELECT key, value FROM settings WHERE user_id = ? AND substr(key, 1, ?) = ?').all(uid, prefix.length, prefix).map((r) => ({ key: r.key, value: JSON.parse(r.value) })); },
+    delSetting(uid, key) { db.prepare('DELETE FROM settings WHERE user_id = ? AND key = ?').run(uid, key); },
     getSetting(uid, key, dflt = null) { const r = q.setGet.get(uid, key); return r ? JSON.parse(r.value) : dflt; },
+    /* writes only when the key is free; true for the one caller that got it */
+    takeSetting(uid, key, value) { return db.prepare('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO NOTHING').run(uid, key, JSON.stringify(value)).changes > 0; },
     setSetting(uid, key, value) { q.setPut.run(uid, key, JSON.stringify(value)); },
 
     dueReminders: (nowIso) => q.dueReminders.all(nowIso).map((r) => ({ id: r.id, user_id: r.user_id, data: JSON.parse(r.data) })),

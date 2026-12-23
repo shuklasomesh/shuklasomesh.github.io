@@ -88,11 +88,11 @@ var bar=document.querySelector('.progress');if(bar){var t=false;addEventListener
 
 const header = () => `<header class="top"><div class="wrap">
 <a class="brand" href="/somesh/" aria-label="Somesh Shukla, portfolio"><span class="mark">ss_</span>Somesh Shukla</a>
-<nav aria-label="Site"><a href="/somesh/#work">Work</a><a href="/blog/">Writing</a><a href="/somesh/#find">Find me</a><a href="/somesh/#contact">Contact</a><a href="/">Orbit</a></nav>
+<nav aria-label="Site"><a href="/somesh/#work">Work</a><a href="/somesh/writing/">Writing</a><a href="/somesh/#find">Find me</a><a href="/somesh/#contact">Contact</a><a href="/">aicoworkerr</a></nav>
 <button class="tbtn" id="theme" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
 </div></header>`;
 
-const footer = (cfg) => `<footer class="foot"><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(cfg.name)}</span><span><a href="/somesh/">Portfolio</a> · <a href="/">Orbit</a> · <a href="/blog/">Writing</a> · <a href="/rss.xml">RSS</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">Sitemap</a></span></div></footer>`;
+const footer = (cfg) => `<footer class="foot"><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(cfg.name)}</span><span><a href="/somesh/">Portfolio</a> · <a href="/">aicoworkerr</a> · <a href="/somesh/writing/">Writing</a> · <a href="/rss.xml">RSS</a> · <a href="/llms.txt">llms.txt</a> · <a href="/sitemap.xml">Sitemap</a></span></div></footer>`;
 
 export function layout(cfg, o) {
   const url = cfg.url + o.path;
@@ -140,8 +140,8 @@ export function postPage(cfg, p, ctx) {
   const toc = p.toc.length >= 3 ? `<nav class="toc" aria-label="On this page"><b>On this page</b><ol>${p.toc.filter(t => !/^faq/i.test(t.text) || true).map(t => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ol></nav>` : '';
   const related = ctx.related.length ? `<aside class="more"><h2>More in ${esc(s.title || 'this series')}</h2><ul>${ctx.related.map(r => `<li><a href="/blog/${r.slug}/">${esc(r.title)}<small>${fmtDate(r.date)} · ${r.minutes} min read</small></a></li>`).join('')}</ul></aside>` : '';
   const body = `<main><article class="art"><div class="wrap">
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/blog/">Writing</a><span>/</span><span>${esc(p.title)}</span></nav>
-<div style="margin-top:22px">${p.draft ? '<span class="draft">DRAFT · not published</span><br>' : ''}<a class="chip" href="/blog/" style="${esc(s.style)}"><i></i>${esc(s.tag)}</a></div>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/somesh/">Portfolio</a><span>/</span><a href="/somesh/writing/">Writing</a><span>/</span><span>${esc(p.title)}</span></nav>
+<div style="margin-top:22px">${p.draft ? '<span class="draft">DRAFT · not published</span><br>' : ''}<a class="chip" href="/somesh/writing/" style="${esc(s.style)}"><i></i>${esc(s.tag)}</a></div>
 <h1 class="title">${esc(p.title)}</h1>
 <p class="dek">${esc(p.description)}</p>
 <div class="meta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time>${p.updated ? `<span>Updated <time datetime="${p.updated}">${fmtDate(p.updated)}</time></span>` : ''}<span>${p.minutes} min read</span>${p.tags.length ? `<span>${p.tags.map(esc).join(' · ')}</span>` : ''}</div>
@@ -152,8 +152,8 @@ ${related}
 </div></article></main>`;
   const url = cfg.url + '/blog/' + p.slug + '/';
   const ld = [
-    { '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, inLanguage: 'en', url, mainEntityOfPage: { '@type': 'WebPage', '@id': url }, author: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name, url: cfg.url + '/' }, publisher: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name }, keywords: p.tags.join(', '), articleSection: s.title || 'Writing', wordCount: p.words, isPartOf: { '@type': 'Blog', name: cfg.name + ': writing', url: cfg.url + '/blog/' } },
-    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: cfg.url + '/' }, { '@type': 'ListItem', position: 2, name: 'Writing', item: cfg.url + '/blog/' }, { '@type': 'ListItem', position: 3, name: p.title, item: url }] }
+    { '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, inLanguage: 'en', url, mainEntityOfPage: { '@type': 'WebPage', '@id': url }, author: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name, url: cfg.url + '/' }, publisher: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name }, keywords: p.tags.join(', '), articleSection: s.title || 'Writing', wordCount: p.words, isPartOf: { '@type': 'Blog', name: cfg.name + ': writing', url: cfg.url + '/somesh/writing/' } },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Portfolio', item: cfg.url + '/somesh/' }, { '@type': 'ListItem', position: 2, name: 'Writing', item: cfg.url + '/somesh/writing/' }, { '@type': 'ListItem', position: 3, name: p.title, item: url }] }
   ];
   if (p.faq.length) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
   return layout(cfg, { title: p.title + ' · ' + cfg.name, ogTitle: p.title, description: p.description, path: '/blog/' + p.slug + '/', body, ld, noindex: p.draft, ogType: 'article', published: p.date, modified: p.updated || p.date, progress: true });
@@ -166,11 +166,11 @@ export function blogIndex(cfg, posts) {
 <p class="lede">Backend correctness, production AI agents and building SaaS for Indian schools. Written from work I have shipped.</p>
 ${posts.length ? `<div class="list">${posts.map(p => { const s = cfg.seriesLabels[p.series] || {}; return `<a class="card" href="/blog/${p.slug}/"><div class="m"><span>${esc(s.tag || 'Writing')}</span><time datetime="${p.date}">${fmtDate(p.date)}</time><span>${p.minutes} min read</span>${p.draft ? '<span>DRAFT</span>' : ''}</div><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p></a>`; }).join('')}</div>` : '<div class="empty list">The first articles are being written. Subscribe via <a href="/rss.xml">RSS</a>, or see what is planned on the <a href="/somesh/#blog">portfolio</a>.</div>'}
 </div></section></main>`;
-  const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: cfg.name + ': writing', url: cfg.url + '/blog/', inLanguage: 'en', author: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name }, blogPost: posts.filter(p => !p.draft).map(p => ({ '@type': 'BlogPosting', headline: p.title, url: cfg.url + '/blog/' + p.slug + '/', datePublished: p.date })) }];
-  return layout(cfg, { title: 'Writing · ' + cfg.name, description: 'Notes from production by ' + cfg.name + ': backend correctness in Spring Boot, production AI agents and RAG, and building SaaS for Indian schools.', path: '/blog/', body, ld, noindex: !posts.some(p => !p.draft) });
+  const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: cfg.name + ': writing', url: cfg.url + '/somesh/writing/', inLanguage: 'en', author: { '@type': 'Person', '@id': cfg.url + '/#person', name: cfg.name }, blogPost: posts.filter(p => !p.draft).map(p => ({ '@type': 'BlogPosting', headline: p.title, url: cfg.url + '/blog/' + p.slug + '/', datePublished: p.date })) }];
+  return layout(cfg, { title: 'Writing · ' + cfg.name, description: 'Notes from production by ' + cfg.name + ': backend correctness in Spring Boot, production AI agents and RAG, and building SaaS for Indian schools.', path: '/somesh/writing/', body, ld, noindex: !posts.some(p => !p.draft) });
 }
 
 export function notFound(cfg) {
-  const body = `<main><section class="idx"><div class="wrap"><span class="chip"><i></i>404</span><h1>Page not found</h1><p class="lede">That page doesn't exist. Try <a href="/">Orbit</a>, the <a href="/somesh/">portfolio</a> or the <a href="/blog/">writing</a>.</p></div></section></main>`;
+  const body = `<main><section class="idx"><div class="wrap"><span class="chip"><i></i>404</span><h1>Page not found</h1><p class="lede">That page doesn't exist. Try <a href="/">aicoworkerr</a>, the <a href="/somesh/">portfolio</a> or the <a href="/blog/">blog</a>.</p></div></section></main>`;
   return layout(cfg, { title: 'Page not found · ' + cfg.name, description: 'Page not found.', path: '/404.html', body, noindex: true });
 }

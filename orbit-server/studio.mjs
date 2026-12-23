@@ -7,7 +7,7 @@ import { claudeJSON, hasAI, geminiSearch } from './ai.mjs';
 import { readLink } from './fetchers.mjs';
 import { fromWebSearch } from './radar.mjs';
 import { tailorFor, notify } from './agent.mjs';
-import { resumeOf } from './pipeline.mjs';
+import { resumeOf, isOwner } from './pipeline.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const clip = (s, n) => String(s || '').slice(0, n);
@@ -163,6 +163,7 @@ const run = async (fn, explain) => { try { return { status: 200, body: await fn(
 export async function studioRoute(ctx, { p, M, uid, json, explain }) {
   const { repo } = ctx;
   const limited = async () => (ctx.aiLimited ? ctx.aiLimited(uid) : false);
+  if (p === '/api/radar/doors' && M === 'GET') return { status: 200, body: { doors: (await doorsFor(ctx, uid)).map(({ id, name, url }) => ({ id, name, url })) } };
   if (p === '/api/radar/profile' && M === 'GET') return { status: 200, body: { profile: await repo.getSetting(uid, 'radar_profile', null), categories: RADAR_CATEGORIES } };
   if (p === '/api/radar/profile' && M === 'PUT') { const prof = cleanProfile(await json()); await repo.setSetting(uid, 'radar_profile', prof); return { status: 200, body: { profile: prof } }; }
   if (p === '/api/radar/profile/from-site' && M === 'POST') {
@@ -175,7 +176,7 @@ export async function studioRoute(ctx, { p, M, uid, json, explain }) {
   if (m[2] === 'intent') { const { intent } = await json(); return run(() => runIntent(ctx, uid, m[1], intent), explain); }
   if (m[2] === 'idea') return run(() => ideaStudio(ctx, uid, m[1]), explain);
   if (m[2] === 'prep') return run(() => interviewPrep(ctx, uid, m[1]), explain);
-  if (m[2] === 'reply') { const { draft } = await json(); return run(() => draftReply(ctx, uid, m[1], { draft }), explain); }
+  if (m[2] === 'reply') { const { draft, door } = await json(); return run(() => draftReply(ctx, uid, m[1], { draft, door: String(door || '') }), explain); }
   return run(() => ideaPeople(ctx, uid, m[1]), explain);
 }
 
@@ -241,19 +242,29 @@ export async function threadText(cfg, url) {
   const page = await readLink(url, { fetchImpl: cfg.fetchImpl || fetch, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost });
   return clip([page.title, page.description, page.page_text].filter(Boolean).join('\n'), 8000);
 }
-const REPLY_SCHEMA = { type: 'object', additionalProperties: false, required: ['reply', 'angle'], properties: { reply: { type: 'string' }, angle: { type: 'string' } } };
-export async function draftReply(ctx, uid, id, { draft } = {}) {
+/* Where an answer may lead, when its writer wants that: their page, or a product of theirs. It is always said openly that it is theirs. */
+export async function doorsFor(ctx, uid) {
+  const { repo, cfg } = ctx; const { productsOf } = await import('./work.mjs'); const page = await repo.getSetting(uid, 'page', null); const dom = cfg.pageDomain || 'aicoworkerr.si';
+  const own = Object.keys(cfg.pageProxy || {}); const handle = (await isOwner(repo, uid)) && own[0] ? own[0] : page?.published && page.handle;
+  return [...(handle ? [{ id: 'page', name: 'My page', url: `https://${handle}.${dom}`, what: `the personal page of the person writing, with their work` }] : []), ...(await productsOf(repo, uid)).filter((p) => p.url).map((p) => ({ id: p.id, name: p.name, url: p.url, what: `${p.what} For: ${p.who} ${p.never}` }))];
+}
+const REPLY_SCHEMA = { type: 'object', additionalProperties: false, required: ['reply', 'angle', 'door_fits', 'door_line'], properties: { reply: { type: 'string' }, angle: { type: 'string' }, door_fits: { type: 'boolean' }, door_line: { type: 'string' } } };
+export async function draftReply(ctx, uid, id, { draft, door } = {}) {
   const { repo, cfg } = ctx;
   if (!hasAI(cfg)) throw fail(501, 'This needs the AI key on the server.');
   const item = await repo.get(uid, id); if (!item?.url) throw fail(404, 'not found');
+  const way = door ? (await doorsFor(ctx, uid)).find((d) => d.id === door) : null;
   const thread = await threadText(cfg, item.url).catch(() => '') || clip(item.enrich?.caption || item.text, 3000);
   const who = (await radarFor(repo, uid)).profile || (await ctx.profileFor(uid));
   const out = await claudeJSON(cfg, {
     tier: 'main', effort: 'low', schema: REPLY_SCHEMA,
     system: `You write a reply to an online thread for ${who}. Read the whole thread first.
-Answer the person's actual question with specific, practical steps. Do not repeat what others already said; add what is missing. Sound like a helpful practitioner, not a salesperson: no pitch, no links, no "DM me". Match the place (Hacker News: terse and technical; Reddit and forums: friendly; GitHub: precise). 60-160 words.
-If they wrote a draft, improve it and keep their voice. angle: one line on why this reply stands out in the thread.`,
+Make it the easiest answer in the thread to understand. The first line is the answer itself, in one plain sentence. Then 2 to 4 short numbered steps the person can do today, each starting with a verb. Then one tiny example using their own case. Explain any technical word in a few plain words, or do not use it. Write in the language and script the person used (Hindi, Hinglish or English).
+Do not repeat what others already said; add what is missing. Sound like someone who has done this, but never invent an experience, a client or a number. No pitch, no links, no "DM me" in the reply itself. Match the place (Hacker News: terse and technical; Reddit and forums: friendly; GitHub: precise). 60-140 words.
+If they wrote a draft, improve it and keep their voice. angle: one line on why this reply stands out in the thread.
+${way ? `The writer may add one last line that points to: ${way.what} (called "${way.name}"). door_fits: true only if this person, with this problem, would be glad to know about it. door_line: that one line, honest and calm, saying openly that it is the writer's own ("I make...", "I built..."), what they would get there, and no link (it is added later). Under 30 words.` : 'door_fits: false. door_line: empty.'}`,
     content: JSON.stringify({ where: item.enrich?.radar?.where || item.source, title: item.text || item.title, thread: clip(thread, 9000), their_draft: clip(draft, 2000) }),
   });
-  return { reply: clip(out.reply, 3000), angle: clip(out.angle, 200), read_thread: thread.length > 200 };
+  const line = way && out.door_fits && clip(out.door_line, 300);
+  return { reply: clip(out.reply, 3000) + (line ? `\n\n${line} ${way.url}` : ''), angle: clip(out.angle, 200), door: line ? way.id : '', no_door: !!way && !line, read_thread: thread.length > 200 };
 }

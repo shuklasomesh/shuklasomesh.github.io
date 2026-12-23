@@ -310,7 +310,7 @@ test('items are private between accounts', async () => {
 });
 
 test('serves the app, redirects the old /desk/ address, CORS allow-list', async () => {
-  const r = await fetch(base + '/orbit/'); assert.equal(r.status, 200); assert.match(await r.text(), /<title>Orbit<\/title>/);
+  const r = await fetch(base + '/orbit/'); assert.equal(r.status, 200); assert.match(await r.text(), /<title>aicoworkerr<\/title>/);
   const d = await fetch(base + '/desk/?url=x', { redirect: 'manual' }); assert.equal(d.headers.get('location'), '/orbit/?url=x');
   assert.equal((await fetch(base + '/orbit/../server.mjs')).status, 404);
   assert.equal((await call('GET', '/api/health', undefined, null, { origin: 'https://aicoworkerr.si' })).headers.get('access-control-allow-origin'), 'https://aicoworkerr.si');

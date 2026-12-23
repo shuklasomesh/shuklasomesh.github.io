@@ -14,6 +14,11 @@ import { resumeOf, isOwner } from './pipeline.mjs';
 import { tailorResume, newVersionId } from './resume.mjs';
 import { ingestKey, queueDraft } from './gmail.mjs';
 import { sendPush, saveSubscription, vapidKeys } from './push.mjs';
+import { crewTick, crewInbound } from './crew.mjs';
+import { workTick } from './work.mjs';
+import { squadTick } from './squad.mjs';
+import { waTick } from './broadcast.mjs';
+import { atsCheck } from './ats.mjs';
 import { googleStart, googleStatus, googleDisconnect, googleSync, googleDraft, googleConnected, saveClient } from './google.mjs';
 
 const DAY = 864e5;
@@ -64,6 +69,7 @@ export async function keyedCapture(ctx, { key, type, bytes }) {
       const named = j && typeof j === 'object' && !Array.isArray(j) ? [j.text, j.url, j.input].filter((x) => x != null) : [];
       text = flatten(named.length ? named : j);
       if (j?.voice) source = 'voice';
+      if (j?.coworker) return crewInbound(ctx, uid, { coworker: j.coworker, text }); // work for one of their own coworkers
     } else if (mime === 'application/x-www-form-urlencoded') {
       const f = new URLSearchParams(raw); text = [f.get('text'), f.get('url'), f.get('input')].filter(Boolean).join('\n');
     } else text = raw;
@@ -95,7 +101,17 @@ export async function applyKit(ctx, uid, id, { jd_text, fresh } = {}) {
   let version = !fresh && !jd_text && item.kit?.resume_version ? await repo.getVersion(uid, item.kit.resume_version) : null;
   if (!version) version = await tailorFor(ctx, uid, item, jd_text);
   await repo.patchServer(uid, id, { kit: { resume_version: version.id, at: new Date().toISOString() } });
-  return { review, resume_version: version.id, label: version.label };
+  // the same rule-based check on both resumes, so "tailored" is something you can see and not a claim
+  let match = null;
+  try {
+    const en = item.enrich || {}; const jd = jd_text || [en.caption, en.page_text, en.description, item.text].filter(Boolean).join('\n\n');
+    if (jd.length >= 200) {
+      const { updated_at, starter, ...master } = await resumeOf(repo, uid); const on = (resume) => atsCheck({ resume, jd, title: review?.role || item.title });
+      const a = on(master), b = on(version.data);
+      match = { before: a.score, after: b.score, have: b.must.have.map((x) => x.skill).slice(0, 12), missing: b.must.missing.map((x) => x.skill).slice(0, 8), knockouts: b.knockouts.map((k) => k.text).slice(0, 4), fixes: b.fixes.slice(0, 4) };
+    }
+  } catch (e) { ctx.log?.('match: ' + e.message); }
+  return { review, resume_version: version.id, label: version.label, match, notes: version.notes || [] };
 }
 
 /* ---------------- follow-ups when an application goes quiet ---------------- */
@@ -209,7 +225,9 @@ export async function publishPost(ctx, uid, id, { markdown } = {}) {
   if (!cfg.githubToken) throw fail(501, 'Publishing needs a GitHub token on the server (GITHUB_TOKEN). See docs/ORBIT.md.');
   const item = await repo.get(uid, id); if (!item) throw fail(404, 'not found');
   const src = markdown || item.blog?.markdown; if (!src) throw fail(400, 'Write the draft first.');
-  const md = asPublished(src, new Date().toISOString().slice(0, 10));
+  let md = asPublished(src, new Date().toISOString().slice(0, 10));
+  // Writer works for the product blog. "for: somesh" in the draft sends the post to the portfolio instead.
+  if (!/^for:/m.test(md.split('\n---')[0])) md = md.replace(/\n---(\n|$)/, '\nfor: aicoworkerr\n---$1');
   const { fm } = checkPost(md);
   const slug = String(fm.slug || item.blog?.slug || fm.title).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
   if (!slug) throw fail(400, 'The post needs a title.');
@@ -244,6 +262,7 @@ export const COWORKERS = [
   { key: 'jobs', name: 'Orbit', role: 'Job coworker', does: 'Finds new roles every morning on company career pages, checks each one against your resume, and gets the application ready. You press Submit.' },
   { key: 'radar', name: 'Radar', role: 'Finds people and problems', does: 'Finds people online describing a problem your skills or your product can solve, and drafts a reply that helps first.' },
   { key: 'inbox', name: 'Inbox', role: 'Brief, reminders, Gmail', does: 'Your morning brief, reminders, starred Gmail turned into tasks, and follow-up drafts when an application goes quiet.' },
+  { key: 'builder', name: 'Builder', role: 'Makes first versions', does: 'Turns an idea into a page people can try, and visits the websites a reel or link talks about, so you get a decision instead of a list.' },
   { key: 'writer', name: 'Writer', role: 'Blog drafts', does: 'Drafts one blog post a week from what Radar found. You read it and publish it.' },
 ];
 const plural = (n, w) => `${n} ${n === 1 ? w : /(ch|sh|s|x)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'}`;
@@ -271,11 +290,12 @@ async function coworkerStatus(ctx, uid) {
   const act = await repo.getSetting(uid, 'activity', []);
   const last = (k) => act.find((a) => a.who === k) || null;
   const gmail = await googleConnected(ctx, uid).catch(() => false);
-  const on = { jobs: jp?.on !== false, radar: !!s.radar_auto, inbox: !!s.brief_on, writer: !!s.blog_auto };
+  const on = { jobs: jp?.on !== false, radar: !!s.radar_auto, inbox: !!s.brief_on, writer: !!s.blog_auto, builder: true };
   const note = {
     jobs: jm ? `${plural((jm.jobs || []).length, 'match')} waiting` : 'Starts tomorrow morning, or press Run now',
     radar: [rl ? `last scan read ${rl.checked} posts` : 'No scan yet', op?.offering ? `product mode: ${op.name || 'set up'}` : ''].filter(Boolean).join(' · '),
     inbox: [`brief at ${s.brief_time}`, gmail ? 'Gmail connected' : 'Gmail not connected'].join(' · '),
+    builder: 'works when you hand it something',
     writer: s.blog_autopublish ? 'publishes without asking' : 'you publish',
   };
   return COWORKERS.map((c) => ({ ...c, on: on[c.key], note: note[c.key], last: last(c.key) }));
@@ -292,7 +312,7 @@ export async function agentTick(ctx, now = new Date()) {
       const d = await userTick(ctx, uid, now);
       await logActivity(ctx.repo, uid, d.filter((x) => !x.startsWith('jobs:')), now).catch(() => {});
       out.push(...d.map((x) => uid + ':' + x));
-      if (d.some((x) => /^(radar|blog|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
+      if (d.some((x) => /^(radar|crew|blog|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
     } catch (e) { ctx.log?.(`agent ${uid}: ${e.message}`); }
   }
   return out;
@@ -317,6 +337,10 @@ async function userTick(ctx, uid, now) {
     await notify(ctx, uid, { title: b.title, body: b.body, url: '/orbit/#today', tag: 'brief' });
     return ['brief'];
   }
+  // whole jobs: carry on what was waiting, start what repeats; and a WhatsApp round that paused for Meta's daily limit
+  if (ctx.startWork) { const w = (await workTick(ctx, uid, { now, day, hm })) || (await squadTick(ctx, uid, { now, hm })) || (await waTick(ctx, uid, now)); if (w) return [w]; }
+  // the coworkers they made themselves, each on its own schedule
+  if (hasAI(cfg)) { const c = await crewTick(ctx, uid, { now, day, hm }, notify); if (c) return [c]; }
   if (await repo.getSetting(uid, 'selfcheck_request', null)) {
     await repo.setSetting(uid, 'selfcheck_request', null);
     const r = await selfCheck(ctx, uid); return ['selfcheck:' + r.results.filter((x) => !x.ok).length + ' problems'];

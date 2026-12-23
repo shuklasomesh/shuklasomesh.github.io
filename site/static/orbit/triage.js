@@ -211,7 +211,7 @@ export function triage(raw, now = new Date()) {
     const due = parseDue(own, now) ?? (pb.due == null ? null : addDays(pb.due, now));
     const plain = text.replace(URL_RE, '').trim();
     const what = remindAt ? stripRemind(plain) || plain : plain;
-    const title = url ? niceTitle(url, own) : what.split('\n')[0].slice(0, 110);
+    const title = url ? niceTitle(url, own) : (what.split('\n')[0].replace(/^(idea|note|task|todo|build)\s*[:\-]\s*(?=\S)/i, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()) || what).slice(0, 110);
     const next = remindAt ? (what.slice(0, 140) || 'Do it') : pb.next || (plain.length <= 140 ? plain : 'Do it, or give it a date');
     const tags = [...pb.tags];
     if (LEARNY.test(own) && kind !== 'learn') tags.push('learn');

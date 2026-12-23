@@ -384,7 +384,7 @@ nav.tabs .ti { display: none; } nav.tabs button[data-k="more"] { display: none; 
 :root {
   --bg: #F3F2EF; --surface: #FFFFFF; --surface-2: #F7F6F3; --ink: #15171C; --ink-2: #3D414B; --muted: #747884;
   --line: #E5E2DC; --line-strong: #D2CEC6; --accent: #2F5BEA; --accent-soft: rgba(47, 91, 234, .10);
-  --good: #12825A; --warn: #B7741A; --bad: #C23B2A;
+  --good: #12825A; --warn: #925308; --bad: #C23B2A;
   --shadow: 0 1px 2px rgba(21, 23, 28, .05), 0 6px 18px -12px rgba(21, 23, 28, .18);
   --k-job: #2F5BEA; --k-lead: #0D8A8C; --k-learn: #B0457A; --k-read: #4767B0; --k-tool: #2C8653; --k-person: #C0622D;
   --k-meeting: #5A68C8; --k-doc: #6E7A2B; --k-task: #15171C; --k-idea: #B98A12; --k-decision: #8352B4; --k-note: #747884; --k-pain: #C23B2A;
@@ -466,7 +466,7 @@ dialog { border-radius: 16px; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .45); 
 dialog h2, .sheet-title { font: 600 1.3rem/1.25 var(--f-sans); letter-spacing: -.01em; }
 .toast { border-radius: 12px; background: var(--ink); color: var(--surface); }
 .fab { background: var(--accent); box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--accent) 70%, transparent); }
-.gate-card { border-radius: 16px; box-shadow: var(--shadow); }
+.gate-card { border-radius: 16px; box-shadow: var(--shadow); transform: none; }
 
 @media (max-width: 760px) {
   .card { padding: 14px 14px 10px 16px; border-radius: 14px; }

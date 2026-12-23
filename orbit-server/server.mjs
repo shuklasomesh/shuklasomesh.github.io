@@ -34,6 +34,12 @@ import { googleCallback, googleReady } from './google.mjs';
 import { studioRoute } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
 import { jobsRoute } from './jobs.mjs';
+import { crewRoute, hireRoute } from './crew.mjs';
+import { builderRoute, serveVersion, VERSION_HEADERS } from './builder.mjs';
+import { workRoute, workTurn } from './work.mjs';
+import { labRoute } from './lab.mjs';
+import { squadRoute } from './squad.mjs';
+import { waRoute, waHook, sendBatch } from './broadcast.mjs';
 import { pageRoute, servePage, PAGE_HEADERS } from './pages.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +65,7 @@ export function createOrbit(opts = {}) {
     allowSignup: truthy(opts.allowSignup ?? env('ALLOW_SIGNUP')),
     trustProxy: truthy(opts.trustProxy ?? env('TRUST_PROXY')),
     anthropicKey: opts.anthropicKey ?? env('ANTHROPIC_API_KEY', ''),
+    ownerClaudeKey: opts.ownerClaudeKey ?? env('OWNER_ANTHROPIC_API_KEY', ''), agentModel: env('ORBIT_AGENT_MODEL', 'claude-opus-5-6'), workFor: opts.workFor ?? env('ORBIT_WORK_FOR', 'owner'), youtubeKey: opts.youtubeKey ?? env('YOUTUBE_API_KEY', ''),
     model: opts.model ?? env('ORBIT_MODEL', 'claude-opus-5-5'),
     fastModel: opts.fastModel ?? env('ORBIT_FAST_MODEL', 'claude-haiku-5-5'),
     geminiKey: opts.geminiKey ?? env('GEMINI_API_KEY', ''),
@@ -106,7 +113,9 @@ export function createOrbit(opts = {}) {
   const telegram = cfg.telegramToken && cfg.telegramOwner
     ? createTelegram({ cfg, repo, capture, ask: (q) => ask(cfg, repo, repo.firstUserId(), q), log })
     : null;
-  const agent = { cfg, repo, capture, profileFor, telegram, log, enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd), plan: (uid, id) => pipeline.runPlan(uid, id, { force: true }) };
+  // long jobs run here in the background, one step after another; the clock picks up what a restart cut off
+  let closed = false; const chain = (what, turn) => async (uid, id) => { setImmediate(async () => { try { while (!closed && (await turn(agent, uid, id))); } catch (e) { if (!closed) log(what + ': ' + e.message); } }); };
+  const agent = { cfg, repo, capture, profileFor, telegram, log, notify, startWork: chain('job', workTurn), startSend: chain('whatsapp', sendBatch), enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd), plan: (uid, id) => pipeline.runPlan(uid, id, { force: true }) };
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log });
   let agentTimer = null;
 
@@ -117,8 +126,8 @@ export function createOrbit(opts = {}) {
     try { const d = JSON.parse(Buffer.from(p, 'base64url').toString()); return d.exp > Date.now() ? d.sub : null; } catch { return null; }
   }
   const hits = new Map();
-  function limited(req, bucket, max, windowMs) {
-    const ip = (cfg.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
+  function limited(req, bucket, max, windowMs, everyone = false) {
+    const ip = everyone ? 'all' : (cfg.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
     const key = bucket + ':' + ip, now = Date.now(); let h = hits.get(key);
     if (!h || h.reset < now) { h = { n: 0, reset: now + windowMs }; hits.set(key, h); }
     h.n++;
@@ -167,6 +176,7 @@ export function createOrbit(opts = {}) {
     try {
       const pm = /^\/p\/([a-z0-9-]{1,40})\/?$/.exec(p);
       if (pm && M === 'GET') { const r = await servePage(agent, pm[1], { via: url.searchParams.get('via') || '', ua: req.headers['user-agent'] || '' }); res.writeHead(r.status, { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex' }); return res.end(r.html); }
+      if (p.startsWith('/v/') && M === 'GET') { const v = await serveVersion(agent, p); if (v) { res.writeHead(v.status, VERSION_HEADERS); return res.end(v.html); } }
       if (!p.startsWith('/api/')) {
         if (p === '/' || p.startsWith('/desk')) { res.writeHead(302, { Location: '/orbit/' + url.search }); return res.end(); }
         if (p.startsWith('/orbit') && M === 'GET') return serveStatic(res, p);
@@ -175,6 +185,12 @@ export function createOrbit(opts = {}) {
 
       if (p === '/api/health' && M === 'GET') {
         return send(res, 200, { orbit: true, desk: true, signup: cfg.allowSignup || repo.userCount() === 0, ai: hasAI(cfg), transcribe: !!cfg.geminiKey, telegram: !!telegram, reddit: !!(cfg.redditId && cfg.redditSecret), push: true, publish: !!cfg.githubToken, google: googleReady(cfg) });
+      }
+
+      if (p.startsWith('/api/wa-hook/') && (M === 'GET' || M === 'POST')) {
+        if (limited(req, 'wahook', 6000, 60 * 60_000)) return fail(res, 429, 'slow down');
+        const r = await waHook(agent, { p, M, query: url.searchParams, raw: M === 'POST' ? await readBody(req) : null, signature: req.headers['x-hub-signature-256'] });
+        if (!r) return fail(res, 404, 'not found'); res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' }); return res.end(r.text);
       }
 
       if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
@@ -217,6 +233,10 @@ export function createOrbit(opts = {}) {
         return send(res, 200, { token: signToken(u.id), email });
       }
 
+      /* anyone may draft a coworker, or ask for one to be built, before making an account */
+      const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all), notify });
+      if (hr) return send(res, hr.status, hr.body);
+
       const uid = readToken(req);
       if (!uid) return fail(res, 401, 'sign in first');
       { const ls = repo.getSetting(uid, 'last_seen', null); if (!ls || Date.now() - Date.parse(ls) > 15 * 60_000) repo.setSetting(uid, 'last_seen', new Date().toISOString()); }
@@ -231,6 +251,13 @@ export function createOrbit(opts = {}) {
       if (pr) return send(res, pr.status, pr.body);
       const jr = await jobsRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
       if (jr) return send(res, jr.status, jr.body);
+      const br = await builderRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (br) return send(res, br.status, br.body);
+      const cr = await crewRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
+      if (cr) return send(res, cr.status, cr.body);
+      const wctx = { ...agent, aiLimited: () => aiLimited() };
+      const wr = (await workRoute(wctx, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(wctx, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
+      if (wr) return send(res, wr.status, wr.body);
       const ar = await agentRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(res, ar.status, ar.body);
 
@@ -375,7 +402,7 @@ export function createOrbit(opts = {}) {
       reminders.start();
       agentTimer = setInterval(() => agentTick(agent).then((d) => d.length && log('agent: ' + d.join(', '))).catch((e) => log('agent: ' + e.message)), 5 * 60_000);
     },
-    close: () => new Promise((r) => { telegram?.stop(); reminders.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
+    close: () => new Promise((r) => { closed = true; telegram?.stop(); reminders.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
   };
 }
 

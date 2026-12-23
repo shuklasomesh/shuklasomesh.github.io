@@ -434,7 +434,7 @@ test('blog: draft from any item, edit, publish to the site through GitHub (check
   assert.match(put.url, /\/repos\/shuklasomesh\/shuklasomesh\.github\.io\/contents\/site\/posts\/stop-double-charges\.md$/);
   assert.equal(put.auth, 'Bearer github_pat_test'); assert.equal(put.body.branch, 'main'); assert.equal(put.body.sha, undefined);
   const md = Buffer.from(put.body.content, 'base64').toString();
-  assert.match(md, /^---\ntitle: How to stop double charges/); assert.match(md, /\ndraft: false\n/); assert.match(md, /One more line from me/);
+  assert.match(md, /^---\ntitle: How to stop double charges/); assert.match(md, /\ndraft: false\n/); assert.match(md, /One more line from me/); assert.match(md, /\nfor: aicoworkerr\n---\n/, "Writer posts go to the product blog");
   githubHas = true; seen.github.length = 0;
   assert.equal((await call('POST', '/api/items/idea-blog-01/publish', {})).status, 200);
   assert.equal(seen.github.find((x) => x.method === 'PUT').body.sha, 'old-sha', 'updates the same post');
@@ -859,7 +859,7 @@ test('coworkers: plain-words activity for each background run, status per cowork
   assert.deepEqual(mem.get('activity').map((x) => x.who), ['radar', 'jobs', 'inbox'], 'newest first, empty runs skipped');
   const r = await call('GET', '/api/activity');
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body.coworkers.map((c) => c.key), ['jobs', 'radar', 'inbox', 'writer']);
+  assert.deepEqual(r.body.coworkers.map((c) => c.key), ['jobs', 'radar', 'inbox', 'builder', 'writer']);
   assert.ok(r.body.coworkers.every((c) => typeof c.on === 'boolean' && c.note && c.does));
   assert.ok(Array.isArray(r.body.items));
   assert.equal((await call('GET', '/api/activity', undefined, null)).status, 401);

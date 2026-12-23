@@ -1,0 +1,29 @@
+/* Hire a coworker: shared by /hire/ and the app. Uses the page's own colours, with fallbacks. */
+.h-ask label,.hf label,.hlooks legend{display:block;font-weight:600;font-size:15px;margin:0 0 6px;color:var(--ink)}
+.h-ask>label{font:400 clamp(26px,4.4vw,36px)/1.1 "Instrument Serif",Georgia,serif;margin-bottom:12px}
+.h-ask textarea,.hf input,.hf textarea,.hf select,.givebox textarea,.dr textarea,.teach input,.topic textarea,.chg input{width:100%;box-sizing:border-box;border:1px solid var(--line-strong,var(--line2,#cfcabf));border-radius:12px;background:var(--surface,var(--card,#fff));color:var(--ink);font:400 16px/1.5 "IBM Plex Sans",system-ui,sans-serif;padding:11px 13px;min-height:46px;outline:none;resize:vertical}
+:is(.h-ask,.hf,.givebox,.dr,.teach,.topic,.chg) :is(textarea,input,select):focus{border-color:var(--accent,#2F5BEA);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#2F5BEA) 22%,transparent)}
+.h-go{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:14px}.h-note{color:var(--muted);font-size:14px}
+.h-err{color:var(--bad,#B42318);margin:10px 0 0;font-size:15px}.h-err:empty{display:none}
+.h-ex-l{margin:26px 0 8px;color:var(--muted);font-size:14px}
+.h-ex{display:flex;flex-wrap:wrap;gap:8px}.h-ex button{border:1px solid var(--line-strong,var(--line2,#cfcabf));background:var(--surface,var(--card,#fff));color:var(--ink);border-radius:999px;min-height:44px;padding:0 16px;font:500 15px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}.h-ex button:hover{border-color:var(--ink)}
+.h-wait{display:grid;justify-items:center;gap:6px;padding:30px 0;text-align:center}.h-wait .bot{width:130px}.h-wait b{font:400 28px/1.15 "Instrument Serif",Georgia,serif}
+.h-wait ol{list-style:none;margin:6px 0 0;padding:0;color:var(--muted);display:grid;gap:4px}
+.h-id{display:flex;gap:18px;align-items:center}.h-id .bot{width:112px;flex:none}.h-id h2{font:400 clamp(34px,6vw,48px)/1 "Instrument Serif",Georgia,serif;margin:0;outline:none;color:var(--ink)}.h-id p{margin:4px 0 8px;color:var(--ink-2,var(--ink2,#3D414B))}
+.h-stamp{display:inline-block;font:600 13px "IBM Plex Sans",system-ui,sans-serif;border-radius:999px;padding:4px 11px;background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}.h-stamp.part{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}.h-stamp.build{background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}
+.h-job{font-size:18px;line-height:1.5;margin:18px 0 6px;color:var(--ink)}.h-fit{margin:0 0 10px;color:var(--ink-2,var(--ink2,#3D414B))}
+.h-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:6px 28px;margin:14px 0}
+:is(.h-two,.h-try,.h-qs,.jd-card,.runs,.dk,.made,.found) :is(h3,h4){font:600 15px/1.3 "IBM Plex Sans",system-ui,sans-serif;margin:12px 0 6px;color:var(--ink)}
+ul.y,ul.n{list-style:none;margin:0;padding:0}ul.y li,ul.n li{position:relative;padding:4px 0 4px 24px;line-height:1.45;color:var(--ink-2,var(--ink2,#3D414B))}
+ul.y li::before,ul.n li::before{position:absolute;left:2px;font-weight:600}ul.y li::before{content:"✓";color:var(--good)}ul.n li::before{content:"×";color:var(--bad,#B42318)}
+.h-when{margin:12px 0;color:var(--ink-2,var(--ink2,#3D414B))}
+.h-try{border:1px solid var(--line);border-radius:16px;padding:4px 18px 16px;margin:16px 0;background:color-mix(in srgb,var(--surface,var(--card,#fff)) 70%,transparent)}.h-try h3 span{font-weight:400;color:var(--muted);margin-left:6px}
+.h-try .in,.h-try .out{white-space:pre-wrap;overflow-wrap:anywhere;border-radius:14px;padding:10px 14px;margin:0 0 8px;line-height:1.5;width:fit-content;max-width:92%}.h-try .in{background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}.h-try .out{background:var(--ink);color:var(--surface,var(--card,#fff));margin-left:auto}
+.h-qs small,.hf small{display:block;color:var(--muted);font-size:14px;margin-top:5px}
+.hf{margin:0 0 14px}.hf[hidden]{display:none}.hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:0 14px}
+.h-edit{margin:14px 0;border-top:1px solid var(--line);padding-top:6px}.h-edit summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--ink)}.h-form{padding-top:8px}
+.hlooks{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px}.hlooks legend{padding:0}
+.lk{position:relative;width:44px;height:44px;cursor:pointer}.lk input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}.lk span{position:absolute;inset:4px;border-radius:50%;background:var(--lk);border:3px solid var(--surface,var(--card,#fff));box-shadow:0 0 0 1px var(--line-strong,var(--line2,#cfcabf))}.lk input:checked+span{box-shadow:0 0 0 3px var(--ink)}.lk input:focus-visible+span{outline:3px solid var(--accent,#2F5BEA);outline-offset:4px}.lk em{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lk-ink{--lk:#2A2E37}.lk-cobalt{--lk:#2F5BEA}.lk-teal{--lk:#0F8A7E}.lk-violet{--lk:#7C3AED}.lk-coral{--lk:#D9480F}.lk-amber{--lk:#C77700}.lk-pink{--lk:#DB2777}
+.h-link{background:none;border:0;padding:0;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:4px;font:500 15px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer}
+@media (max-width:560px){.h-id{gap:12px}.h-id .bot{width:88px}.h-go .btn{flex:1 1 100%;justify-content:center}}

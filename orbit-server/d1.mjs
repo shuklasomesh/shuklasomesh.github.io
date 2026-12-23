@@ -112,7 +112,11 @@ export function makeD1Repo(DB) {
     jobPoolGet: (id) => one('SELECT * FROM job_pool WHERE id = ?', id),
     jobPoolSetText: (id, text) => run('UPDATE job_pool SET text = ? WHERE id = ?', text, id),
     jobPoolPrune: (before) => run('DELETE FROM job_pool WHERE posted_at < ?', before),
+    async settingsLike(uid, prefix) { return (await all('SELECT key, value FROM settings WHERE user_id = ? AND substr(key, 1, ?) = ?', uid, prefix.length, prefix)).map((r) => ({ key: r.key, value: JSON.parse(r.value) })); },
+    delSetting: (uid, key) => run('DELETE FROM settings WHERE user_id = ? AND key = ?', uid, key),
     async getSetting(uid, key, dflt = null) { const r = await one('SELECT value FROM settings WHERE user_id = ? AND key = ?', uid, key); return r ? JSON.parse(r.value) : dflt; },
+    /* writes only when the key is free; true for the one caller that got it */
+    async takeSetting(uid, key, value) { return (await run('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO NOTHING', uid, key, JSON.stringify(value))).meta.changes > 0; },
     setSetting: (uid, key, value) => run('INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value', uid, key, JSON.stringify(value)),
 
     async dueReminders(nowIso) {

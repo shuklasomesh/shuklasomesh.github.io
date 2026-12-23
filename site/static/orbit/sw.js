@@ -1,6 +1,6 @@
 /* Orbit service worker: makes the app installable (Android share target) and opens offline with the last shell. */
-const CACHE = 'orbit-v13';
-const SHELL = ['/orbit/', '/orbit/app.js', '/orbit/orbit.css', '/orbit/triage.js', '/orbit/resume.html', '/orbit/starter-resume.json', '/orbit/manifest.webmanifest', '/orbit/icon.svg', '/orbit/apple-touch-icon.png'];
+const CACHE = 'orbit-v16';
+const SHELL = ['/orbit/', '/orbit/app.js', '/orbit/orbit.css', '/orbit/triage.js', '/orbit/rooms.js', '/orbit/chief.js', '/orbit/recipes.js', '/orbit/squad.js', '/orbit/desk.js', '/orbit/hire.js', '/orbit/bots.js', '/orbit/rooms.css', '/orbit/chief.css', '/orbit/hire.css', '/orbit/bots.css', '/orbit/resume.html', '/orbit/starter-resume.json', '/orbit/manifest.webmanifest', '/orbit/icon.svg', '/orbit/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
@@ -13,8 +13,8 @@ self.addEventListener('fetch', (e) => {
 
 /* Push: reminders, the morning brief, ready follow-ups. Tapping opens the right place in Orbit. */
 self.addEventListener('push', (e) => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Orbit', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Orbit', { body: d.body || '', tag: d.tag || undefined, data: { url: d.url || '/orbit/' }, icon: '/orbit/icon-192.png', badge: '/orbit/icon-192.png' }));
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'aicoworkerr', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'aicoworkerr', { body: d.body || '', tag: d.tag || undefined, data: { url: d.url || '/orbit/' }, icon: '/orbit/icon-192.png', badge: '/orbit/icon-192.png' }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

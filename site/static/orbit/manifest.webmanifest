@@ -1,12 +1,12 @@
 {
-  "name": "Orbit",
-  "short_name": "Orbit",
-  "description": "Your second brain: links, reels, jobs and thoughts in; next actions out.",
+  "name": "aicoworkerr",
+  "short_name": "aicoworkerr",
+  "description": "Your AI coworkers. Share a link, a reel or an idea and the right one gets to work.",
   "start_url": "/orbit/",
   "scope": "/orbit/",
   "display": "standalone",
-  "background_color": "#F3F2EF",
-  "theme_color": "#F3F2EF",
+  "background_color": "#F4F2EE",
+  "theme_color": "#F4F2EE",
   "icons": [
     {
       "src": "/orbit/icon.svg",
@@ -48,7 +48,7 @@
       ]
     },
     {
-      "name": "Ask Orbit",
+      "name": "Ask your team",
       "short_name": "Ask",
       "url": "/orbit/?do=ask",
       "icons": [
@@ -83,5 +83,6 @@
         }
       ]
     }
-  ]
+  ],
+  "id": "/orbit/"
 }

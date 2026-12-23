@@ -44,7 +44,7 @@ Each coworker has a **name and a role**: "Orbit · Job coworker". The role says 
 | Writer | Content coworker | Live | Drafts a post a week from a real question. You publish it. |
 | Inbox | Assistant coworker | Live | Morning brief, reminders in plain words, starred Gmail turned into tasks with replies drafted. |
 | Automation coworker | Automations | Coming | Describe a repeat task in words; it builds and runs the workflow, with the same log and approvals. |
-| Marketing coworker | Marketing | Coming | Plans and drafts campaigns and posts, and finds the people to reach. |
+| Cite, Knot, Spark, Ping | Marketing: AI answers, links, ads and posts, messages | Trying out (owner only) | Share marketing with Radar, Writer and Builder and hand finished work to each other. Not a separate product: shown when someone picks "Marketing". |
 | Custom coworker | Your team's job | On request | Built for a team's own repeat work by Somesh (somesh.aicoworkerr.si). |
 
 **Your page** (`name.aicoworkerr.si`, ₹100 once) is a product feature, not a coworker. Show it on its own.
@@ -57,8 +57,11 @@ Each coworker has a **name and a role**: "Orbit · Job coworker". The role says 
 
 ## Messaging
 
-- **Heading:** Hire AI coworkers. Not another tool to learn.
-- **Sub-line:** Each coworker does one job, every day: finding jobs, finding customers, writing, running your automations. It shows what it did and asks before anything goes out.
+- **In one line:** AI coworkers that do the work and stop for your yes.
+- **Heading:** It does the work. You say yes.
+- **Small line above it:** Hire, not prompt.
+- **Sub-line:** Hire an AI coworker for the work that eats your day. It reads, writes and gets it ready. Nothing leaves until you say yes.
+- **Against the others:** a chat AI gives you text and the job is still yours; AI on autopilot acts and you find out later; ours gets it ready and waits.
 - **Primary button:** Hire your first coworker, free
 - **Proof points:**
   - Ready-made roles: nothing to build or prompt.

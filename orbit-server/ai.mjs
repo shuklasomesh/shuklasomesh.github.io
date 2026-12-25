@@ -2,8 +2,10 @@
 // resume tailoring, Ask, the radar, and turning video and voice into text.
 // If ANTHROPIC_API_KEY is ever set, the thinking parts use Claude instead and Gemini keeps the video and voice.
 
+import { outList, isOut, markOut, outUntil, canBackup, backupJSON, backupVoice, plain, fit, readJSON } from './ai-pool.mjs';
+
 export class NoAI extends Error { constructor(what) { super(what + ' is not switched on'); this.status = 501; } }
-export const hasAI = (cfg) => !!(cfg.anthropicKey || cfg.geminiKey);
+export const hasAI = (cfg) => !!(cfg.anthropicKey || cfg.museKey || cfg.geminiKey || cfg.cfAI);
 
 let AnthropicMod = null;
 async function anthropic(cfg) {
@@ -16,9 +18,44 @@ async function anthropic(cfg) {
    tier "fast" (filing links, Ask, radar) and tier "main" (job reviews, resumes, blog posts).
    Gemini: fast = newest Flash, main = newest Pro (falls back to Flash if Pro is not available on the key). */
 export async function claudeJSON(cfg, opts) {
-  if (cfg.anthropicKey) return claudeCall(cfg, opts);
-  if (cfg.geminiKey) return geminiThink(cfg, opts);
-  throw new NoAI('AI (add GEMINI_API_KEY)');
+  // A person's own Claude and Muse come first. When one is used up it rests, and the next one does the work:
+  // nobody waits, and nothing is charged, because a used-up key simply refuses.
+  const out = await outList(cfg); const more = !!(cfg.geminiKey || cfg.cfAI); let last;
+  for (const [name, on, ask] of [['claude', cfg.anthropicKey, claudeCall], ['muse', cfg.museKey && canMuse(opts), museCall]]) {
+    if (!on) continue; const id = brainId(cfg, name); if (cfg.ownBrain && isOut(out, id)) continue;
+    try { return await ask(cfg, opts); } catch (e) {
+      if (!cfg.ownBrain || e.status === 422) throw e; last = e; const rest = restOf(e); if (rest) await markOut(cfg, id, Date.now() + rest); cfg.log?.(name + ': ' + e.message);
+    }
+  }
+  if (more) return geminiThink(cfg, opts);
+  throw last || new NoAI('AI (add GEMINI_API_KEY)');
+}
+export const brainId = (cfg, name) => `${name}:${cfg.ownBrain || 'server'}`;
+const NO_CREDIT = /credit balance|billing|insufficient|quota|payment|spend/i;
+/* how long a brain rests after it said no: the credits come back monthly, so look again twice a day; a plain rush passes in a minute */
+const restOf = (e) => (e.status === 402 || (NO_CREDIT.test(e.message || '') && [400, 403, 429].includes(e.status)) ? 12 * 3600e3 : e.status === 401 || e.status === 403 ? 24 * 3600e3 : e.status === 429 ? 60e3 : 0);
+
+/* Muse, Meta's model. It speaks the common chat format. */
+const MUSE = (cfg) => cfg.museBase || 'https://api.meta.ai/v1';
+const canMuse = ({ content }) => typeof content === 'string' || content.every((b) => b.type !== 'document' || /^text/.test(b.source?.media_type || ''));
+async function museCall(cfg, { system, content, schema, effort = 'low' }) {
+  const text = typeof content === 'string' ? content : content.map((b) => b.text || '').join('\n\n');
+  const r = await fetch(MUSE(cfg) + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.museKey }, signal: AbortSignal.timeout(120_000),
+    body: JSON.stringify({ model: cfg.museModel || 'muse-spark-1.3', messages: [{ role: 'system', content: system }, { role: 'user', content: text }], reasoning_effort: effort === 'high' ? 'high' : 'low', response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: plain(schema) } } }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error('Muse: ' + String(j.error?.message || r.status).slice(0, 200)), { status: r.status });
+  return fit(readJSON(j.choices?.[0]?.message?.content), plain(schema));
+}
+/* does this key work, and is there credit on it? One word is asked, which costs next to nothing. '' = yes */
+export async function tryBrain(cfg, name, key) {
+  try {
+    if (name === 'claude') { const c = await anthropic({ ...cfg, anthropicKey: key, _claude: null }); await c.messages.create({ model: cfg.fastModel || 'claude-haiku-5-5', max_tokens: 64, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Say ok.' }] }, { maxRetries: 0 }); return ''; }
+    const r = await fetch(MUSE(cfg) + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(30_000), body: JSON.stringify({ model: cfg.museModel || 'muse-spark-1.3', messages: [{ role: 'user', content: 'Say ok.' }], reasoning_effort: 'low' }) });
+    if (r.ok) return ''; throw Object.assign(new Error(String((await r.json().catch(() => ({}))).error?.message || r.status)), { status: r.status });
+  } catch (e) {
+    const who = name === 'claude' ? 'Claude' : 'Muse'; if (e.status === 401) return `${who} does not know this key. Copy it again`;
+    if (e.status === 402 || NO_CREDIT.test(e.message || '')) return name === 'claude' ? 'The key is right, but there is no credit behind it yet. Claim the monthly credits on claude.ai first (Settings, Billing, API credits)' : 'The key is right, but there is no credit behind it';
+    return e.status ? `${who} said: ${String(e.message).slice(0, 140)}` : `${who} did not answer. Try again in a minute`;
+  }
 }
 
 async function claudeCall(cfg, { system, content, schema, effort = 'low', maxTokens = 16000, tier = 'main' }) {
@@ -118,8 +155,10 @@ const QUOTA = (e) => e?.status === 429 || /quota|rate.?limit|exceeded/i.test(e?.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function geminiJSON(cfg, parts, schema, { system, family = 'flash', thinking = 'low' } = {}) {
-  if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)');
+  if (!cfg.geminiKey && !canBackup(cfg, parts)) throw new NoAI('AI (add GEMINI_API_KEY)');
   let think = thinking; // 'low' = quick; null = the model's own (deep) thinking
+  const media = parts.some((p) => p.file_data || p.inline_data), spare = canBackup(cfg, parts);
+  const stop = Date.now() + (cfg.geminiBudget ?? (media ? 300_000 : 110_000)); // someone is waiting: after this the backup answers
   const call = async (model) => {
     const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -129,32 +168,44 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash',
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: schema, ...(think ? { thinkingConfig: { thinkingLevel: think } } : {}) },
       }),
-      signal: AbortSignal.timeout(180000),
+      signal: AbortSignal.timeout(media ? 180_000 : 90_000),
     });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 429) await markOut(cfg, model, outUntil(j)); // nobody asks this one again until it opens
     if (!r.ok) throw Object.assign(new Error('Gemini: ' + (j.error?.message || r.status)), { status: r.status, model });
     const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
     if (!text && j.candidates?.[0]?.finishReason) throw Object.assign(new Error('Gemini stopped: ' + j.candidates[0].finishReason), { status: 422, model });
     try { return JSON.parse(text); } catch { throw Object.assign(new Error('Gemini did not return valid JSON'), { status: 503, model }); }
   };
-  // Busy or out of quota: retry the same model with a short backoff, then move to the next model in the chain.
-  const chain = await geminiChain(cfg, family);
-  let last;
-  for (const model of chain) {
-    for (let attempt = 0; attempt < (cfg.geminiRetries ?? 3); attempt++) {
-      try { return await call(model); }
-      catch (e) {
-        last = e;
-        if (e.status === 400 && think && /think/i.test(e.message)) { think = null; attempt--; continue; } // an older model without thinking levels
-        if (e.status === 400 && !/model/i.test(e.message)) throw Object.assign(e, { status: 502 }); // our request is wrong: retrying will not help
-        if ([401, 403, 404, 429].includes(e.status) || (e.status === 400 && /model/i.test(e.message))) break; // not available or out of quota on this model: next one
-        if (!BUSY(e)) throw e;
-        if (attempt < (cfg.geminiRetries ?? 3) - 1) await wait((cfg.geminiBackoff ?? 1200) * (attempt + 1));
+  const backup = () => backupJSON(cfg, parts, schema, { system, tier: family === 'pro' ? 'main' : 'fast' });
+  let last = null, tried = false;
+  if (cfg.geminiKey) {
+    let chain = [];
+    try { chain = await geminiChain(cfg, family); } catch (e) { if (!spare) throw e; last = e; }
+    const out = await outList(cfg); const open = chain.filter((m) => !isOut(out, m));
+    // work nobody is waiting for (radar, drafts by the clock) leaves the good models for the person: light ones, then the backup, then the rest
+    if (cfg.background) { const lite = open.filter((m) => /lite/.test(m)); chain = [...lite, ...(spare ? ['backup'] : []), ...open.filter((m) => !lite.includes(m))]; } else chain = open;
+    // Busy: retry the same model with a short backoff. Out of quota: the next model in the chain.
+    next: for (const model of chain) {
+      if (model === 'backup') { tried = true; try { return await backup(); } catch { continue; } }
+      for (let attempt = 0; attempt < (cfg.geminiRetries ?? 3); attempt++) {
+        if (spare && !tried && Date.now() > stop) break next;
+        try { return await call(model); }
+        catch (e) {
+          last = e;
+          if (e.status === 400 && think && /think/i.test(e.message)) { think = null; attempt--; continue; } // an older model without thinking levels
+          if (e.status === 400 && !/model/i.test(e.message)) throw Object.assign(e, { status: 502 }); // our request is wrong: retrying will not help
+          if ([401, 403, 404, 429].includes(e.status) || (e.status === 400 && /model/i.test(e.message))) break; // not available or out of quota on this model: next one
+          if (/timeout|aborted/i.test(e.name + e.message)) break; // it had its time: another model may be quicker
+          if (!BUSY(e)) { if (spare && !tried) break next; throw e; }
+          if (attempt < (cfg.geminiRetries ?? 3) - 1) await wait((cfg.geminiBackoff ?? 1200) * (attempt + 1));
+        }
       }
     }
   }
-  if (QUOTA(last)) throw Object.assign(last, { status: 429, quota: true, message: 'Daily AI limit reached (free Gemini plan). Retrying later.' });
-  throw Object.assign(last || new Error('Gemini is busy'), { status: 503, message: 'Gemini is busy right now. Retrying later.' });
+  if (spare && !tried) { try { return await backup(); } catch (e) { cfg.log?.('backup AI: ' + e.message); if (!cfg.geminiKey) throw Object.assign(e, { status: 503 }); } }
+  if (!last || QUOTA(last)) throw Object.assign(last || new Error(), { status: 429, quota: true, message: 'Daily AI limit reached (free Gemini plan). Retrying later.' });
+  throw Object.assign(last, { status: 503, message: 'Gemini is busy right now. Retrying later.' });
 }
 
 /* JSON Schema (the shape the prompts use) -> the schema format Gemini accepts. */
@@ -190,19 +241,20 @@ export async function readCover(cfg, { bytes, mime = 'image/jpeg' }) {
 /* Gemini with Google Search: returns its text and the pages Google actually returned (as redirect links). */
 export async function geminiSearch(cfg, prompt) {
   if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)');
-  let last;
-  for (const model of await geminiChain(cfg, 'flash')) {
+  let last; const out = await outList(cfg);
+  for (const model of (await geminiChain(cfg, 'flash')).filter((m) => !isOut(out, m) && !isOut(out, 'search:' + m))) {
     const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } }),
       signal: AbortSignal.timeout(120000),
     });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 429) await markOut(cfg, 'search:' + model, Math.max(outUntil(j), Date.now() + 6 * 3600_000)); // searching has its own, smaller limit
     if (!r.ok) { last = new Error('Gemini search: ' + (j.error?.message || r.status)); if ([429, 403, 404, 400, 500, 503].includes(r.status)) continue; throw last; }
     const c = j.candidates?.[0] || {};
     return { text: (c.content?.parts || []).map((p) => p.text || '').join(''), chunks: (c.groundingMetadata?.groundingChunks || []).map((x) => x.web).filter((w) => w?.uri) };
   }
-  throw last || new Error('Gemini search is not available');
+  throw last || Object.assign(new Error('Google search has reached its free limit for now'), { status: 429 });
 }
 
 const MEDIA_SCHEMA = {
@@ -249,8 +301,11 @@ export async function transcribeVideo(cfg, { bytes, mime = 'video/mp4', youtubeU
 const VOICE_SCHEMA = { type: 'OBJECT', properties: { text: { type: 'STRING' }, language: { type: 'STRING' } }, required: ['text', 'language'] };
 /* A voice note -> text, exactly as said (Hindi, English or a mix). */
 export async function transcribeVoice(cfg, { bytes, mime }) {
-  return geminiJSON(cfg, [
-    { inline_data: { mime_type: mime, data: Buffer.from(bytes).toString('base64') } },
-    { text: 'Transcribe this voice note exactly as spoken. Keep the original language; write Hindi words in Latin script as the speaker would type them in Hinglish. No commentary.' },
-  ], VOICE_SCHEMA);
+  const data = Buffer.from(bytes).toString('base64');
+  try {
+    return await geminiJSON(cfg, [
+      { inline_data: { mime_type: mime, data } },
+      { text: 'Transcribe this voice note exactly as spoken. Keep the original language; write Hindi words in Latin script as the speaker would type them in Hinglish. No commentary.' },
+    ], VOICE_SCHEMA);
+  } catch (e) { if (!cfg.cfAI) throw e; try { return await backupVoice(cfg, data); } catch { throw e; } }
 }

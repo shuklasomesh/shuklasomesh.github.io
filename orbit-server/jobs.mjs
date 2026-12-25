@@ -9,7 +9,7 @@ import { decode, htmlToText } from './fetchers.mjs';
 import { atsCheck, titleFit, levelOf, resumeYears } from './ats.mjs';
 import { resumeOf } from './pipeline.mjs';
 
-const DAY = 86400e3;
+const DAY = 86400e3, KEEP_DAYS = 30;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 /* Companies whose boards answer today (checked 2026-12-11). People add more from any careers link. */
@@ -20,8 +20,11 @@ export const DEFAULT_BOARDS = [
   ['gh', 'mongodb', 'MongoDB'], ['gh', 'databricks', 'Databricks'], ['gh', 'stripe', 'Stripe'], ['gh', 'cloudflare', 'Cloudflare'], ['gh', 'gitlab', 'GitLab'],
   ['gh', 'elastic', 'Elastic'], ['gh', 'twilio', 'Twilio'], ['gh', 'coinbase', 'Coinbase'], ['gh', 'airbnb', 'Airbnb'], ['gh', 'figma', 'Figma'],
   ['ab', 'notion', 'Notion'], ['ab', 'ramp', 'Ramp'], ['gh', 'vercel', 'Vercel'], ['ab', 'supabase', 'Supabase'], ['ab', 'linear', 'Linear'],
+  // remote job sites with an open feed; each role links back to the site it came from
+  ['ww', 'remote-programming-jobs', 'We Work Remotely'], ['ww', 'remote-back-end-programming-jobs', 'We Work Remotely'], ['ww', 'remote-full-stack-programming-jobs', 'We Work Remotely'], ['rm', 'software-dev', 'Remotive'],
 ].map(([ats, slug, company]) => ({ key: `${ats}:${slug}`, company }));
-const ATS_NAME = { gh: 'Greenhouse', lv: 'Lever', ab: 'Ashby', sr: 'SmartRecruiters' };
+const ATS_NAME = { gh: 'Greenhouse', lv: 'Lever', ab: 'Ashby', sr: 'SmartRecruiters', ww: 'We Work Remotely', rm: 'Remotive' };
+const SITES = ['ww', 'rm']; // many companies on one site, so the company is read from each role
 
 /* a careers link -> which board it is */
 export function boardFromUrl(raw) {
@@ -45,6 +48,8 @@ const API = {
   lv: (s) => `https://api.lever.co/v0/postings/${s}?mode=json`,
   ab: (s) => `https://api.ashbyhq.com/posting-api/job-board/${s}`,
   sr: (s) => `https://api.smartrecruiters.com/v1/companies/${s}/postings?limit=100`,
+  ww: (s) => `https://weworkremotely.com/categories/${s}.rss`,
+  rm: (s) => `https://remotive.com/api/remote-jobs?category=${s}&limit=50`,
 };
 const iso = (v) => { const d = new Date(typeof v === 'string' && /^\d+$/.test(v) ? +v : v); return isNaN(d) ? null : d.toISOString(); };
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -69,6 +74,13 @@ function normalize(ats, slug, company, x) {
     return { id: `${board}:${x.id}`, board, company: clip(company, 80), title: clip(x.title, 160), location: loc, remote: !!x.isRemote || /remote/i.test(x.workplaceType || ''),
       url: x.jobUrl || '', apply_url: x.applyUrl || x.jobUrl || '', posted_at: iso(x.publishedAt), text: String(x.descriptionPlain || '').slice(0, 20000), listed: x.isListed !== false };
   }
+  if (ats === 'rm') {
+    const loc = clip(x.candidate_required_location, 160); return { id: `${board}:${x.id}`, board, company: clip(x.company_name, 80), title: clip(x.title, 160), location: loc ? 'Remote, ' + loc : 'Remote', remote: true, url: x.url || '', apply_url: x.url || '', posted_at: iso(x.publication_date + 'Z'), text: plain(x.description).slice(0, 12000) };
+  }
+  if (ats === 'ww') {
+    const t = (n) => decode((x.match(new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`)) || [])[1] || '').replace(/^<!\[CDATA\[|\]\]>$/g, '').trim(); const [who, ...role] = t('title').split(': '); const link = (t('link') || t('guid')).split('?')[0]; const loc = clip(t('region'), 160);
+    return { id: `${board}:${link.split('/').pop().slice(0, 120)}`, board, company: clip(role.length ? who : company, 80), title: clip(role.join(': ') || who, 160), location: loc ? 'Remote, ' + loc : 'Remote', remote: true, url: link, apply_url: link, posted_at: iso(t('pubDate')), text: plain(t('description')).slice(0, 12000) };
+  }
   // SmartRecruiters
   const loc = clip(x.location?.fullLocation || [x.location?.city, x.location?.country].filter(Boolean).join(', '), 160);
   const url = `https://jobs.smartrecruiters.com/${x.company?.identifier || slug}/${x.id}`;
@@ -79,7 +91,7 @@ function normalize(ats, slug, company, x) {
 async function getJSON(fetchImpl, url) {
   const r = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': 'Orbit job finder (+https://aicoworkerr.si/orbit/)' }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw fail(r.status, `${new URL(url).hostname} answered ${r.status}`);
-  return r.json();
+  return /\.rss$/.test(url) ? { jobs: (await r.text()).split('<item>').slice(1).filter((x) => Date.parse((x.match(/<pubDate>([^<]+)/) || [])[1]) > Date.now() - KEEP_DAYS * DAY).slice(0, 40) } : r.json();
 }
 
 export async function readBoard(key, { fetchImpl = fetch, company = '' } = {}) {
@@ -90,7 +102,7 @@ export async function readBoard(key, { fetchImpl = fetch, company = '' } = {}) {
   catch (e) { if (ats === 'lv' && e.status === 404) data = await getJSON(fetchImpl, `https://api.eu.lever.co/v0/postings/${slug}?mode=json`); else throw e; }
   const list = ats === 'lv' ? data : ats === 'sr' ? data.content : data.jobs;
   if (!Array.isArray(list)) throw fail(502, `${ATS_NAME[ats]} sent something unexpected`);
-  const name = company || (ats === 'gh' ? list[0]?.company_name : '') || slug;
+  const name = SITES.includes(ats) ? '' : company || (ats === 'gh' ? list[0]?.company_name : '') || slug;
   return list.map((x) => normalize(ats, slug, name, x)).filter((j) => j.title && j.posted_at && j.listed !== false);
 }
 
@@ -108,7 +120,7 @@ export async function readPosting(job, { fetchImpl = fetch } = {}) {
 }
 
 /* ---------------- keeping the shared pool fresh ---------------- */
-const KEEP_DAYS = 30, REFRESH_HOURS = 6;
+const REFRESH_HOURS = 6;
 function boardsFor(cfg) {
   if (cfg.jobBoards === 'off') return [];
   if (cfg.jobBoards) return String(cfg.jobBoards).split(',').map((s) => s.trim().split(':')).filter((p) => p.length >= 2).map(([a, s, ...c]) => ({ key: `${a}:${s}`, company: c.join(':') || s }));

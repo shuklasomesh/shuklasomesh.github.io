@@ -31,22 +31,26 @@ Orbit cannot create accounts or sign in for you. It does the reading and writing
 
 ### Gmail
 
-Menu → **Gmail** → **Continue with Google** → choose your account → **Allow**. Google may first say "Google hasn't verified this app": it is your own private Orbit, so tap **Advanced** → **Go to Orbit**.
+Menu → **Your accounts** → Gmail → **Connect** → choose the account → **Allow**. That is all a user ever does.
 
-- Emails you **star** or label **orbit** (last 30 days) come into Orbit every 10 minutes.
-- Email steps from plans, and follow-ups, are written straight into Gmail **Drafts**. Orbit never sends these.
-- **Outreach** is the one exception: an email goes out only when you press **Send** on that one email, within the daily cap (see [OUTREACH.md](OUTREACH.md)). Sending needs Gmail's send permission, so a Gmail connected before Outreach existed has to be connected again once.
-- Menu → Gmail → **Disconnect** removes Orbit's access at Google too.
+- Users are asked for one Gmail permission: sending (`gmail.send`). Emails their team writes have a **Send it** button, one press per email. The app cannot read their mail.
+- The owner's own account is also asked for reading and drafts. There, emails you **star** or label **orbit** come in every 10 minutes, and written emails go into **Drafts**.
+- Without Gmail, every written email has **Open as email**, which opens the person's own mail app.
+- **Forward an email**: every user has a private address (`todo+…@in.aicoworkerr.si`). What they forward to it becomes a task. It appears once `ORBIT_MAIL_DOMAIN` is set.
+- Disconnecting removes the access at Google too.
 
-**One-time setup for the button** (about 5 minutes, on a laptop). Google requires every app that reads Gmail to have its own sign-in ID, so you create it once:
+### Opening a platform for everybody (owner, once each)
 
-1. [Google Cloud → New project](https://console.cloud.google.com/projectcreate), named **Orbit**.
-2. [Enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com).
-3. [Google Auth Platform](https://console.cloud.google.com/auth/overview) → Get started: app name **Orbit**, your email, audience **External**. Then under **Audience**, press **Publish app**. In "Testing" mode, Google signs you out every 7 days.
-4. [Clients](https://console.cloud.google.com/auth/clients) → Create client → **Web application**, with the authorised redirect URI `https://orbit.orbit-server.workers.dev/api/google/callback`.
-5. In `orbit-server`, run `npx wrangler secret put GOOGLE_CLIENT_ID` and paste the Client ID. Then run `npx wrangler secret put GOOGLE_CLIENT_SECRET` and paste the secret.
+Google, GitHub, Discord and the others want every app registered once by the person who makes it. Menu → **Your accounts** → **Only you see this** lists what is open and has an **Open it** button for each. Users never see the steps, only what is ready.
 
-No Google Cloud? The Gmail screen still offers the older way: a small Apps Script that you paste at script.google.com.
+- **GitHub**: one press. GitHub makes the app itself.
+- **Gmail**: about ten minutes at Google, then its check. Redirect address: `https://api.aicoworkerr.si/api/google/callback`. Google also wants the [privacy](https://aicoworkerr.si/privacy/) and [terms](https://aicoworkerr.si/terms/) pages, the domain confirmed in Search Console, and a short video. Until it says yes, people see a warning and only 100 can connect.
+- **Forward an email**: Email Routing for `in.aicoworkerr.si` in Cloudflare with subaddressing on, one rule from `todo@in.aicoworkerr.si` to the Worker `orbit`, then `ORBIT_MAIL_DOMAIN` in `wrangler.toml`.
+- `ORBIT_GOOGLE_CHECKED=1` hides the note about Google's warning. Set `ORBIT_GOOGLE_READ=1` only after Google allowed reading for everybody; that needs a yearly security check.
+
+### Deleting an account
+
+Settings → **Delete my account**. It ends the connections and removes everything of that person. The owner's account cannot be deleted there.
 
 ### Saving from your phone without opening Orbit
 
@@ -113,7 +117,7 @@ Only **someshshukla263@gmail.com** can sign in. The first time, Orbit asks you t
 
 ## The backend: Cloudflare (live)
 
-The app is served from aicoworkerr.si (GitHub Pages). Its backend is a Cloudflare Worker at **https://orbit.orbit-server.workers.dev**, and the app finds it through `site/static/orbit/config.json`. Everything lives in `orbit-server/`:
+The app is served from aicoworkerr.si (GitHub Pages). Its backend is a Cloudflare Worker at **https://api.aicoworkerr.si** (also reachable at `orbit.orbit-server.workers.dev`), and the app finds it through `site/static/orbit/config.json`. Everything lives in `orbit-server/`:
 
 | Part | What it does |
 |---|---|

@@ -1,0 +1,58 @@
+// /privacy/ and /terms/ : what the app really does, in plain words. Google, Meta and the others want both before they open their sign-in to everybody.
+// Change the code first, then the sentence here. Never promise something the code does not do.
+import { brandPage } from './brand.mjs';
+
+const page = (cfg, o, inner) => brandPage(cfg, { ...o, body: `<article class="post"><h1>${o.h}</h1><p class="lede">${o.lede}</p><div class="prose">${inner}</div></article>` });
+const CONTACT = '<a href="/somesh/#contact">Write to Somesh</a>';
+
+export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Privacy · aicoworkerr', h: 'What we keep, and who sees it', lede: 'aicoworkerr is made and run by Somesh Shukla in India. This page says what the app stores, where it goes and how you remove it.', description: 'What aicoworkerr stores, which companies it uses, what it may do with your Gmail and other accounts, and how to delete everything.' }, `
+<h2>What the app stores</h2>
+<ul><li>Your email address, and a scrambled form of your password. The password itself is not stored.</li>
+<li>What you hand over: links, notes, voice notes as text, chats you share, your resume, and what your coworkers write for you.</li>
+<li>If you connect an account: its name, and the key that company gives us. The key is encrypted.</li>
+<li>If you forward an email to your private address: who wrote it, the subject, the date, and the first 4,000 characters. Attachments are not kept.</li>
+<li>If you check a website, with or without an account: we open its public pages the way any visitor can, and send the text of the front page to our AI to understand what it offers. That answer is kept for up to a day, longer only when nobody checks another website after it. We count how many websites are checked, not by whom. If you hand a website to your coworkers, its address and what they find stay in your account until you take it away.</li></ul>
+<p>There are no ads and no tracking scripts. Your browser remembers that you are signed in, and keeps a copy of your list so the app opens quickly.</p>
+
+<h2 id="google">Your Google account</h2>
+<p>When you connect Gmail, the app asks for one Gmail permission: sending email. With it your coworkers send the emails you press Send on, from your address. It also sees your email address, so you know which account is connected.</p>
+<p>That permission does not let the app read your mail, so it does not read it. Reading is switched on only for the maker's own account. If it is ever offered to you, Google will ask you first, and this page will say so before that.</p>
+<p>aicoworkerr's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. It is not sold, not used for ads, and not used to train AI models.</p>
+<p>To end it, open <b>Your accounts</b> in the app, choose Gmail and press Disconnect. You can also remove the app in your <a href="https://myaccount.google.com/connections" rel="noopener">Google Account</a>.</p>
+
+<h2>Your other accounts</h2>
+<p>GitHub, LinkedIn, Instagram, Threads, Bluesky, Discord, Slack and the others work the same way. You sign in on their page, they tell you what you allow, and you can end it in the app or with them. Nothing is posted or changed there without your yes. If you switch on Hands-free, your coworkers also finish the kinds of work you chose there without asking each time.</p>
+
+<h2>Who else handles it</h2>
+<ul><li><b>Cloudflare</b> runs the server and the database, and receives emails you forward. Its own AI steps in when Google's is used up.</li>
+<li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
+<li><b>Anthropic or Meta</b>, only if you connect your own Claude or Muse key.</li>
+<li><b>GitHub</b> hosts this website, and <b>Google Fonts</b> supplies its letters.</li>
+<li><b>Razorpay</b> takes the payment if you buy something. Card details go to them, not to us.</li></ul>
+<p>Somesh runs the service and its database. The page for looking after accounts shows email addresses and counts, not what people saved.</p>
+
+<h2>Removing it</h2>
+<p>You can delete any single thing in the app. To remove everything, open <b>Settings</b> and press <b>Delete my account</b>. Your list, resume, connections and pages go at once. Cloudflare's own safety copies of the database disappear within 30 days.</p>
+<p>Something you already sent or published stays where it went.</p>
+
+<h2>Questions</h2>
+<p>${CONTACT} to ask what is stored about you, to correct it, or to complain.</p>
+<p>In force since 24 December 2026.</p>`);
+
+export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · aicoworkerr', h: 'The deal', lede: 'What you can expect from aicoworkerr, and what it expects from you. By making an account you agree to this page.', description: 'The terms for using aicoworkerr: what the service does, what you may not do with it, payments, and ending your account.' }, `
+<h2>What you get</h2>
+<p>Coworkers that read, sort and write for you, run by Somesh Shukla. They are software and use AI. They can be wrong, so read what they made before you send it. The app is new. It can change, pause or lose a feature, and there is no promise that it is always up.</p>
+<h2>What stays yours</h2>
+<p>What you hand over and what is made for you is yours. You let the app store and process it so that it can do the work. The <a href="/privacy/">privacy page</a> says how.</p>
+<h2>What you are responsible for</h2>
+<ul><li>What you send, post, merge or publish, also when you let Hands-free do it.</li><li>Having the right to connect an account and to share what is in it.</li><li>Keeping your password to yourself.</li></ul>
+<h2>What is not allowed</h2>
+<ul><li>Spam, or messages to people who asked you to stop.</li><li>Pretending to be someone else, fraud, harassment, or anything against the law.</li><li>Breaking the rules of the places you connect, such as Google, GitHub, LinkedIn or WhatsApp.</li><li>Attacking the service or trying to see other people's data.</li></ul>
+<p>An account that does this can be closed.</p>
+<h2>Money</h2>
+<p>Making an account is free. If something costs money, the price is shown before you pay. ${CONTACT} if a payment went wrong.</p>
+<h2>Ending it</h2>
+<p>You can delete your account in Settings at any time.</p>
+<h2>If something goes wrong</h2>
+<p>The app is offered as it is. As far as the law allows, Somesh is not liable for losses that follow from using it. Rights that the law gives you and that cannot be signed away stay yours. Indian law applies.</p>
+<p>In force since 24 December 2026.</p>`);

@@ -1,17 +1,22 @@
 // Gmail through Google sign-in: "Connect Gmail" → choose your Google account → Allow → connected.
-// Orbit reads starred (or "orbit"-labelled) emails and writes drafts. It sends an email only when the
-// owner presses Send on one Outreach email (docs/OUTREACH.md); nothing else is ever sent.
-// Needs a Google OAuth client (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET); see docs/ORBIT.md.
+// Everybody is asked for one Gmail permission only: sending. Google lets an app offer that after a short check.
+// Reading mail and writing drafts are "restricted" at Google: a yearly paid security check for the app. So only the
+// owner is asked for those, until ORBIT_GOOGLE_READ=1 says Google has allowed them for all. Without them a draft opens
+// as a filled-in Gmail window, and mail comes in by forwarding it (mail-in.mjs).
+// An email goes out when its person presses Send, or by a Hands-free rule they switched on (free.mjs).
+// Needs one Google OAuth client for the whole app, registered once by the owner; see docs/ORBIT.md.
 import { emailItem } from './gmail.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 
 const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
-const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose', SEND_SCOPE];
+const READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', DRAFT_SCOPE = 'https://www.googleapis.com/auth/gmail.compose';
+const mayRead = async (ctx, uid) => !!ctx.cfg.googleRead || String(uid) === String(await ctx.repo.firstUserId());
+const holds = (g, scope) => !!g?.refresh_token && !g.broken && String(g.scope || '').split(/\s+/).includes(scope);
 const QUERY = '(is:starred OR label:orbit) newer_than:30d';
 const te = new TextEncoder();
 const b64u = (bytes) => { let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const fromB64u = (s) => { s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))); };
-const fail = (status, message) => Object.assign(new Error(message), { status });
+const fail = (status, message, more) => Object.assign(new Error(message), { status, ...more });
 
 export const googleReady = (cfg) => !!(cfg.googleId && cfg.googleSecret);
 /* The Google client: the server's secrets, or the one the owner saved in Orbit (Menu → Gmail). */
@@ -40,33 +45,34 @@ const redirectUri = (origin) => origin + '/api/google/callback';
 /* Step 1: where the "Connect Gmail" button sends you. state = uid + expiry, signed with the server secret. */
 export async function googleStart(ctx, uid, origin) {
   const c = await clientOf(ctx, uid);
-  if (!c) throw fail(501, 'Add the Google client first (Menu → Gmail).');
+  if (!c) throw fail(501, 'Gmail is not open yet.', { setup: true });
   const payload = b64u(te.encode(JSON.stringify({ uid, exp: Date.now() + 15 * 60_000 })));
   const state = payload + '.' + (await ctx.sign('google:' + payload));
-  const q = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri(origin), response_type: 'code', scope: SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
+  const q = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri(origin), response_type: 'code', scope: ['openid', 'email', SEND_SCOPE, ...((await mayRead(ctx, uid)) ? [READ_SCOPE, DRAFT_SCOPE] : [])].join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
   return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
 }
 
-/* Step 2: Google sends the browser back here with a code. Returns where to send the browser next. */
-export async function googleCallback(ctx, { code, state, error, origin }) {
-  const back = (ctx.cfg.portfolioUrl || 'https://aicoworkerr.si') + '/orbit/?gmail=';
-  if (error) return back + 'cancelled';
+/* Step 2: the app brings back what Google answered, together with the person's own login (connect.mjs explains why). */
+export async function googleFinish(ctx, uid, { code, state } = {}, origin) {
+  const again = (why) => fail(400, `Gmail did not connect: ${why}. Press Connect again.`);
   const [payload, sig] = String(state || '').split('.');
-  if (!payload || !sig || sig !== (await ctx.sign('google:' + payload))) return back + 'failed';
-  let st; try { st = JSON.parse(fromB64u(payload)); } catch { return back + 'failed'; }
-  if (!(st.exp > Date.now())) return back + 'expired';
-  const c = await clientOf(ctx, st.uid); if (!c) return back + 'failed';
+  if (!payload || !sig || sig !== (await ctx.sign('google:' + payload))) throw again('that sign-in did not start here');
+  const st = JSON.parse(fromB64u(payload));
+  if (String(st.uid) !== String(uid)) throw fail(403, 'That sign-in was started from another account. Press Connect again.');
+  if (!(st.exp > Date.now())) throw again('it took too long');
+  const c = await clientOf(ctx, uid); if (!c) throw fail(501, 'Gmail is not set up yet.');
   const r = await gfetch(ctx.cfg)('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code: String(code || ''), client_id: c.id, client_secret: c.secret, redirect_uri: redirectUri(origin), grant_type: 'authorization_code' }),
   });
   const t = await r.json().catch(() => ({}));
-  if (!r.ok || !t.refresh_token) { ctx.log?.('google token: ' + r.status + ' ' + (t.error || '')); return back + 'failed'; }
+  if (!r.ok || !t.refresh_token) { ctx.log?.('google token: ' + r.status + ' ' + (t.error || '')); throw again('Google said no'); }
+  if (![SEND_SCOPE, READ_SCOPE].some((x) => String(t.scope || '').split(/\s+/).includes(x))) throw again('the Gmail box was not ticked on Google\'s page');
   let email = '';
   try { email = JSON.parse(fromB64u(String(t.id_token || '').split('.')[1])).email || ''; } catch { /* not needed */ }
-  await ctx.repo.setSetting(st.uid, 'google', { refresh_token: t.refresh_token, email, scope: t.scope || '', at: new Date().toISOString() });
-  await ctx.repo.setSetting(st.uid, 'google_access', { token: t.access_token, exp: Date.now() + (t.expires_in || 3600) * 1000 - 60_000 });
-  return back + 'connected';
+  await ctx.repo.setSetting(uid, 'google', { refresh_token: t.refresh_token, email, scope: t.scope || '', at: new Date().toISOString() });
+  await ctx.repo.setSetting(uid, 'google_access', { token: t.access_token, exp: Date.now() + (t.expires_in || 3600) * 1000 - 60_000 });
+  return { ok: true, who: email };
 }
 
 async function accessToken(ctx, uid) {
@@ -97,7 +103,7 @@ const gmailApi = async (ctx, uid, path, init = {}) => {
 
 export async function googleStatus(ctx, uid) {
   const g = await ctx.repo.getSetting(uid, 'google', null);
-  return { ready: !!(await clientOf(ctx, uid)), connected: !!g?.refresh_token && !g.broken, email: g?.email || '', problem: g?.broken || '', last_sync: await ctx.repo.getSetting(uid, 'google_sync', null) };
+  return { ready: !!(await clientOf(ctx, uid)), checked: !!ctx.cfg.googleChecked, asks: (await mayRead(ctx, uid)) ? 'read' : 'send', connected: !!g?.refresh_token && !g.broken, email: g?.email || '', problem: g?.broken || '', reads: holds(g, READ_SCOPE), drafts: holds(g, DRAFT_SCOPE), sends: holds(g, SEND_SCOPE), last_sync: await ctx.repo.getSetting(uid, 'google_sync', null) };
 }
 export async function googleDisconnect(ctx, uid) {
   const g = await ctx.repo.getSetting(uid, 'google', null);
@@ -105,6 +111,9 @@ export async function googleDisconnect(ctx, uid) {
   await ctx.repo.setSetting(uid, 'google', null); await ctx.repo.setSetting(uid, 'google_access', null);
   return { ok: true };
 }
+/* may their mail be read, and may drafts be put in it? Most people allow sending only */
+export const googleReads = async (ctx, uid) => holds(await ctx.repo.getSetting(uid, 'google', null), READ_SCOPE) && !!(await clientOf(ctx, uid));
+export const googleDrafts = async (ctx, uid) => holds(await ctx.repo.getSetting(uid, 'google', null), DRAFT_SCOPE) && !!(await clientOf(ctx, uid));
 export async function googleConnected(ctx, uid) { const g = await ctx.repo.getSetting(uid, 'google', null); return !!g?.refresh_token && !g.broken && !!(await clientOf(ctx, uid)); }
 
 /* The plain-text body of a Gmail message (walks multipart parts). */
@@ -118,7 +127,7 @@ function textOf(part) {
 
 /* Pull new starred / "orbit" emails into Orbit. Up to 10 per run; each Gmail thread only once. */
 export async function googleSync(ctx, uid, { enqueue } = {}) {
-  if (!(await googleConnected(ctx, uid))) return 0;
+  if (!(await googleReads(ctx, uid))) return 0;
   const list = await gmailApi(ctx, uid, 'messages?' + new URLSearchParams({ q: QUERY, maxResults: '10' }));
   const done = new Set(await ctx.repo.getSetting(uid, 'google_seen_threads', []));
   let added = 0;
@@ -161,16 +170,21 @@ export async function googleDraft(ctx, uid, { to = '', subject = '', body = '', 
 
 /* Sending needs the gmail.send permission, which Gmail connections made before Outreach do not have. */
 export async function canSend(ctx, uid) {
-  const g = await ctx.repo.getSetting(uid, 'google', null);
-  return !!g?.refresh_token && !g.broken && String(g.scope || '').split(/\s+/).includes(SEND_SCOPE);
+  return holds(await ctx.repo.getSetting(uid, 'google', null), SEND_SCOPE);
 }
 /* Sends one email that the owner approved. A reply goes into the same thread. */
 export async function googleSend(ctx, uid, { to, subject, body, threadId = '', inReplyTo = '' }) {
-  if (!(await canSend(ctx, uid))) throw fail(409, 'Connect Gmail again to allow sending (Connections → Gmail). Until then, use Save to drafts.');
+  if (!(await canSend(ctx, uid))) throw fail(409, 'Connect Gmail again to allow sending (More → Your accounts). Until then, use Save to drafts.');
   const m = await gmailApi(ctx, uid, 'messages/send', { method: 'POST', body: JSON.stringify({ raw: rawMessage({ to, subject, body, inReplyTo }), ...(threadId ? { threadId } : {}) }) });
   let messageId = '';
-  try { const full = await gmailApi(ctx, uid, `messages/${m.id}?format=metadata&metadataHeaders=Message-ID`); messageId = (full.payload?.headers || []).find((h) => /^message-id$/i.test(h.name))?.value || ''; } catch { /* threading by threadId still works */ }
+  if (await googleReads(ctx, uid)) try { const full = await gmailApi(ctx, uid, `messages/${m.id}?format=metadata&metadataHeaders=Message-ID`); messageId = (full.payload?.headers || []).find((h) => /^message-id$/i.test(h.name))?.value || ''; } catch { /* threading by threadId still works */ }
   return { id: m.id, threadId: m.threadId, messageId };
+}
+/* Did the person write to this address themselves, and has it answered since? Only then may a follow-up go out alone. */
+export async function wroteTo(ctx, uid, to, since) {
+  if (!/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(to) || !(await googleReads(ctx, uid))) return null; const find = async (q) => (await gmailApi(ctx, uid, 'messages?' + new URLSearchParams({ q, maxResults: '3' }))).messages || [];
+  const [mine, theirs] = await Promise.all([find(`in:sent to:${to}`), find(`from:${to} after:${Math.floor(Date.parse(since) / 1000)}`)]); if (!mine.length) return null;
+  let messageId = ''; try { const m = await gmailApi(ctx, uid, `messages/${mine[0].id}?format=metadata&metadataHeaders=Message-ID`); messageId = (m.payload?.headers || []).find((h) => /^message-id$/i.test(h.name))?.value || ''; } catch { /* the thread is enough */ } return { answered: theirs.length > 0, threadId: mine[0].threadId, messageId };
 }
 /* The messages of one thread: who wrote each one, when, and a short snippet. */
 export async function googleThread(ctx, uid, threadId) {

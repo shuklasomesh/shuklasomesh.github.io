@@ -91,3 +91,11 @@ test('each link keeps only its own line as text, so one link does not colour ano
   assert.equal(r[1].text, 'https://www.instagram.com/reel/C9x/');
   assert.equal(r[1].source, 'whatsapp', 'the forward still counts as the source');
 });
+
+test('shared from LinkedIn or Instagram: the same link twice is one thing, and the title is never the app\'s own words', () => {
+  const li = triage('LinkedIn\nCheck out this post on LinkedIn: https://www.linkedin.com/posts/someone_hiring-activity-7000000000000000001-abcd?utm_source=share&utm_medium=member_android\nhttps://www.linkedin.com/posts/someone_hiring-activity-7000000000000000001-abcd?rcm=xyz', NOW);
+  assert.equal(li.length, 1); assert.equal(li[0].title, 'LinkedIn post');
+  const ig = triage('Check out this reel https://www.instagram.com/reel/C9x/?igsh=abc', NOW);
+  assert.equal(ig.length, 1); assert.equal(ig[0].title, 'Instagram reel');
+  assert.equal(extractUrls('https://youtu.be/abc?si=1 https://youtu.be/xyz?si=1').length, 2, 'two different videos stay two');
+});

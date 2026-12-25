@@ -113,4 +113,4 @@ export const ROUNDS = [
 /* after the fifth round, the fifth repeats: that is the one that never ends */
 export const roundOf = (n) => ROUNDS[Math.min(Math.max(1, n), ROUNDS.length) - 1];
 /* what someone needs done, and who on the team does it (room names of the app) */
-export const NEEDS = [['all', 'Everyone', null], ['marketing', 'Marketing', ['writer', 'radar', 'builder']], ['jobs', 'Finding a job', ['jobs', 'writer', 'inbox']], ['day', 'My day', ['inbox', 'builder']]];
+export const NEEDS = [['all', 'Everyone', null], ['marketing', 'Marketing', ['writer', 'radar', 'builder', 'mingle', 'relay']], ['money', 'Money and customers', ['penny', 'relay', 'radar']], ['tech', 'Tech work', ['patch', 'builder', 'relay']], ['jobs', 'Finding a job', ['jobs', 'writer', 'inbox']], ['day', 'My day', ['inbox', 'penny', 'relay']]];

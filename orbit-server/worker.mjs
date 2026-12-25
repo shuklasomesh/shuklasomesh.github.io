@@ -3,17 +3,30 @@
 // and a webhook for Telegram. The app itself stays on aicoworkerr.si/orbit/ and calls this.
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import { makeD1Repo } from './d1.mjs';
-import { makeSteps, resumeOf } from './pipeline.mjs';
+import { retryAt, makeSteps, resumeOf } from './pipeline.mjs';
 import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
-import { scanRadar, DEFAULT_RADAR } from './radar.mjs';
+import { runRadar, DEFAULT_RADAR } from './radar.mjs';
+import { reachRoute } from './reach.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
 import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
-import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
+import { mailRoute, mailIn } from './mail-in.mjs';
 import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
-import { googleCallback, googleReady } from './google.mjs';
-import { studioRoute, autoApplyPack, runIntent, radarFor } from './studio.mjs';
+import { googleReady } from './google.mjs';
+import { connectBack, connectRoute, bskyClient } from './connect.mjs';
+import { mingleRoute } from './mingle.mjs';
+import { relayRoute } from './relay.mjs';
+import { relayDoor } from './relay-places.mjs';
+import { pennyRoute } from './penny.mjs';
+import { patchRoute } from './patch.mjs';
+import { siteOpenRoute, siteRoute } from './site.mjs';
+import { freeRoute, tapped } from './free.mjs';
+import { toolClient } from './tools.mjs';
+import { webFile } from './relay-web.mjs';
+import { gateClass } from './relay-gate.mjs';
+import { brainKeys } from './keys.mjs';
+import { studioRoute, autoApplyPack, runIntent } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
 import { jobsRoute } from './jobs.mjs';
 import { crewRoute, hireRoute } from './crew.mjs';
@@ -30,10 +43,12 @@ function cfgFrom(env) {
   return {
     anthropicKey: env.ANTHROPIC_API_KEY || '', anthropicBase: env.ANTHROPIC_BASE_URL || '',
     model: env.ORBIT_MODEL || 'claude-opus-5-5', fastModel: env.ORBIT_FAST_MODEL || 'claude-haiku-5-5',
-    geminiKey: env.GEMINI_API_KEY || '', geminiModel: env.GEMINI_MODEL || '', geminiMainModel: env.GEMINI_MAIN_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
+    geminiKey: env.GEMINI_API_KEY || '', geminiPaid: env.ORBIT_GEMINI_PAID === '1', // set this once billing is on: Google then no longer learns from what is sent
+    geminiModel: env.GEMINI_MODEL || '', geminiMainModel: env.GEMINI_MAIN_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
+    cfAI: env.AI || null, log: console.log, // Cloudflare's own AI: takes over when the free Gemini questions are used up
     telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
     redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '', redditSkipPublic: true,
-    portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si',
+    portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si', connectOpen: env.ORBIT_CONNECT_OPEN || '', socialWait: env.ORBIT_SOCIAL_WAIT ? Number(env.ORBIT_SOCIAL_WAIT) : undefined, museModel: env.MUSE_MODEL || '',
     pageDomain: env.ORBIT_PAGE_DOMAIN || 'aicoworkerr.si',
     jobBoards: env.ORBIT_JOB_BOARDS || '', // 'off', or 'gh:slug:Company,lv:slug:Company' to replace the default list
     // ₹ to publish a page (once); Razorpay keys turn the checkout on. RAZORPAY_KEY_SECRET is a secret, never a var
@@ -41,7 +56,9 @@ function cfgFrom(env) {
     pagesLive: env.ORBIT_PAGES_LIVE === '1', // set once *.aicoworkerr.si points at this Worker
     // handles served from another site, e.g. "somesh=https://aicoworkerr.si/somesh/" (comma separated)
     pageProxy: Object.fromEntries(String(env.ORBIT_PAGE_PROXY || '').split(',').map((x) => x.trim().split('=')).filter(([h, u]) => h && /^https:\/\//.test(u || '')).map(([h, u]) => [h.toLowerCase(), u])),
-    googleId: env.GOOGLE_CLIENT_ID || '', googleSecret: env.GOOGLE_CLIENT_SECRET || '',
+    googleId: env.GOOGLE_CLIENT_ID || '', googleSecret: env.GOOGLE_CLIENT_SECRET || '', googleChecked: env.ORBIT_GOOGLE_CHECKED === '1', googleRead: env.ORBIT_GOOGLE_READ === '1', // set this once Google has allowed reading for everybody
+    mailDomain: String(env.ORBIT_MAIL_DOMAIN || '').trim(), // set this once Email Routing sends todo@<domain> here
+    apiOrigin: String(env.ORBIT_API_ORIGIN || '').replace(/\/+$/, ''), // the one address every platform sends people back to
     githubToken: env.GITHUB_TOKEN || '', githubRepo: env.GITHUB_REPO || 'shuklasomesh/shuklasomesh.github.io',
     fetchImpl: (...a) => fetch(...a), allowPrivateFetch: env.ALLOW_PRIVATE_FETCH === '1', resolveHost: null,
     // whole jobs (work.mjs): the owner's own Claude key, used for the owner's jobs only, never for other people who sign up
@@ -99,13 +116,14 @@ function setup(env) {
   if (!env.ORBIT_SECRET) throw new Error('ORBIT_SECRET is not set');
   const cfg = cfgFrom(env);
   const repo = makeD1Repo(env.DB);
-  const steps = makeSteps({ repo, cfg });
+  cfg.aiStore = { out: () => repo.aiOut(), mark: (m, until) => repo.markAiOut(m, until) };
+  const steps = makeSteps({ repo, cfg, tell: (uid, msg) => notify(agent, uid, msg) });
   const enqueue = (uid, id) => env.ENRICH.create({ params: { uid, id } });
   const profileFor = async (uid) => { const r = await repo.getResume(uid); return r?.summary ? `${r.name}, ${r.headline}. ${r.summary}` : String(uid) === String(await repo.firstUserId()) ? 'a full-stack developer (Java, Spring Boot, React, AI agents and automations) in India' : 'a person who uses Orbit to keep their links, ideas, learning and job search in one place'; };
   async function capture(uid, raw, source) {
     const out = [];
     for (const t of triage(raw)) {
-      const item = { id: crypto.randomUUID(), ...t, source: source === 'voice' || t.source === 'manual' ? source : t.source, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
+      const item = { id: crypto.randomUUID(), ...t, source: source === 'voice' || t.source === 'manual' ? source : t.source, ...(source === 'shortcut' ? { shared: true } : {}), status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
       await repo.insertServer(uid, item);
       if (item.url || (hasAI(cfg) && String(item.text || '').trim().length > 12)) await enqueue(uid, item.id);
       out.push(item);
@@ -116,6 +134,8 @@ function setup(env) {
     ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
     : null;
   const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, notify, startWork: (uid, run) => env.ENRICH.create({ params: { uid, run } }), startSend: (uid, send) => env.ENRICH.create({ params: { uid, send } }), review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: async (uid) => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000) };
+  // the open line to Discord lives in one Durable Object; waking it twice does no harm
+  agent.wakeGate = async (again) => { if (env.GATE) await env.GATE.get(env.GATE.idFromName('discord')).fetch('https://gate/' + (again ? 'again' : 'wake')).catch((e) => console.log('discord line: ' + e.message)); };
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log: console.log });
   return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders, agent };
 }
@@ -124,56 +144,78 @@ function setup(env) {
 export class EnrichFlow extends WorkflowEntrypoint {
   async run(event, step) {
     const { uid, id, run, send } = event.payload;
-    const { steps, agent, repo } = setup(this.env);
+    const { steps, agent, repo, cfg } = setup(this.env); Object.assign(cfg, await brainKeys(agent, uid).catch(() => ({}))); // this person's own Claude or Muse
     // a long job is a chain: every step runs in a fresh instance, so it never meets the limits of one run
     if (run || send) {
       const more = await step.do('do the next part', { retries: { limit: 1, delay: '20 seconds' }, timeout: '30 minutes' }, () => (run ? workTurn(agent, uid, run) : sendBatch(agent, uid, send)));
       if (more) await step.do('carry on', async () => { await (run ? agent.startWork(uid, run) : agent.startSend(uid, send)); return true; });
       return;
     }
-    const info = await step.do('read the link', () => steps.read(uid, id));
-    if (!info) return;
-    const tErr = await step.do('transcribe', { retries: { limit: 1, delay: '15 seconds' }, timeout: '6 minutes' }, () => steps.transcribe(uid, id, info));
-    const f = await step.do('file it', { retries: { limit: 1, delay: '10 seconds' }, timeout: '3 minutes' }, () => steps.file(uid, id, [...info.errors, ...tErr]));
-    const rErr = f.review
-      ? await step.do('review the job', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.review(uid, id); return []; } catch (e) { return ['Review: ' + e.message]; } })
-      : [];
-    if (f.review) await step.do('make the apply pack', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await autoApplyPack(agent, uid, id); } catch (e) { console.log('apply pack: ' + e.message); } return true; });
-    await step.do('do what they asked', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.intent && !it.studio && !it.build && !it.found) { if (['build', 'use'].includes(it.intent)) await repo.patchServer(uid, id, { enrich: { status: it.intent === 'build' ? 'making' : 'visiting' } }); try { await (it.intent === 'build' ? makeVersion(agent, uid, id) : it.intent === 'use' ? visitSites(agent, uid, id).catch(() => runIntent(agent, uid, id, 'use')) : runIntent(agent, uid, id, it.intent)); } catch (e) { console.log('intent: ' + e.message); } } return true; });
-    // a reel or tool that names websites: go and read them; a plan of links is only the fallback
-    const went = await step.do('visit the websites', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.found) return true; if (!wantsVisit(it)) return false; await repo.patchServer(uid, id, { enrich: { status: 'visiting' } }); try { await visitSites(agent, uid, id); return true; } catch (e) { console.log('visit: ' + e.message); return false; } });
-    const pErr = went ? [] : await step.do('plan the next steps', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.plan(uid, id); return []; } catch (e) { return ['Plan: ' + e.message]; } });
-    await step.do('finish', () => steps.finish(uid, id, [...info.errors, ...tErr, ...f.errors, ...rErr, ...pErr]));
+    // the free plan allows 50 outside requests in one run, so each part is a run of its own: one hungry site cannot starve the rest
+    const next = (part, more) => step.do('hand over', async () => { await this.env.ENRICH.create({ params: { uid, id, part, ...more } }); return true; });
+    const { part = 1, errors: before = [] } = event.payload;
+    if (part === 1) {
+      const info = await step.do('read the link', () => steps.read(uid, id));
+      if (!info) return;
+      const tErr = await step.do('transcribe', { retries: { limit: 1, delay: '15 seconds' }, timeout: '6 minutes' }, () => steps.transcribe(uid, id, info));
+      const f = await step.do('file it', { retries: { limit: 1, delay: '10 seconds' }, timeout: '7 minutes' }, () => steps.file(uid, id, [...info.errors, ...tErr]));
+      return void await next(f.review ? 2 : 3, { errors: [...info.errors, ...tErr, ...f.errors].slice(0, 8) });
+    }
+    if (part === 2) {
+      const rErr = await step.do('review the job', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.review(uid, id); return []; } catch (e) { return ['Review: ' + e.message]; } });
+      await step.do('make the apply pack', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await autoApplyPack(agent, uid, id); } catch (e) { console.log('apply pack: ' + e.message); } return true; });
+      return void await next(3, { errors: [...before, ...rErr] });
+    }
+    if (part === 3) {
+      await step.do('do what they asked', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.intent && !it.studio && !it.build && !it.found) { if (['build', 'use'].includes(it.intent)) await repo.patchServer(uid, id, { enrich: { status: it.intent === 'build' ? 'making' : 'visiting' } }); try { await (it.intent === 'build' ? makeVersion(agent, uid, id) : it.intent === 'use' ? visitSites(agent, uid, id).catch(() => runIntent(agent, uid, id, 'use')) : runIntent(agent, uid, id, it.intent)); } catch (e) { console.log('intent: ' + e.message); } } return true; });
+      // a reel or tool that names websites: go and read them; a plan of links is only the fallback
+      const went = await step.do('visit the websites', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { const it = await repo.get(uid, id); if (it?.found) return true; if (!wantsVisit(it)) return false; await repo.patchServer(uid, id, { enrich: { status: 'visiting' } }); try { await visitSites(agent, uid, id); return true; } catch (e) { console.log('visit: ' + e.message); return false; } });
+      return void await next(4, { errors: before, went });
+    }
+    const pErr = event.payload.went ? [] : await step.do('plan the next steps', { retries: { limit: 0, delay: '1 second' }, timeout: '5 minutes' }, async () => { try { await steps.plan(uid, id); return []; } catch (e) { return ['Plan: ' + e.message]; } });
+    await step.do('finish', () => steps.finish(uid, id, [...before, ...pErr]));
   }
 }
 
+export const DiscordGate = gateClass(setup);
+
 export default {
   async scheduled(controller, env, ctx) {
-    const { reminders, repo, enqueue, agent } = setup(env);
+    const { reminders, repo, enqueue, agent } = setup(env); agent.wait = (x) => ctx.waitUntil(x);
+    ctx.waitUntil((async () => { const { discordBusy } = await import('./relay-places.mjs'); if (await discordBusy(agent)) await agent.wakeGate(); })().catch((e) => console.log('discord line: ' + e.message)));
     ctx.waitUntil(reminders.tick().catch((e) => console.log('reminders: ' + e.message)));
     ctx.waitUntil(agentTick(agent, new Date(controller?.scheduledTime || Date.now())).then((d) => d.length && console.log('agent: ' + d.join(', '))).catch((e) => console.log('agent: ' + e.message)));
-    // items Gemini was too busy to finish get up to three more tries, spaced by the cron
+    // items the AI or a site could not finish come back when their time has come (pipeline.mjs decides when)
     ctx.waitUntil((async () => {
+      for (const r of await repo.unscheduled()) await repo.patchServer(r.user_id, r.id, { enrich: { retry_at: retryAt(JSON.parse(r.errors || '[]'), 0) && new Date().toISOString() } });
       for (const r of await repo.retryable()) {
-        await repo.patchServer(r.user_id, r.id, { enrich: { retries: (r.retries || 0) + 1, status: 'reading' } });
+        await repo.patchServer(r.user_id, r.id, { enrich: { retries: (r.retries || 0) + 1, status: 'reading', at: new Date().toISOString() } });
         await enqueue(r.user_id, r.id);
       }
     })().catch((e) => console.log('retry: ' + e.message)));
   },
 
+  /* an email somebody forwarded to their private address (mail-in.mjs) */
+  async email(message, env, ctx) {
+    const { agent, enqueue } = setup(env); agent.wait = (x) => ctx.waitUntil(x);
+    const id = await mailIn(agent, message, { enqueue }); if (id) console.log('mail in: ' + id);
+  },
+
   async fetch(req, env, ctx) {
     let app;
     try { app = setup(env); } catch (e) { return json(500, { error: e.message }); }
-    const { cfg, repo, steps, enqueue, profileFor, capture, telegram, agent } = app;
+    const { cfg, repo, steps, enqueue, profileFor, capture, telegram, agent } = app; agent.wait = (x) => ctx.waitUntil(x);
     const origin = req.headers.get('origin');
-    const cors = origin && cfg.origins.includes(origin)
+    // the person's own name (somesh.aicoworkerr.si) serves the same pages, so its request form may talk to us; nothing else may
+    const ownName = origin && /^\/api\/hire\//.test(new URL(req.url).pathname) && Object.keys(cfg.pageProxy || {}).some((h) => origin === `https://${h}.${pageDomain(cfg)}`);
+    const cors = origin && (cfg.origins.includes(origin) || ownName)
       ? { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type, x-orbit-key', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400' }
       : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const send = (status, body) => json(status, body, cors);
     const fail = (status, error) => send(status, { error });
     const aiCall = async (fn) => { try { return send(200, await fn()); } catch (e) { const x = explainAIError(e); return fail(x.status, x.error); } };
-    const url = new URL(req.url); const p = url.pathname; const M = req.method;
+    const url = new URL(req.url); const p = url.pathname; const M = req.method; const here = cfg.apiOrigin || url.origin;
     const ip = req.headers.get('cf-connecting-ip') || '?';
     try {
       /* public pages: <handle>.aicoworkerr.si, and /p/<handle> as a preview on any host */
@@ -192,6 +234,7 @@ export default {
         return new Response(M === 'HEAD' ? null : r.html, { status: r.status, headers: { ...PAGE_HEADERS, 'x-robots-tag': 'noindex' } });
       }
       if (M === 'GET' && p.startsWith('/v/')) { const v = await serveVersion(app.agent, p); if (v) return new Response(v.html, { status: v.status, headers: VERSION_HEADERS }); }
+      if (M === 'GET' && p.startsWith('/b/')) { const f = await webFile(agent, p, here); if (f) return new Response(f.body, { status: f.status, headers: f.headers }); }
       if (!p.startsWith('/api/')) return Response.redirect(cfg.portfolioUrl + '/orbit/', 302);
 
       if (p === '/api/health' && M === 'GET') {
@@ -216,24 +259,26 @@ export default {
         return r ? new Response(r.text, { status: r.status, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' } }) : fail(404, 'not found');
       }
 
-      /* the Gmail script: it signs with the owner's ingest key, not a login */
-      if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
-        if (await repo.limited('gmail:' + ip, 300, 60 * 60_000)) return fail(429, 'slow down');
-        const r = await gmailKeyed(repo, { path: p, method: M, key: req.headers.get('x-orbit-key'), body: M === 'POST' ? await readJson(req, 64 * 1024) : null, enqueue });
-        return send(r.status, r.body);
+      if (p === '/api/tap' && M === 'POST') { // a button on a notification: signed, for one thing, for one day
+        if (await repo.limited('tap:' + ip, 60, 60 * 60_000)) return fail(429, 'slow down');
+        try { return send(200, { said: await tapped(agent, (await readJson(req, 4096)).t) }); } catch (e) { return fail(e.status || 500, e.status ? e.message : 'That did not work. Open the app.'); }
       }
 
-      /* Google sends the browser back here after "Allow" */
-      if (p === '/api/google/callback' && M === 'GET') {
-        if (await repo.limited('google:' + ip, 30, 60 * 60_000)) return fail(429, 'slow down');
-        return Response.redirect(await googleCallback(agent, { code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), origin: url.origin }), 302);
-      }
+      /* Discord, Telegram, Slack and the chat page on somebody's website: each proves itself in its own way */
+      if (p.startsWith('/api/relay/')) { const r = await relayDoor(agent, { p, M, raw: () => readBody(req), h: (k) => req.headers.get(k) || '', query: url.searchParams, origin: here, ip }); return r ? send(r.status, r.body) : fail(404, 'not found'); }
+
+
+      /* Google, GitHub, LinkedIn and the others send the browser back here after "Allow" */
+      const home = M === 'GET' && connectBack(cfg, p, url.searchParams); if (home) return new Response(null, { status: 302, headers: { location: home, 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' } });
+      if (p === '/api/tools/client.json' && M === 'GET') return new Response(JSON.stringify(toolClient(here)), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
+      if (p === '/api/connect/bluesky/client.json' && M === 'GET') return new Response(JSON.stringify(await bskyClient(agent, here)), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
 
       /* Shortcuts, Siri and anything else that holds the owner's key: save without opening the app */
-      if (p === '/api/in' && M === 'POST') {
+      const inKey = /^\/api\/in(?:\/(ok_[0-9a-f]{48}))?$/.exec(p); // the key in the address: an iPhone shortcut then needs nothing else
+      if (inKey && M === 'POST') {
         if (await repo.limited('in:' + ip, 120, 60 * 60_000)) return fail(429, 'slow down');
         const type = req.headers.get('content-type') || '';
-        const r = await keyedCapture(agent, { key: req.headers.get('x-orbit-key'), type, bytes: await readBody(req, /^(audio|video)\//.test(type) ? BIG_BODY : 64 * 1024) });
+        const r = await keyedCapture(agent, { key: inKey[1] || req.headers.get('x-orbit-key'), type, bytes: await readBody(req, /^(audio|video)\//.test(type) ? BIG_BODY : 64 * 1024) });
         return send(r.status, r.body);
       }
 
@@ -259,14 +304,35 @@ export default {
       /* anyone may draft a coworker, or ask for one to be built, before making an account */
       const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms), notify });
       if (hr) return send(hr.status, hr.body);
+      const so = await siteOpenRoute(agent, { p, M, json: () => readJson(req, 4 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms) }); // or have a website looked at
+      if (so) return send(so.status, so.body);
 
       const uid = await readToken(env, req, repo, cfg);
       if (!uid) return fail(401, 'sign in first');
       ctx.waitUntil((async () => { const ls = await repo.getSetting(uid, 'last_seen', null); if (!ls || Date.now() - Date.parse(ls) > 15 * 60_000) await repo.setSetting(uid, 'last_seen', new Date().toISOString()); })().catch(() => {}));
       const aiLimited = async () => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000); // others share the owner's Gemini key
 
+      Object.assign(cfg, await brainKeys(agent, uid).catch(() => ({}))); // these settings live for this one request: this person's own Claude or Muse, when they connected one
+      const cn = await connectRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024), origin: here });
+      if (cn) return send(cn.status, cn.body);
+      const ma = await mailRoute(agent, { p, M, uid });
+      if (ma) return send(ma.status, ma.body);
+      const mg = await mingleRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (mg) return send(mg.status, mg.body);
+      const rl = await relayRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
+      if (rl) return send(rl.status, rl.body);
+      const pn = await pennyRoute(agent, { p, M, uid, json: () => readJson(req, 1024 * 1024) }); // a year of chat is long, and Hindi letters take three bytes each
+      if (pn) return send(pn.status, pn.body);
+      const pt = await patchRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
+      if (pt) return send(pt.status, pt.body);
+      const st = await siteRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (st) return send(st.status, st.body);
+      const fr = await freeRoute(agent, { p, M, uid, json: () => readJson(req, 8 * 1024) });
+      if (fr) return send(fr.status, fr.body);
       const sr = await studioRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (sr) return send(sr.status, sr.body);
+      const re = await reachRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (re) return send(re.status, re.body);
       const or = await outreachRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (or) return send(or.status, or.body);
       const pr = await pageRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
@@ -275,11 +341,11 @@ export default {
       if (jr) return send(jr.status, jr.body);
       const br = await builderRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
       if (br) return send(br.status, br.body);
-      const cr = await crewRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: url.origin });
+      const cr = await crewRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (cr) return send(cr.status, cr.body);
-      const wr = (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: url.origin })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: url.origin }));
+      const wr = (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
       if (wr) return send(wr.status, wr.body);
-      const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: url.origin });
+      const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(ar.status, ar.body);
 
       /* ---- items ---- */
@@ -297,7 +363,7 @@ export default {
       }
       if (m && !m[2] && M === 'GET') { const it = await repo.get(uid, m[1]); return it ? send(200, it) : fail(404, 'not found'); }
       if (m && !m[2] && M === 'DELETE') { await repo.del(uid, m[1]); return send(200, { ok: true }); }
-      if (m && m[2] === 'enrich' && M === 'POST') { if (!(await repo.get(uid, m[1]))) return fail(404, 'not found'); await enqueue(uid, m[1]); return send(202, { ok: true }); }
+      if (m && m[2] === 'enrich' && M === 'POST') { if (!(await repo.get(uid, m[1]))) return fail(404, 'not found'); await repo.patchServer(uid, m[1], { enrich: { retries: 0, repairs: 0, status: 'reading', at: new Date().toISOString() } }); await enqueue(uid, m[1]); return send(202, { ok: true }); }
       if (m && m[2] === 'review' && M === 'POST') {
         if (await aiLimited()) return fail(429, 'AI limit reached for this hour');
         const { jd_text } = await readJson(req, 64 * 1024);
@@ -309,8 +375,6 @@ export default {
         if (!(await repo.get(uid, m[1]))) return fail(404, 'not found');
         return aiCall(async () => ({ plan: await steps.plan(uid, m[1], { force: true }) }));
       }
-      if (p === '/api/gmail/setup' && (M === 'GET' || M === 'POST')) { const r = await gmailSetup(repo, uid, url.origin, { rotate: M === 'POST' }); return send(r.status, r.body); }
-      if (p === '/api/gmail/draft' && M === 'POST') { const r = await gmailDraft(repo, uid, await readJson(req, 32 * 1024)); return send(r.status, r.body); }
 
       /* ---- search and ask ---- */
       if (p === '/api/search' && M === 'GET') {
@@ -396,9 +460,8 @@ export default {
       if (p === '/api/radar/scan' && M === 'POST') {
         if (await repo.limited('radar:' + uid, 6, 60 * 60_000)) return fail(429, 'radar limit reached for this hour');
         return aiCall(async () => {
-          const rf = await radarFor(repo, uid);
-          const r = await scanRadar({ cfg, repo, uid, profile: rf.profile || (await profileFor(uid)), settings: rf.settings });
-          return { added: r.added.length, checked: r.checked, errors: r.errors, by_source: r.bySource };
+          const r = await runRadar(agent, uid);
+          return { added: r.added.length, clients: r.clients.length, checked: r.checked, errors: r.errors, by_source: r.bySource, places: r.places };
         });
       }
 
@@ -406,7 +469,7 @@ export default {
       if (p === '/api/telegram/connect' && M === 'POST') {
         if (!telegram) return fail(501, 'set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID first');
         const s = (await hmac(env.ORBIT_SECRET, 'telegram-hook')).slice(0, 32);
-        const r = await fetch(`${cfg.telegramBase || 'https://api.telegram.org'}/bot${cfg.telegramToken}/setWebhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: `${url.origin}/api/telegram/hook/${s}`, secret_token: s, allowed_updates: ['message'] }) });
+        const r = await fetch(`${cfg.telegramBase || 'https://api.telegram.org'}/bot${cfg.telegramToken}/setWebhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: `${here}/api/telegram/hook/${s}`, secret_token: s, allowed_updates: ['message'] }) });
         const j = await r.json();
         return j.ok ? send(200, { ok: true }) : fail(502, 'Telegram said: ' + (j.description || r.status));
       }

@@ -98,7 +98,7 @@ before(async () => {
     anthropicKey: 'test', geminiKey: 'test', geminiBase: fakeBase,
     telegramToken: 'TOKEN', telegramOwner: '777', telegramBase: fakeBase,
     fetchImpl: fakeFetch, allowPrivateFetch: true,
-    extra: { hnBase: fakeBase, redditPublicBase: fakeBase, stackBase: fakeBase, devBase: fakeBase, bskyBase: fakeBase, githubApiBase: fakeBase, lobstersBase: fakeBase },
+    extra: { hnBase: fakeBase, redditPublicBase: fakeBase, stackBase: fakeBase, devBase: fakeBase, bskyBase: fakeBase, githubApiBase: fakeBase, lobstersBase: fakeBase, freelancerBase: fakeBase, boards: [] },
   });
   base = await listen(orbit.server);
 });
@@ -317,6 +317,13 @@ test('serves the app, redirects the old /desk/ address, CORS allow-list', async 
   assert.equal((await call('GET', '/api/health', undefined, null, { origin: 'https://evil.example' })).headers.get('access-control-allow-origin'), null);
 });
 
+test('Patch and Penny work on the Node server too', async () => {
+  const j = await call('POST', '/api/patch', { ask: 'Check my website: example.com' }); assert.equal(j.status, 200, JSON.stringify(j.body)); assert.equal(j.body.job.state, 'working'); const s = await call('POST', `/api/patch/${j.body.job.id}/step`, {}); assert.equal(s.status, 200, JSON.stringify(s.body)); const r = await call('POST', `/api/patch/${j.body.job.id}/reply`, { stop: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal((await call('DELETE', '/api/patch/' + j.body.job.id)).status, 200);
+  assert.equal((await call('GET', '/api/tools')).body.tools.length > 20, true); assert.equal((await call('GET', '/api/tools/client.json', undefined, null)).body.token_endpoint_auth_method, 'none'); assert.equal((await call('GET', '/api/penny')).body.items.length, 0); assert.equal((await call('POST', '/api/penny/read', { who: 'X', messages: [] })).status, 400);
+});
+test('Hands-free works on the Node server too', async () => {
+  assert.equal((await call('GET', '/api/hands', undefined, null)).status, 401); assert.equal((await call('GET', '/api/hands')).body.on, false); const r = await call('PUT', '/api/hands', { on: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.on, true); assert.equal(r.body.merge, false); assert.equal((await call('POST', '/api/hands/abcdef12', { act: 'stop' })).status, 404); assert.equal((await call('POST', '/api/tap', { t: 'x.y' }, null)).status, 403); await call('PUT', '/api/hands', { on: false });
+});
 test('login is rate limited', async () => {
   let last;
   for (let i = 0; i < 12; i++) last = await call('POST', '/api/login', { email: 'me@example.com', password: 'nope-' + i + '-nope' }, null);

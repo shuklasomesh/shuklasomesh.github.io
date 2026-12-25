@@ -253,14 +253,15 @@ export async function hireRoute(ctx, { p, M, json, limit, notify, now = new Date
     if (!contactOk(contact)) return { status: 400, body: { error: 'Add an email or phone number that works.' } };
     if (job.length < 8) return { status: 400, body: { error: 'Say what the coworker should do.' } };
     if (owner == null) return { status: 503, body: { error: 'Requests are not open yet.' } };
+    const build = b.from === 'build', site = b.from === 'site'; const budget = line(b?.budget, 60), when = line(b?.when, 60);
     const d = b.draft ? cleanCoworker(b.draft) : null; const who = company ? `${name}, ${company}` : name;
     await repo.insertServer(owner, {
-      id: crypto.randomUUID(), kind: 'task', source: 'hire', status: 'inbox', priority: 1, stage: null, tags: ['coworker-request'], done_steps: [], created_at: now.toISOString(),
-      title: `Coworker request: ${d?.role || 'custom'} for ${who}`.slice(0, 160), next_action: `Reply to ${name} at ${contact}`, actions: [],
-      summary: job.slice(0, 280), text: [`From: ${who}`, `Contact: ${contact}`, `Job: ${job}`, note && `Needs connecting: ${note}`, d && `Draft: ${d.name}, ${d.role}. ${d.job}\n${d.does.map((x) => '- ' + x).join('\n')}`].filter(Boolean).join('\n'),
+      id: crypto.randomUUID(), kind: 'task', source: 'hire', status: 'inbox', priority: 1, stage: null, tags: [build || site ? 'client-request' : 'coworker-request'], done_steps: [], created_at: now.toISOString(),
+      title: (site ? `${who} wants their website fixed` : build ? `${who} wants something built` : `Coworker request: ${d?.role || 'custom'} for ${who}`).slice(0, 160), next_action: `Reply to ${name} at ${contact}`, actions: [],
+      summary: job.slice(0, 280), text: [`From: ${who}`, `Contact: ${contact}`, `Job: ${job}`, budget && `Budget: ${budget}`, when && `Needed: ${when}`, note && `Needs connecting: ${note}`, d && `Draft: ${d.name}, ${d.role}. ${d.job}\n${d.does.map((x) => '- ' + x).join('\n')}`].filter(Boolean).join('\n'),
     });
     await count(repo, owner, 'requests', now);
-    if (notify) await notify(ctx, owner, { title: `${who} wants a coworker`, body: job.slice(0, 140), url: '/orbit/#today', tag: 'hire' }).catch(() => {});
+    if (notify) await notify(ctx, owner, { title: `${who} wants ${site ? 'their website fixed' : build ? 'something built' : 'a coworker'}`, body: job.slice(0, 140), url: '/orbit/#today', tag: 'hire' }).catch(() => {});
     return { status: 201, body: { ok: true } };
   }
   return { status: 404, body: { error: 'not found' } };

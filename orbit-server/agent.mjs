@@ -9,17 +9,18 @@
 import { claudeJSON, hasAI, transcribeVoice, explainAIError, geminiModel } from './ai.mjs';
 import { readLink } from './fetchers.mjs';
 import { wantsPlan } from './plan.mjs';
-import { draftBlog, scanRadar } from './radar.mjs';
+import { draftBlog, runRadar } from './radar.mjs';
 import { resumeOf, isOwner } from './pipeline.mjs';
 import { tailorResume, newVersionId } from './resume.mjs';
-import { ingestKey, queueDraft } from './gmail.mjs';
+import { ingestKey } from './gmail.mjs';
 import { sendPush, saveSubscription, vapidKeys } from './push.mjs';
 import { crewTick, crewInbound } from './crew.mjs';
 import { workTick } from './work.mjs';
 import { squadTick } from './squad.mjs';
 import { waTick } from './broadcast.mjs';
 import { atsCheck } from './ats.mjs';
-import { googleStart, googleStatus, googleDisconnect, googleSync, googleDraft, googleConnected, saveClient } from './google.mjs';
+import { aloneSince, freeTick, lineUpArticle, lineUpMail, may, tapToken } from './free.mjs';
+import { googleStart, googleStatus, googleDisconnect, googleSync, googleDraft, googleDrafts, googleReads, googleSend, googleConnected, saveClient } from './google.mjs';
 
 const DAY = 864e5;
 const open = (i) => !['done', 'archived'].includes(i.status);
@@ -32,11 +33,11 @@ const addHM = (hm, min) => { const [h, m] = hm.split(':').map(Number); const t =
 const lastEvent = (i) => (i.timeline || []).reduce((a, e) => (!a || String(e.at) > String(a.at) ? e : a), null);
 
 /* ---------------- settings ---------------- */
-export const AGENT_DEFAULTS = { brief_on: true, brief_time: '09:00', tz_minutes: 330, followup_days: 5, radar_auto: true, blog_auto: true, blog_autopublish: false };
+export const AGENT_DEFAULTS = { brief_on: true, brief_time: '09:00', tz_minutes: 330, followup_days: 5, radar_auto: true, blog_auto: true, blog_autopublish: false, mingle_on: true };
 export async function agentSettings(repo, uid) { return { ...AGENT_DEFAULTS, ...(await repo.getSetting(uid, 'agent', {})) }; }
 function cleanSettings(b = {}) {
   const s = {};
-  for (const k of ['brief_on', 'radar_auto', 'blog_auto', 'blog_autopublish']) if (k in b) s[k] = !!b[k];
+  for (const k of ['brief_on', 'radar_auto', 'blog_auto', 'blog_autopublish', 'mingle_on']) if (k in b) s[k] = !!b[k];
   if (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.brief_time || ''))) s.brief_time = b.brief_time;
   if (Number.isInteger(b.tz_minutes) && Math.abs(b.tz_minutes) <= 840) s.tz_minutes = b.tz_minutes;
   if (Number.isInteger(b.followup_days) && b.followup_days >= 2 && b.followup_days <= 21) s.followup_days = b.followup_days;
@@ -46,12 +47,15 @@ function cleanSettings(b = {}) {
 /* ---------------- notifications: push to every device, and Telegram when it is set up ---------------- */
 export async function notify(ctx, uid, msg) {
   let n = 0;
+  if (msg.act && ctx.sign) msg = { ...msg, act: await Promise.all(msg.act.map(async ({ label, ...x }) => ({ label, t: await tapToken(ctx, uid, x) }))) }; else if (msg.act) msg = { ...msg, act: undefined };
   try { n += await sendPush(ctx, uid, msg); } catch (e) { ctx.log?.('push: ' + e.message); }
   if (ctx.telegram && (await isOwner(ctx.repo, uid))) { try { await ctx.telegram.send([msg.title, msg.body].filter(Boolean).join('\n')); n++; } catch (e) { ctx.log?.('telegram: ' + e.message); } }
   return n;
 }
 
 /* ---------------- save with the owner's key: iPhone Shortcuts, Siri, Back Tap, anything that can POST ---------------- */
+const TAKER = { job: 'Orbit', lead: 'Orbit', pain: 'Radar', idea: 'Builder', tool: 'Builder', learn: 'Builder', read: 'Builder' };
+const bare = (u) => { try { const x = new URL(u); return x.hostname.replace(/^(www|m)\./, '') + x.pathname.replace(/^\/reels\//, '/reel/').replace(/\/+$/, '') + (x.searchParams.get('v') || ''); } catch { return u; } };
 const flatten = (v) => (Array.isArray(v) ? v.map(flatten).join('\n') : v && typeof v === 'object' ? Object.values(v).map(flatten).join('\n') : String(v ?? ''));
 export async function keyedCapture(ctx, { key, type, bytes }) {
   const uid = key && /^ok_[0-9a-f]{48}$/.test(key) ? await ctx.repo.userByIngestKey(key) : null;
@@ -59,7 +63,7 @@ export async function keyedCapture(ctx, { key, type, bytes }) {
   const mime = String(type || '').split(';')[0].trim().toLowerCase();
   let text = '', source = 'shortcut';
   if (/^(audio|video)\//.test(mime)) {
-    if (!ctx.cfg.geminiKey) return { status: 501, body: { error: 'voice needs the Gemini key', message: 'Voice notes need the Gemini key on the server.' } };
+    if (!ctx.cfg.geminiKey && !ctx.cfg.cfAI) return { status: 501, body: { error: 'voice needs the Gemini key', message: 'Voice notes need the Gemini key on the server.' } };
     text = (await transcribeVoice(ctx.cfg, { bytes, mime: mime === 'audio/x-m4a' || mime === 'audio/m4a' ? 'audio/mp4' : mime })).text || '';
     source = 'voice';
   } else {
@@ -76,8 +80,12 @@ export async function keyedCapture(ctx, { key, type, bytes }) {
   }
   text = text.trim().slice(0, 8000);
   if (!text) return { status: 400, body: { error: 'nothing to save', message: 'Nothing came through to save.' } };
+  if (source === 'shortcut' && ctx.repo.setSetting) await ctx.repo.setSetting(uid, 'in_last', new Date().toISOString()); // the set-up screen waits for this
+  // the same reel shared twice is one thing: say so instead of saving it again
+  const had = source === 'shortcut' && /^https?:\/\/\S+$/.test(text) && ctx.repo.list ? (await ctx.repo.list(uid)).find((i) => i.url && bare(i.url) === bare(text)) : null;
+  if (had) return { status: 200, body: { ok: true, message: `Your team already has this: ${had.title}`, items: [{ id: had.id, kind: had.kind, title: had.title, next_action: had.next_action }] } };
   const made = await ctx.capture(uid, text, source);
-  const message = made.length === 1 ? `Saved to Orbit · ${made[0].kind}: ${made[0].title}` : `Saved ${made.length} things to Orbit`;
+  const message = made.length === 1 ? `${TAKER[made[0].kind] || 'Orbit'} has it: ${made[0].title}` : `Your team has ${made.length} things to work on`;
   return { status: 201, body: { ok: true, message, items: made.map(({ id, kind, title, next_action }) => ({ id, kind, title, next_action })) } };
 }
 
@@ -145,17 +153,15 @@ export async function runFollowUps(ctx, uid, now = new Date(), { limit = 3 } = {
   const { repo } = ctx;
   const s = await agentSettings(repo, uid);
   const due = followUpsDue(await repo.list(uid), now, s.followup_days).slice(0, limit);
-  const seen = await repo.getSetting(uid, 'gmail_seen', null);
-  const direct = await googleConnected(ctx, uid);
-  const gmail = direct || (!!seen && now - Date.parse(seen) < 2 * DAY);
+  const [direct, reads] = await Promise.all([googleDrafts(ctx, uid), googleReads(ctx, uid)]);
   for (const item of due) {
     const last = lastEvent(item);
     const out = await writeFollowUp(ctx, uid, item, last);
-    const to = emailOf(item);
-    if (direct) { try { await googleDraft(ctx, uid, { to, subject: out.subject, body: out.body }); } catch (e) { ctx.log?.('gmail draft: ' + e.message); await queueDraft(repo, uid, { to, subject: out.subject, body: out.body, item_id: item.id }); } }
-    else if (gmail) await queueDraft(repo, uid, { to, subject: out.subject, body: out.body, item_id: item.id });
-    await repo.patchServer(uid, item.id, { followup: { for: last.at, subject: String(out.subject).slice(0, 200), body: String(out.body).slice(0, 3000), to, drafted: gmail, at: now.toISOString() } });
-    await notify(ctx, uid, { title: `Follow-up ready: ${item.review?.role || item.title}`, body: gmail ? 'It is in your Gmail drafts. Check it and send.' : 'Open Orbit, copy it and send it.', url: `/orbit/?item=${item.id}`, tag: 'fu-' + item.id });
+    const to = emailOf(item); const goes = reads ? await lineUpMail(ctx, uid, item, last, out, to, now).catch((e) => { ctx.log?.('follow-up: ' + e.message); return null; }) : null;
+    if (goes) { await repo.patchServer(uid, item.id, { followup: { for: last.at, subject: String(out.subject).slice(0, 200), body: String(out.body).slice(0, 3000), to, drafted: false, alone: true, at: now.toISOString() } }); continue; }
+    let drafted = false; if (direct) try { await googleDraft(ctx, uid, { to, subject: out.subject, body: out.body }); drafted = true; } catch (e) { ctx.log?.('gmail draft: ' + e.message); }
+    await repo.patchServer(uid, item.id, { followup: { for: last.at, subject: String(out.subject).slice(0, 200), body: String(out.body).slice(0, 3000), to, drafted, at: now.toISOString() } });
+    await notify(ctx, uid, { title: `Follow-up ready: ${item.review?.role || item.title}`, body: drafted ? 'It is in your Gmail drafts. Check it and send.' : 'Open it, read it, press Send.', url: `/orbit/?item=${item.id}`, tag: 'fu-' + item.id });
   }
   return due.length;
 }
@@ -167,7 +173,8 @@ export async function buildBrief(ctx, uid, now = new Date()) {
   const today = live.filter((i) => i.kind !== 'pain' && !['offer', 'closed'].includes(i.stage)
       && ((i.status !== 'kept' && ((i.due && i.due <= day) || i.priority === 1)) || (i.remind_at && localDay(new Date(i.remind_at), s.tz_minutes) <= day)))
     .sort((a, b) => (a.priority || 3) - (b.priority || 3) || String(a.due || '9').localeCompare(String(b.due || '9')));
-  const follow = live.filter((i) => i.followup && lastEvent(i)?.at === i.followup.for);
+  const did = await aloneSince(ctx.repo, uid, now - DAY);
+  const follow = live.filter((i) => i.followup && !i.followup.alone && lastEvent(i)?.at === i.followup.for);
   const interviews = live.filter((i) => isJob(i) && i.stage === 'interview');
   const radar = live.filter((i) => i.kind === 'pain' && now - Date.parse(i.created_at || 0) < DAY);
   const blogs = live.filter((i) => i.blog?.status === 'draft');
@@ -182,15 +189,17 @@ export async function buildBrief(ctx, uid, now = new Date()) {
   const lines = today.slice(0, 3).map((i) => `• ${i.title}${i.next_action ? ' → ' + i.next_action : ''}`);
   return {
     at: now.toISOString(), day, title: today.length ? `Good morning. ${today.length} thing${today.length > 1 ? 's' : ''} today` : 'Good morning. A clear day',
-    body: [bits.join(' · ') || 'Nothing pressing. A good day to apply somewhere new.', ...lines].join('\n'),
-    counts: { jobs: newJobs, today: today.length, followups: follow.length, interviews: interviews.length, radar: radar.length, blogs: blogs.length, inbox },
+    body: [did.length && `Done without you: ${did.slice(0, 3).map((x) => x.text).join('; ')}${did.length > 3 ? `; and ${did.length - 3} more` : ''}`, bits.join(' · ') || 'Nothing pressing. A good day to apply somewhere new.', ...lines].filter(Boolean).join('\n'),
+    counts: { jobs: newJobs, today: today.length, followups: follow.length, interviews: interviews.length, radar: radar.length, blogs: blogs.length, inbox, alone: did.length },
     top: today.slice(0, 3).map((i) => i.id),
   };
 }
 
 /* ---------------- blog posts: draft, edit, publish to the portfolio ---------------- */
+/* the address a reader can reach this person at */
+const connectUrl = async (ctx, uid) => (await (await import('./studio.mjs')).doorsFor(ctx, uid)).find((d) => d.id === 'page')?.url || '';
 export async function writeBlog(ctx, uid, item, { instructions } = {}) {
-  const d = await draftBlog({ cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, instructions });
+  const d = await draftBlog({ cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, connect: await connectUrl(ctx, uid), choose: !item.site && (await isOwner(ctx.repo, uid)), instructions, product: item.site });
   const title = (d.markdown.match(/^title:\s*(.+)$/m) || [])[1] || item.title;
   const prev = item.blog || {};
   const blog = { status: 'draft', slug: prev.path ? prev.slug : d.slug, title, markdown: d.markdown, at: new Date().toISOString(), ...(prev.path ? { path: prev.path, url: prev.url, published_at: prev.published_at } : {}) };
@@ -219,11 +228,20 @@ export function asPublished(markdown, today) {
   return head.replace(/\n{2,}/g, '\n') + rest;
 }
 const b64utf8 = (s) => { const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
+const canPublish = async (ctx, uid) => !!ctx.cfg.githubToken || !!(await ctx.repo.getSetting(uid, 'keys', {})).github || (await import('./connect.mjs')).isConnected(ctx.repo, uid, 'github');
+export const isOwnerOf = isOwner; export const ready = async (ctx, uid) => (await isOwner(ctx.repo, uid)) && (await canPublish(ctx, uid));
+/* the way back for an article: its file leaves the site, the text stays here as a draft */
+export async function unpublish(ctx, uid, id) {
+  const { repo } = ctx; const { withKeys } = await import('./keys.mjs'); const cfg = await withKeys(ctx, uid); const item = await repo.get(uid, id); if (!(await isOwner(repo, uid)) || !cfg.githubToken || !item?.blog?.path) throw fail(409, 'This article cannot be taken down from here.');
+  const at = `https://api.github.com/repos/${cfg.githubRepo || 'shuklasomesh/shuklasomesh.github.io'}/contents/${item.blog.path}`, headers = { authorization: 'Bearer ' + cfg.githubToken, accept: 'application/vnd.github+json', 'user-agent': 'orbit', 'content-type': 'application/json' }, go = cfg.githubFetch || fetch;
+  const cur = await go(at + '?ref=main', { headers }); if (cur.status !== 404) { if (!cur.ok) throw fail(502, `GitHub said ${cur.status}.`); const r = await go(at, { method: 'DELETE', headers, body: JSON.stringify({ message: `Blog: take down ${item.blog.title}`, sha: (await cur.json()).sha, branch: 'main' }) }); if (!r.ok) throw fail(502, `GitHub refused to take it down (${r.status}).`); }
+  const { path, url, published_at, commit, auto_shared, ...blog } = item.blog; await repo.patchServer(uid, id, { blog: { ...blog, status: 'draft' } });
+}
 export async function publishPost(ctx, uid, id, { markdown } = {}) {
-  const { repo, cfg } = ctx;
+  const { repo } = ctx; const { withKeys } = await import('./keys.mjs'); const cfg = await withKeys(ctx, uid);
   if (!(await isOwner(repo, uid))) throw fail(403, "Publishing goes to the site owner's blog only. Copy the post and publish it on your own blog.");
-  if (!cfg.githubToken) throw fail(501, 'Publishing needs a GitHub token on the server (GITHUB_TOKEN). See docs/ORBIT.md.');
-  const item = await repo.get(uid, id); if (!item) throw fail(404, 'not found');
+  if (!cfg.githubToken) throw fail(501, 'Connect GitHub first. One press, then Allow.');
+  const item = await repo.get(uid, id); if (!item) throw fail(404, 'not found'); if (item.site) throw fail(409, `This article belongs on ${item.site.name}'s own website.`);
   const src = markdown || item.blog?.markdown; if (!src) throw fail(400, 'Write the draft first.');
   let md = asPublished(src, new Date().toISOString().slice(0, 10));
   // Writer works for the product blog. "for: somesh" in the draft sends the post to the portfolio instead.
@@ -246,12 +264,13 @@ export async function publishPost(ctx, uid, id, { markdown } = {}) {
   if (!put.ok) { const j = await put.json().catch(() => ({})); throw fail(502, `GitHub refused the post (${put.status}${j.message ? ': ' + j.message : ''}).`); }
   const j = await put.json();
   const fileSlug = fm.slug || path.split('/').pop().replace(/\.md$/, '');
-  const url = `${cfg.portfolioUrl || 'https://aicoworkerr.si'}/blog/${fileSlug}/`;
+  // a post for the portfolio is handed out under the portfolio's own address; it is the same page
+  const url = `${(fm.for === 'somesh' && (await connectUrl(ctx, uid))) || cfg.portfolioUrl || 'https://aicoworkerr.si'}/blog/${fileSlug}/`;
   const blog = { ...(item.blog || {}), status: 'published', markdown: md, slug: fileSlug, title: fm.title, path, url, published_at: new Date().toISOString(), commit: j.commit?.sha || null };
   await repo.patchServer(uid, id, { blog });
   return { url, blog };
 }
-const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && !i.blog)
+const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && !i.blog && i.enrich?.radar?.ask !== 'build')
   .sort((a, b) => (a.priority || 3) - (b.priority || 3) || (b.enrich?.radar?.comments || 0) - (a.enrich?.radar?.comments || 0))[0];
 
 /* ---------------- the clock: called every few minutes; does at most one heavy job per call ---------------- */
@@ -264,6 +283,10 @@ export const COWORKERS = [
   { key: 'inbox', name: 'Inbox', role: 'Brief, reminders, Gmail', does: 'Your morning brief, reminders, starred Gmail turned into tasks, and follow-up drafts when an application goes quiet.' },
   { key: 'builder', name: 'Builder', role: 'Makes first versions', does: 'Turns an idea into a page people can try, and visits the websites a reel or link talks about, so you get a decision instead of a list.' },
   { key: 'writer', name: 'Writer', role: 'Blog drafts', does: 'Drafts one blog post a week from what Radar found. You read it and publish it.' },
+  { key: 'penny', name: 'Penny', role: 'Finds money in your chats', does: 'Reads WhatsApp chats you export and finds who still owes you, who was never answered and who is due to order again.' },
+  { key: 'patch', name: 'Patch', role: 'Does your tech work', does: 'Reads your code, builds, logs and tools, finds the reason, and prepares the change for your yes.' },
+  { key: 'relay', name: 'Relay', role: 'Runs your chat bots', does: 'Answers people on Discord, Telegram, WhatsApp, Slack and your website from what you told it, and brings you what it does not know.' },
+  { key: 'mingle', name: 'Mingle', role: 'Joins conversations', does: 'Finds posts worth answering, writes the comment, and brings back what people say under your own posts. You say yes.' },
 ];
 const plural = (n, w) => `${n} ${n === 1 ? w : /(ch|sh|s|x)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'}`;
 export function describeRun(tag) {
@@ -273,8 +296,10 @@ export function describeRun(tag) {
   if (k === 'followups' && n > 0) return { who: 'inbox', text: `Drafted ${plural(n, 'follow-up')} for quiet applications`, url: '/orbit/#jobs' };
   if (k === 'gmail' && n > 0) return { who: 'inbox', text: `Saved ${plural(n, 'starred email')} as tasks`, url: '/orbit/#inbox' };
   if (k === 'radar') return { who: 'radar', text: n > 0 ? `Found ${plural(n, 'problem')} you could solve` : 'Scanned; nothing worth your time this round', url: '/orbit/#radar' };
+  if (k === 'clients') return n > 0 ? { who: 'radar', text: `Found ${n} ${n === 1 ? 'person who wants' : 'people who want'} something built`, url: '/orbit/#radar' } : null;
   if (k === 'outreach') { const r = v.split(',').filter((x) => x === 'reply').length, f = v.split(',').filter((x) => x === 'followup').length; return r || f ? { who: 'radar', text: [r && `${plural(r, 'reply')} came in`, f && `drafted ${plural(f, 'follow-up')}`].filter(Boolean).join(', ') + ' (product outreach)', url: '/orbit/#radar' } : null; }
-  if (k === 'blog') return v === 'published' ? { who: 'writer', text: 'Published a blog post', url: '/orbit/#radar' } : v === 'draft' ? { who: 'writer', text: 'Drafted a blog post for you to read', url: '/orbit/#radar' } : null;
+  if (k === 'mingle') { const f = Number((/^found=(\d+)/.exec(v) || [])[1] || 0), a = Number((/^answers=(\d+)/.exec(v) || [])[1] || 0); return v === 'sent' ? { who: 'mingle', text: 'Posted a comment you approved', url: '/orbit/#mingle' } : f ? { who: 'mingle', text: `Wrote ${plural(f, 'comment')} for you to check`, url: '/orbit/#mingle' } : a ? { who: 'mingle', text: `Wrote ${plural(a, 'answer')} for people under your posts`, url: '/orbit/#mingle' } : null; }
+  if (k === 'blog') return v === 'queued' ? { who: 'writer', text: 'Wrote an article. It goes out by itself unless you stop it', url: '/orbit/?hands=1' } : v === 'published' ? { who: 'writer', text: 'Published a blog post', url: '/orbit/#radar' } : v === 'draft' ? { who: 'writer', text: 'Drafted a blog post for you to read', url: '/orbit/#radar' } : null;
   return null;
 }
 export async function logActivity(repo, uid, tags, now = new Date()) {
@@ -289,14 +314,17 @@ async function coworkerStatus(ctx, uid) {
   const rl = await repo.getSetting(uid, 'radar_last', null); const op = await repo.getSetting(uid, 'outreach_profile', null);
   const act = await repo.getSetting(uid, 'activity', []);
   const last = (k) => act.find((a) => a.who === k) || null;
-  const gmail = await googleConnected(ctx, uid).catch(() => false);
-  const on = { jobs: jp?.on !== false, radar: !!s.radar_auto, inbox: !!s.brief_on, writer: !!s.blog_auto, builder: true };
+  const gmail = await googleConnected(ctx, uid).catch(() => false); const bots = await repo.settingsLike(uid, 'bot:');
+  const on = { jobs: jp?.on !== false, radar: !!s.radar_auto, inbox: !!s.brief_on, writer: !!s.blog_auto, builder: true, mingle: !!s.mingle_on, relay: bots.some((b) => b.value.on), penny: true, patch: true };
   const note = {
     jobs: jm ? `${plural((jm.jobs || []).length, 'match')} waiting` : 'Starts tomorrow morning, or press Run now',
     radar: [rl ? `last scan read ${rl.checked} posts` : 'No scan yet', op?.offering ? `product mode: ${op.name || 'set up'}` : ''].filter(Boolean).join(' · '),
     inbox: [`brief at ${s.brief_time}`, gmail ? 'Gmail connected' : 'Gmail not connected'].join(' · '),
     builder: 'works when you hand it something',
-    writer: s.blog_autopublish ? 'publishes without asking' : 'you publish',
+    mingle: 'you approve each comment',
+    penny: 'you press send', patch: (await may(repo, uid, 'fix')) ? 'opens pull requests by itself' : 'you say yes to each change',
+    relay: bots.length ? plural(bots.length, 'bot') : 'No bot yet',
+    writer: (await may(repo, uid, 'publish')) ? 'publishes by itself, after a pause' : 'you publish',
   };
   return COWORKERS.map((c) => ({ ...c, on: on[c.key], note: note[c.key], last: last(c.key) }));
 }
@@ -312,12 +340,13 @@ export async function agentTick(ctx, now = new Date()) {
       const d = await userTick(ctx, uid, now);
       await logActivity(ctx.repo, uid, d.filter((x) => !x.startsWith('jobs:')), now).catch(() => {});
       out.push(...d.map((x) => uid + ':' + x));
-      if (d.some((x) => /^(radar|crew|blog|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
+      if (d.some((x) => /^(radar|crew|blog|patch|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
     } catch (e) { ctx.log?.(`agent ${uid}: ${e.message}`); }
   }
   return out;
 }
 async function userTick(ctx, uid, now) {
+  ctx = await (await import('./keys.mjs')).withBrain(ctx, uid, { background: true }); // nobody is waiting: leave the best models for people who are
   const { repo, cfg } = ctx;
   const s = await agentSettings(repo, uid);
   const hm = localHM(now, s.tz_minutes), day = localDay(now, s.tz_minutes);
@@ -339,6 +368,12 @@ async function userTick(ctx, uid, now) {
   }
   // whole jobs: carry on what was waiting, start what repeats; and a WhatsApp round that paused for Meta's daily limit
   if (ctx.startWork) { const w = (await workTick(ctx, uid, { now, day, hm })) || (await squadTick(ctx, uid, { now, hm })) || (await waTick(ctx, uid, now)); if (w) return [w]; }
+  // comments that were approved go out one by one; what people said under your posts comes in
+  { const { mingleTick } = await import('./mingle.mjs'); const m = await mingleTick(ctx, uid, { now, day, hm, on: s.mingle_on }, notify).catch((e) => { ctx.log?.('mingle: ' + e.message); return ''; }); if (m) return [m]; }
+  { const f = await freeTick(ctx, uid, now).catch((e) => { ctx.log?.('hands: ' + e.message); return ''; }); if (f) return [f]; } // what may go out without a yes
+  await import('./relay.mjs').then((m) => m.relayTidy(ctx, uid, now)).catch((e) => ctx.log?.('relay: ' + e.message)); await import('./penny.mjs').then((m) => m.pennyTidy(ctx, uid, now)).catch((e) => ctx.log?.('penny: ' + e.message));
+  { const { patchTick } = await import('./patch.mjs'); if (await patchTick(ctx, uid, now, notify).catch((e) => { ctx.log?.('patch: ' + e.message); return 0; })) return ['patch']; } // a job goes on when its page is closed
+  { const { siteTick } = await import('./site.mjs'); const w = await siteTick(ctx, uid, now, notify).catch((e) => { ctx.log?.('site: ' + e.message); return ''; }); if (w) return [w]; } // their website: what was handed over goes on, and it is looked at again each week
   // the coworkers they made themselves, each on its own schedule
   if (hasAI(cfg)) { const c = await crewTick(ctx, uid, { now, day, hm }, notify); if (c) return [c]; }
   if (await repo.getSetting(uid, 'selfcheck_request', null)) {
@@ -349,7 +384,7 @@ async function userTick(ctx, uid, now) {
     await mark('repair_at', now.toISOString());
     const r = await repair(ctx, uid, now); if (r.length) return ['repair:' + r.join(',')];
   }
-  if (ago('gmail_at') >= 10 * 60_000 && (await googleConnected(ctx, uid))) {
+  if (ago('gmail_at') >= 10 * 60_000 && (await googleReads(ctx, uid))) {
     await mark('gmail_at', now.toISOString());
     const n = await googleSync(ctx, uid, { enqueue: ctx.enqueue });
     if (n) await notify(ctx, uid, { title: `${n} email${n > 1 ? 's' : ''} saved from Gmail`, body: 'Starred or labelled "orbit". Open Orbit to see the next step.', url: '/orbit/#inbox', tag: 'gmail' });
@@ -361,6 +396,10 @@ async function userTick(ctx, uid, now) {
     const d = await outreachTick(ctx, uid, now);
     if (d.length) return ['outreach:' + d.join(',')];
   }
+  if (ago('numbers_at') >= 30 * 60_000) { // posts someone follows: one count per half hour, each post once a day
+    await mark('numbers_at', now.toISOString()); const { numbersTick } = await import('./numbers.mjs'); const t = await numbersTick(ctx, uid, now); if (t) return [t];
+    const { renewThreads } = await import('./keys.mjs'); await renewThreads(ctx, uid, now).catch(() => {});
+  }
   if (hm >= '08:00' && hm <= '21:00' && ago('fu_at') >= 3 * 3600e3) {
     await mark('fu_at', now.toISOString());
     return ['followups:' + (await runFollowUps(ctx, uid, now))];
@@ -368,21 +407,30 @@ async function userTick(ctx, uid, now) {
   if (!hasAI(cfg)) return [];
   if (s.radar_auto && hm >= '07:00' && hm <= '22:00' && ago('radar_at') >= 3.5 * DAY) {
     await mark('radar_at', now.toISOString());
-    const { radarFor } = await import('./studio.mjs'); const rf = await radarFor(repo, uid);
-    const r = await scanRadar({ cfg, repo, uid, profile: rf.profile || (await ctx.profileFor(uid)), settings: rf.settings });
-    if (r.added.length) await notify(ctx, uid, { title: `Radar: ${r.added.length} problem${r.added.length > 1 ? 's' : ''} you could solve`, body: r.added.slice(0, 3).map((i) => '• ' + i.title).join('\n'), url: '/orbit/#radar', tag: 'radar' });
+    await mark('clients_at', now.toISOString());
+    const r = await runRadar(ctx, uid);
+    if (r.added.length) await notify(ctx, uid, { title: r.clients.length ? `Radar: ${r.clients.length} ${r.clients.length > 1 ? 'people want' : 'person wants'} something built` : `Radar: ${r.added.length} problem${r.added.length > 1 ? 's' : ''} you could solve`, body: r.added.slice(0, 3).map((i) => '• ' + i.title).join('\n'), url: '/orbit/#radar', tag: 'radar' });
     return ['radar:' + r.added.length];
+  }
+  // work on offer goes to whoever answers first, so those few places are read every three hours (the owner's allowance, so only for the owner)
+  if (s.radar_auto && hm >= '07:00' && hm <= '23:00' && ago('clients_at') >= 3 * 3600e3 && (await isOwner(repo, uid))) {
+    await mark('clients_at', now.toISOString());
+    try {
+      const r = await runRadar(ctx, uid, { only: 'clients' });
+      if (r.clients.length) await notify(ctx, uid, { title: `${r.clients.length} ${r.clients.length > 1 ? 'people want' : 'person wants'} something built`, body: r.clients.slice(0, 3).map((i) => `• ${i.text}${i.enrich.radar.budget ? ` (${i.enrich.radar.budget})` : ''}`).join('\n') + '\nYour answers are written.', url: '/orbit/#radar', tag: 'clients' });
+      if (r.added.length) return ['clients:' + r.clients.length];
+    } catch (e) { ctx.log?.('clients: ' + e.message); }
   }
   if (s.blog_auto && hm >= '10:00' && hm <= '22:00' && ago('blog_at') >= 7 * DAY) {
     const pick = bestPain(await repo.list(uid));
     await mark('blog_at', now.toISOString());
     if (!pick) return ['blog:none'];
     const b = await writeBlog(ctx, uid, pick);
-    if (s.blog_autopublish && cfg.githubToken) {
-      try { const r = await publishPost(ctx, uid, pick.id); await notify(ctx, uid, { title: 'Published: ' + b.title, body: r.url, url: `/orbit/?item=${pick.id}`, tag: 'blog' }); return ['blog:published']; }
-      catch (e) { ctx.log?.('auto-publish: ' + e.message); }
+    let held = ''; if ((await may(repo, uid, 'publish')) && (await ready(ctx, uid))) {
+      try { const q = await lineUpArticle(ctx, uid, pick, now); if (q && !q.held) return ['blog:queued']; held = q?.held || ''; }
+      catch (e) { ctx.log?.('article: ' + e.message); }
     }
-    await notify(ctx, uid, { title: 'Blog draft ready: ' + b.title, body: 'Read it, edit anything, then publish to your Writing page.', url: `/orbit/?item=${pick.id}&blog=1`, tag: 'blog' });
+    await notify(ctx, uid, { title: 'Blog draft ready: ' + b.title, body: held ? `Not sent by itself: ${held}` : 'Read it, edit anything, then publish to your Writing page.', url: `/orbit/?item=${pick.id}&blog=1`, tag: 'blog' });
     return ['blog:draft'];
   }
   return [];
@@ -415,8 +463,17 @@ export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   if (p === '/api/push/key' && M === 'GET') return { status: 200, body: { key: (await vapidKeys(repo, uid)).pub } };
   if (p === '/api/push/subscribe' && M === 'POST') { const b = await json(); return (await saveSubscription(repo, uid, b.subscription, b.label)) ? { status: 201, body: { ok: true } } : { status: 400, body: { error: 'that is not a push subscription Orbit can use' } }; }
   if (p === '/api/push/test' && M === 'POST') return { status: 200, body: { sent: await sendPush(ctx, uid, { title: 'Orbit is connected', body: 'Reminders, your morning brief and ready follow-ups will arrive here.', url: '/orbit/', tag: 'test' }) } };
-  if (p === '/api/capture/setup' && (M === 'GET' || M === 'POST')) return { status: 200, body: { key: await ingestKey(repo, uid, { rotate: M === 'POST' }), endpoint: origin + '/api/in' } };
-  if (p === '/api/agent/settings' && M === 'GET') return { status: 200, body: { ...(await agentSettings(repo, uid)), owner: await isOwner(repo, uid), publish: !!cfg.githubToken && (await isOwner(repo, uid)), push_devices: (await repo.getSetting(uid, 'push_subs', [])).length } };
+  if (p === '/api/capture/setup' && (M === 'GET' || M === 'POST')) {
+    const key = await ingestKey(repo, uid, { rotate: M === 'POST' }); const first = await repo.firstUserId();
+    return { status: 200, body: { key, endpoint: origin + '/api/in', address: `${origin}/api/in/${key}`, shortcut: await repo.getSetting(first, 'share_shortcut', ''), last: M === 'GET' ? await repo.getSetting(uid, 'in_last', '') : '', owner: String(first) === String(uid) } };
+  }
+  // the ready-made iPhone shortcut: the owner makes it once on an iPhone and pastes its iCloud link here; everyone else just adds it
+  if (p === '/api/capture/shortcut' && M === 'PUT') {
+    if (!(await isOwner(repo, uid))) return { status: 403, body: { error: 'owner only' } };
+    const link = String((await json()).link || '').trim(); if (link && !/^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}\/?$/i.test(link)) return { status: 400, body: { error: 'Paste the link that starts with https://www.icloud.com/shortcuts/' } };
+    await repo.setSetting(uid, 'share_shortcut', link); return { status: 200, body: { ok: true, shortcut: link } };
+  }
+  if (p === '/api/agent/settings' && M === 'GET') return { status: 200, body: { ...(await agentSettings(repo, uid)), owner: await isOwner(repo, uid), publish: (await canPublish(ctx, uid)) && (await isOwner(repo, uid)), push_devices: (await repo.getSetting(uid, 'push_subs', [])).length } };
   if (p === '/api/agent/settings' && M === 'PUT') { const s = { ...(await repo.getSetting(uid, 'agent', {})), ...cleanSettings(await json()) }; await repo.setSetting(uid, 'agent', s); return { status: 200, body: { ...AGENT_DEFAULTS, ...s } }; }
   if (p === '/api/activity' && M === 'GET') return { status: 200, body: { coworkers: await coworkerStatus(ctx, uid), items: await repo.getSetting(uid, 'activity', []) } };
   if (p === '/api/brief' && M === 'GET') return { status: 200, body: await buildBrief(ctx, uid) };
@@ -430,11 +487,27 @@ export async function agentRoute(ctx, { p, M, uid, json, origin }) {
   if (p === '/api/google/start' && M === 'POST') return run(() => googleStart(ctx, uid, origin));
   if (p === '/api/google/disconnect' && M === 'POST') return { status: 200, body: await googleDisconnect(ctx, uid) };
   if (p === '/api/google/sync' && M === 'POST') return run(async () => ({ added: await googleSync(ctx, uid, { enqueue: ctx.enqueue }) }));
-  if (p === '/api/gmail/draft' && M === 'POST' && (await googleConnected(ctx, uid))) {
-    const b = await json();
+  if (p === '/api/gmail/draft' && M === 'POST') {
+    const b = await json(); if (!(await googleDrafts(ctx, uid))) return { status: 409, body: { error: 'Drafts are not allowed for this Gmail account. Press Send instead.' } };
     if (!String(b?.subject || '').trim() && !String(b?.body || '').trim()) return { status: 400, body: { error: 'the draft is empty' } };
     return run(async () => googleDraft(ctx, uid, { to: String(b.to || '').slice(0, 200), subject: String(b.subject || '').slice(0, 200), body: String(b.body || '').slice(0, 8000) })).then((r) => (r.status === 200 ? { status: 201, body: r.body } : r));
   }
+  if (p === '/api/account' && M === 'GET') return { status: 200, body: { email: (await repo.userById(uid))?.email || '' } };
+  if (p === '/api/account/delete' && M === 'POST') return run(async () => {
+    if (await isOwner(repo, uid)) throw Object.assign(new Error('This account runs the app for everybody, so it cannot be deleted here.'), { status: 409 }); const u = await repo.userById(uid);
+    if (String((await json()).email || '').trim().toLowerCase() !== u?.email) throw Object.assign(new Error('That is not the email address of this account.'), { status: 400 });
+    // first give the keys back to the other side, as far as they answer; then everything here goes
+    const [{ disconnect }, { placesOf }, { leave }] = await Promise.all([import('./connect.mjs'), import('./relay.mjs'), import('./relay-places.mjs')]);
+    for (const x of await placesOf(repo, uid)) await leave(ctx, uid, x).catch((e) => ctx.log?.('delete, bot: ' + e.message)); for (const id of ['google', 'bluesky', 'mastodon']) await disconnect(ctx, uid, id).catch((e) => ctx.log?.('delete, account: ' + e.message));
+    await repo.delUser(uid); return { ok: true };
+  });
+  // one email the person has read and pressed Send on
+  if (p === '/api/gmail/send' && M === 'POST') return run(async () => {
+    const b = await json(); const to = String(b.to || '').trim(), subject = String(b.subject || '').replace(/\s+/g, ' ').trim().slice(0, 200), body = String(b.body || '').trim().slice(0, 8000);
+    if (!/^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/.test(to) || to.length > 200) throw Object.assign(new Error('Add the email address first.'), { status: 400 }); if (!subject || !body) throw Object.assign(new Error('The email needs a subject and some words.'), { status: 400 });
+    if (repo.limited && (await repo.limited('mailout:' + uid, 50, DAY))) throw Object.assign(new Error('50 emails in one day is the limit. Send more tomorrow.'), { status: 429 });
+    await googleSend(ctx, uid, { to, subject, body }); return { ok: true, to };
+  });
   if (p === '/api/agent/run' && M === 'POST') {
     const { job } = await json();
     if (job === 'followups') return run(async () => ({ drafted: await runFollowUps(ctx, uid, new Date(), { limit: 5 }) }));
@@ -477,7 +550,7 @@ export async function repair(ctx, uid, now = new Date()) {
       await repo.patchServer(uid, i.id, { enrich: { status: 'reading', repairs: (e.repairs || 0) + 1, at: now.toISOString() } });
       await ctx.enqueue(uid, i.id); did.push('requeued'); continue;
     }
-    await repo.patchServer(uid, i.id, { enrich: { status: 'partial', errors: [...(e.errors || []), 'Orbit could not finish this. Press refresh to try again.'], at: now.toISOString() } });
+    await repo.patchServer(uid, i.id, { enrich: { status: 'partial', errors: [...(e.errors || []), 'This one could not be finished. Press refresh to try again.'], retry_at: null, at: now.toISOString() } });
     did.push('gave-up');
   }
   if (!hasAI(cfg)) return did;
@@ -519,6 +592,7 @@ export async function selfCheck(ctx, uid) {
   await check('AI', 'Fast model answers', async () => { await claudeJSON(cfg, { tier: 'fast', system: 'Reply with {"ok": true}.', content: 'ping', schema: PING, effort: 'low', maxTokens: 64 }); return { detail: 'filing, Ask, radar' }; }, 'Gemini may be busy; Orbit retries on its own.');
   await check('AI', 'Main model answers', async () => { await claudeJSON(cfg, { system: 'Reply with {"ok": true}.', content: 'ping', schema: PING, effort: 'low', maxTokens: 64 }); return { detail: 'job reviews, resumes, blog posts' }; }, 'Gemini may be busy; Orbit falls back to the fast model.');
 
+  if (cfg.cfAI) await check('AI', 'Backup AI', async () => { const { backupJSON } = await import('./ai-pool.mjs'); const r = {}; for (const tier of ['fast', 'main']) r[tier] = await backupJSON(cfg, [{ text: 'ping' }], PING, { system: 'Reply with {"ok": true}.', tier }); return { ok: r.fast.ok === true && r.main.ok === true, detail: 'takes over when Gemini is used up' }; }, 'The backup has a daily share too; it opens again at 5:30 am India time.');
   await check('Reading links', 'Web pages', async () => { const r = await readLink('https://example.com/', net); return { ok: !!r.title, detail: r.title || 'no title' }; });
   await check('Reading links', 'YouTube', async () => { const r = await readLink('https://www.youtube.com/watch?v=jNQXAC9IVRw', net); return { ok: !!r.title, detail: r.title ? 'title and transcript by link' : 'no title' }; });
   const ig = latest(/instagram\.com\/(reel|reels|p|tv)\//);
@@ -555,10 +629,9 @@ export async function selfCheck(ctx, uid) {
   });
   await check('Phone', 'Save from other apps (key)', async () => ({ ok: !!(await repo.getSetting(uid, 'ingest_key', null)), detail: 'key made', fix: 'Open Menu → Phone shortcuts once to make the key.' }));
   await check('Gmail', 'Gmail', async () => {
-    const g = await googleStatus(ctx, uid); const seen = await repo.getSetting(uid, 'gmail_seen', null);
+    const g = await googleStatus(ctx, uid);
     if (g.connected) return { detail: `connected as ${g.email}${g.last_sync ? ' · checked ' + g.last_sync.slice(11, 16) + ' UTC' : ''}` };
-    if (seen && Date.now() - Date.parse(seen) < 2 * DAY) return { detail: 'connected through the script' };
-    return { ok: false, detail: g.problem || (g.ready ? 'Google client added; not connected yet.' : 'Not set up.'), fix: g.ready ? 'Menu → Gmail → Continue with Google.' : 'Menu → Gmail: add the Google client, then Continue with Google.' };
+    return { ok: false, detail: g.problem || (g.ready ? 'Not connected yet.' : 'Not open yet.'), fix: g.ready ? 'More → Your accounts → Gmail → Connect.' : (await isOwner(repo, uid)) ? 'More → Your accounts: open Gmail once, for everybody.' : '' };
   });
   await check('Blog', 'Publishing to your site', async () => {
     if (!cfg.githubToken) return { ok: false, detail: 'No GitHub token on the server.', fix: 'Add GITHUB_TOKEN (Contents: read and write, this repository only).' };

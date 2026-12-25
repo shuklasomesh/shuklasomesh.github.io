@@ -147,7 +147,7 @@ export function postPage(cfg, p, ctx) {
 <div class="meta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time>${p.updated ? `<span>Updated <time datetime="${p.updated}">${fmtDate(p.updated)}</time></span>` : ''}<span>${p.minutes} min read</span>${p.tags.length ? `<span>${p.tags.map(esc).join(' · ')}</span>` : ''}</div>
 ${toc}
 <div class="prose">${p.html}</div>
-<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/#match">Match my job description →</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
+<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/#match">Match my job description →</a><a class="btn b" href="/build/">Tell me what you need</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
 ${related}
 </div></article></main>`;
   const url = cfg.url + '/blog/' + p.slug + '/';

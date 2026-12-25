@@ -165,7 +165,7 @@ export async function studioRoute(ctx, { p, M, uid, json, explain }) {
   const limited = async () => (ctx.aiLimited ? ctx.aiLimited(uid) : false);
   if (p === '/api/radar/doors' && M === 'GET') return { status: 200, body: { doors: (await doorsFor(ctx, uid)).map(({ id, name, url }) => ({ id, name, url })) } };
   if (p === '/api/radar/profile' && M === 'GET') return { status: 200, body: { profile: await repo.getSetting(uid, 'radar_profile', null), categories: RADAR_CATEGORIES } };
-  if (p === '/api/radar/profile' && M === 'PUT') { const prof = cleanProfile(await json()); await repo.setSetting(uid, 'radar_profile', prof); return { status: 200, body: { profile: prof } }; }
+  if (p === '/api/radar/profile' && M === 'PUT') { const prof = cleanProfile(await json()); await repo.setSetting(uid, 'radar_profile', prof); await repo.setSetting(uid, 'radar_seen', []); /* a new offer: everything deserves a fresh look */ return { status: 200, body: { profile: prof } }; }
   if (p === '/api/radar/profile/from-site' && M === 'POST') {
     if (await limited()) return { status: 429, body: { error: 'AI limit reached for this hour' } };
     const { website } = await json(); return run(() => profileFromSite(ctx, uid, String(website || '')), explain);
@@ -253,18 +253,22 @@ export async function draftReply(ctx, uid, id, { draft, door } = {}) {
   const { repo, cfg } = ctx;
   if (!hasAI(cfg)) throw fail(501, 'This needs the AI key on the server.');
   const item = await repo.get(uid, id); if (!item?.url) throw fail(404, 'not found');
-  const way = door ? (await doorsFor(ctx, uid)).find((d) => d.id === door) : null;
+  const build = item.enrich?.radar?.ask === 'build'; const article = door === 'article' && item.blog?.status === 'published' && item.blog.url;
+  const way = article ? { id: 'article', name: item.blog.title, url: item.blog.url, what: 'an article the writer wrote that answers exactly this question, step by step, free to read' } : door ? (await doorsFor(ctx, uid)).find((d) => d.id === door) : null;
   const thread = await threadText(cfg, item.url).catch(() => '') || clip(item.enrich?.caption || item.text, 3000);
   const who = (await radarFor(repo, uid)).profile || (await ctx.profileFor(uid));
   const out = await claudeJSON(cfg, {
     tier: 'main', effort: 'low', schema: REPLY_SCHEMA,
-    system: `You write a reply to an online thread for ${who}. Read the whole thread first.
+    system: build ? `You write the first message from ${who} to someone who wants something built. Read their whole post first.
+First line: the result they want, in their own terms. Then in 2-3 plain sentences how it would be built and what they would see working first. Then one question that proves the post was read. Answer anything they asked applicants to answer, but leave [your answer] where only the writer knows it. Calm, specific, 60-130 words, in their language. Never invent past clients, experience, numbers or a price. No "Dear Sir", no links, no sign-off.
+If they wrote a draft, improve it and keep their voice. angle: one line on why this message stands out.
+${way ? `door_fits: true. door_line: one honest line that the writer builds this kind of thing and can be reached at the address that follows. End it with "at". No link.` : 'door_fits: false. door_line: empty.'}` : `You write a reply to an online thread for ${who}. Read the whole thread first.
 Make it the easiest answer in the thread to understand. The first line is the answer itself, in one plain sentence. Then 2 to 4 short numbered steps the person can do today, each starting with a verb. Then one tiny example using their own case. Explain any technical word in a few plain words, or do not use it. Write in the language and script the person used (Hindi, Hinglish or English).
 Do not repeat what others already said; add what is missing. Sound like someone who has done this, but never invent an experience, a client or a number. No pitch, no links, no "DM me" in the reply itself. Match the place (Hacker News: terse and technical; Reddit and forums: friendly; GitHub: precise). 60-140 words.
 If they wrote a draft, improve it and keep their voice. angle: one line on why this reply stands out in the thread.
 ${way ? `The writer may add one last line that points to: ${way.what} (called "${way.name}"). door_fits: true only if this person, with this problem, would be glad to know about it. door_line: that one line, honest and calm, saying openly that it is the writer's own ("I make...", "I built..."), what they would get there, and no link (it is added later). Under 30 words.` : 'door_fits: false. door_line: empty.'}`,
     content: JSON.stringify({ where: item.enrich?.radar?.where || item.source, title: item.text || item.title, thread: clip(thread, 9000), their_draft: clip(draft, 2000) }),
   });
-  const line = way && out.door_fits && clip(out.door_line, 300);
+  const line = way && (out.door_fits || article) && (clip(out.door_line, 300) || (article ? 'I wrote the full steps down here:' : ''));
   return { reply: clip(out.reply, 3000) + (line ? `\n\n${line} ${way.url}` : ''), angle: clip(out.angle, 200), door: line ? way.id : '', no_door: !!way && !line, read_thread: thread.length > 200 };
 }

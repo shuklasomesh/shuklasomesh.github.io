@@ -97,6 +97,8 @@ before(async () => {
     if (u === 'https://acme-auto.example/') return html('<title>Acme Automations</title><main>We turn WhatsApp orders into a spreadsheet automatically.</main>');
     if (u.startsWith('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts')) return new Response(JSON.stringify({ posts: [{ uri: 'at://did:plc:x/app.bsky.feed.post/3kabc', author: { handle: 'shop.bsky.social' }, record: { text: 'I copy every WhatsApp order into a spreadsheet by hand. Is there a tool?' }, likeCount: 3, replyCount: 2, indexedAt: new Date().toISOString() }] }), { headers: { 'content-type': 'application/json' } });
     if (u.startsWith('https://api.github.com/search/issues')) return new Response(JSON.stringify({ items: [{ html_url: 'https://github.com/acme/shop/issues/7', title: 'Import orders from WhatsApp', body: 'We need this', comments: 4, created_at: new Date().toISOString(), repository_url: 'https://api.github.com/repos/acme/shop' }] }), { headers: { 'content-type': 'application/json' } });
+    if (/^https:\/\/(community\.n8n\.io|community\.make\.com|forum\.bubble\.io)\/c\/.*\.rss$/.test(u)) return new Response(u.includes('/c/jobs/13') ? `<rss><channel><title>Jobs</title><item><title>About the Jobs category</title><link>https://community.n8n.io/t/about/1</link><pubDate>${new Date().toUTCString()}</pubDate><discourse:topicPinned>Yes</discourse:topicPinned><description><![CDATA[<p>Rules</p>]]></description></item><item><title>Looking for someone to build an invoice agent</title><link>https://community.n8n.io/t/invoice-agent/900</link><pubDate>${new Date().toUTCString()}</pubDate><description><![CDATA[<p>We are a clinic. Budget $800. Need invoices read &amp; filed.</p><p><small>3 posts - 2 participants</small></p>]]></description></item><item><title>[For Hire] n8n expert available</title><link>https://community.n8n.io/t/for-hire/901</link><pubDate>${new Date().toUTCString()}</pubDate><description><![CDATA[<p>I can help</p>]]></description></item></channel></rss>` : '<rss></rss>', { headers: { 'content-type': 'application/rss+xml' } });
+    if (u.startsWith('https://www.freelancer.com/api/')) return new Response(JSON.stringify({ result: { projects: [{ title: 'WhatsApp AI agent for a clinic', seo_url: 'ai/whatsapp-agent', type: 'fixed', budget: { minimum: 250, maximum: 750 }, currency: { code: 'USD' }, description: 'Book appointments', time_submitted: Date.now() / 1000 | 0, bid_stats: { bid_count: 4 } }, { title: 'Voice actor wanted', seo_url: 'voice/actor', description: 'Narrate', time_submitted: Date.now() / 1000 | 0 }] } }));
     if (u.startsWith('https://lobste.rs/t/ask.json')) return new Response(JSON.stringify([{ title: 'Ask: how do you track client invoices?', comments_url: 'https://lobste.rs/s/abc/ask', description_plain: 'Spreadsheets are failing me', score: 5, comment_count: 9, created_at: new Date().toISOString() }]), { headers: { 'content-type': 'application/json' } });
     if (u === 'https://example.com/') return html('<title>Example Domain</title><main>Example</main>');
     if (u.startsWith('https://www.youtube.com/oembed')) return new Response(JSON.stringify({ title: 'Me at the zoo', author_name: 'jawed' }), { headers: { 'content-type': 'application/json' } });
@@ -109,7 +111,7 @@ before(async () => {
       const p = new URLSearchParams(String(init.body)); google.tokens.push(Object.fromEntries(p));
       if (p.get('grant_type') === 'authorization_code' && p.get('code') !== 'good-code') return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
       const idt = 'x.' + Buffer.from(JSON.stringify({ email: 'owner@gmail.example' })).toString('base64url') + '.y';
-      return new Response(JSON.stringify({ access_token: 'at-' + google.tokens.length, refresh_token: 'rt-1', expires_in: 3600, id_token: idt, scope: google.scope || 'gmail' }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: 'at-' + google.tokens.length, refresh_token: 'rt-1', expires_in: 3600, id_token: idt, scope: google.scope || ['gmail.readonly', 'gmail.compose', 'gmail.send'].map((x) => 'https://www.googleapis.com/auth/' + x).join(' ') }), { status: 200 });
     }
     if (u.startsWith('https://vertexaisearch.cloud.google.com/grounding-api-redirect/')) return new Response(null, { status: 302, headers: { location: OUT_REDIRECT[u.split('/').pop()] } });
     if (u === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') { google.sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ id: 's' + google.sent.length, threadId: 'th-out' })); }
@@ -284,31 +286,6 @@ test('"Do it" makes a plan on demand', async () => {
   assert.equal(r.body.plan.steps.length, 4);
 });
 
-test('Gmail: setup gives a script with a key; starred emails come in once; drafts go out', async () => {
-  const s = await call('GET', '/api/gmail/setup');
-  assert.equal(s.status, 200);
-  const key = s.body.script.match(/const KEY = '(ok_[0-9a-f]+)'/)[1];
-  assert.match(s.body.script, /const ORBIT = 'https:\/\/orbit\.test'/);
-  const send = (p, body, k = key, method = 'POST') => call(method, p, body, null, { 'x-orbit-key': k });
-  assert.equal((await send('/api/gmail/in', { subject: 'x' }, 'ok_' + '0'.repeat(48))).status, 401);
-  const email = { thread_id: 't-1', subject: 'Interview for Backend Engineer', from: 'Asha <asha@acme.example>', date: '2026-12-05T10:00:00Z', body: 'Can we talk Tuesday?', link: 'https://mail.google.com/mail/u/0/#all/t-1' };
-  const a = await send('/api/gmail/in', email);
-  assert.equal(a.status, 201);
-  assert.equal((await send('/api/gmail/in', email)).body.duplicate, true);
-  await settle();
-  const it = (await call('GET', '/api/items/' + a.body.id)).body;
-  assert.equal(it.source, 'gmail'); assert.equal(it.email.from, 'Asha <asha@acme.example>');
-  assert.equal(it.enrich.platform, 'gmail', 'the Gmail page is not fetched');
-  assert.equal((await call('POST', '/api/gmail/draft', { to: 'asha@acme.example', subject: 'Re: Interview', body: 'Tuesday works.' })).status, 201);
-  const pending = await send('/api/gmail/drafts', undefined, key, 'GET');
-  assert.equal(pending.body.length, 1);
-  await send('/api/gmail/drafts/ack', { ids: [pending.body[0].id] });
-  assert.equal((await send('/api/gmail/drafts', undefined, key, 'GET')).body.length, 0);
-  const rotated = await call('POST', '/api/gmail/setup');
-  assert.notEqual(rotated.body.script.match(/const KEY = '(ok_[0-9a-f]+)'/)[1], key);
-  assert.equal((await send('/api/gmail/drafts', undefined, key, 'GET')).status, 401, 'old key stops working');
-});
-
 /* ---------------- the agent ---------------- */
 const IST = (day, hm) => Date.parse(`${day}T${hm}:00+05:30`);
 async function raw(p, body, headers) {
@@ -321,7 +298,11 @@ test('phone shortcut: saves with the key (JSON, form or plain text), refuses a b
   assert.equal(s.body.endpoint, 'https://orbit.test/api/in'); assert.match(s.body.key, /^ok_[0-9a-f]{48}$/);
   const key = s.body.key;
   const a = await raw('/api/in', JSON.stringify({ text: 'idea: WhatsApp bot for school fees' }), { 'content-type': 'application/json', 'x-orbit-key': key });
-  assert.equal(a.status, 201); assert.match(a.body.message, /^Saved to Orbit · idea/);
+  assert.equal(a.status, 201); assert.match(a.body.message, /^Builder has it: WhatsApp bot/);
+  const plain = await raw(new URL(s.body.address).pathname, JSON.stringify({ text: 'idea: a second one' }), { 'content-type': 'application/json' }); assert.equal(plain.status, 201, 'the address alone is enough');
+  assert.ok(Date.parse((await call('GET', '/api/capture/setup')).body.last) > 0, 'the set-up screen sees that the first share arrived');
+  assert.equal((await call('PUT', '/api/capture/shortcut', { link: 'https://evil.example/x' })).status, 400);
+  assert.equal((await raw('/api/in/ok_' + '1'.repeat(48), '{"text":"x"}', { 'content-type': 'application/json' })).status, 401);
   const b = await raw('/api/in', 'remind me tomorrow 9am to call the CA', { 'content-type': 'text/plain', 'x-orbit-key': key });
   assert.equal(b.status, 201); assert.equal(b.body.items[0].kind, 'task');
   const c = await raw('/api/in', 'text=' + encodeURIComponent('a thought about pricing'), { 'content-type': 'application/x-www-form-urlencoded', 'x-orbit-key': key });
@@ -352,10 +333,10 @@ test('push: only real push services; messages are encrypted and signed so the ph
   assert.equal((await call('POST', '/api/push/subscribe', { subscription: sub('https://evil.example/push') })).status, 400);
   assert.equal((await call('POST', '/api/push/subscribe', { subscription: sub('https://fcm.googleapis.com/fcm/send/phone-1') })).status, 201);
   assert.equal((await call('POST', '/api/push/subscribe', { subscription: sub('https://fcm.googleapis.com/fcm/send/gone') })).status, 201);
-  const vapid = (await call('GET', '/api/push/key')).body.key;
+  const vapid = (await call('GET', '/api/push/key')).body.key; await settle();
   seen.pushes.length = 0;
   assert.equal((await call('POST', '/api/push/test')).body.sent, 1);
-  const p = seen.pushes.find((x) => x.url.endsWith('phone-1'));
+  const p = seen.pushes.findLast((x) => x.url.endsWith('phone-1'));
   assert.equal(p.headers['content-encoding'], 'aes128gcm');
   const msg = decryptPush(p.body, ua, auth);
   assert.equal(msg.title, 'Orbit is connected');
@@ -381,7 +362,7 @@ test('apply kit: review and tailored resume in one call, reused after that', asy
   assert.equal((await call('GET', '/api/items/job-kit-001')).body.kit.resume_version, a.body.resume_version);
 });
 
-test('follow-ups: a quiet application gets one draft (into Gmail) and a push', async () => {
+test('follow-ups: a quiet application gets one follow-up and a push', async () => {
   const applied = new Date(Date.now() - 6 * 864e5).toISOString();
   await call('PUT', '/api/items/job-fu-0001', { text: 'Backend role, write to hiring@acme.example', title: 'Backend Engineer at Acme', kind: 'job', stage: 'applied', status: 'next', timeline: [{ at: applied, type: 'applied' }], created_at: applied });
   await call('PUT', '/api/items/job-fu-0002', { title: 'Fresh application', kind: 'job', stage: 'applied', status: 'next', timeline: [{ at: new Date().toISOString(), type: 'applied' }], created_at: new Date().toISOString() });
@@ -390,7 +371,7 @@ test('follow-ups: a quiet application gets one draft (into Gmail) and a push', a
   assert.equal(r.body.drafted, 1);
   const it = (await call('GET', '/api/items/job-fu-0001')).body;
   assert.match(it.followup.subject, /Following up/); assert.equal(it.followup.to, 'hiring@acme.example'); assert.equal(it.followup.for, applied);
-  assert.equal(it.followup.drafted, true, 'Gmail script checked in recently');
+  assert.equal(it.followup.drafted, false, 'no Gmail connected: it waits in the app');
   assert.ok(seen.pushes.length >= 1);
   assert.equal((await call('POST', '/api/agent/run', { job: 'followups' })).body.drafted, 0, 'once per application');
 });
@@ -456,9 +437,12 @@ test('Gmail by Google sign-in: Connect → Allow → connected; starred mail com
   assert.equal(u.searchParams.get('access_type'), 'offline');
   const state = u.searchParams.get('state');
   const cb = async (q) => { const r = await worker.fetch(new Request('https://orbit.test/api/google/callback?' + new URLSearchParams(q), { headers: { 'cf-connecting-ip': '6.6.6.6' } }), env, ctx); return r.headers.get('location'); };
-  assert.equal(await cb({ code: 'good-code', state: state.slice(0, -2) + 'xx' }), 'https://aicoworkerr.si/orbit/?gmail=failed', 'a forged state is refused');
-  assert.equal(await cb({ error: 'access_denied', state }), 'https://aicoworkerr.si/orbit/?gmail=cancelled');
-  assert.equal(await cb({ code: 'good-code', state }), 'https://aicoworkerr.si/orbit/?gmail=connected');
+  const home = new URL(await cb({ code: 'good-code', state })); assert.equal(home.origin + home.pathname, 'https://aicoworkerr.si/orbit/'); assert.equal(new URLSearchParams(home.hash.slice(1)).get('code'), 'good-code');
+  assert.equal((await call('GET', '/api/google/status')).body.connected, false, 'coming back alone connects nothing');
+  const fin = (b) => call('POST', '/api/connect/google/finish', b);
+  assert.equal((await fin({ code: 'good-code', state: state.slice(0, -2) + 'xx' })).status, 400, 'a forged state is refused');
+  assert.match((await fin({ error: 'access_denied', state })).body.error, /pressed Cancel/);
+  assert.equal((await fin({ code: 'good-code', state })).body.who, 'owner@gmail.example');
   const st = (await call('GET', '/api/google/status')).body;
   assert.equal(st.connected, true); assert.equal(st.email, 'owner@gmail.example');
   const sync = await call('POST', '/api/google/sync'); await settle();
@@ -598,6 +582,11 @@ test('radar: set up from a website; scans Bluesky, GitHub and Lobsters too; find
   assert.match(String(scan.system), /Automates WhatsApp orders/, 'the analysis is about what this user offers');
   const items = (await call('GET', '/api/items')).body;
   assert.ok(items.some((i) => i.url === 'https://bsky.app/profile/shop.bsky.social/post/3kabc'));
+  const c = items.find((i) => i.url === 'https://community.n8n.io/t/invoice-agent/900'); assert.ok(c, 'a job room is read'); assert.equal(c.enrich.radar.ask, 'build'); assert.equal(c.priority, 1); assert.ok(c.tags.includes('client')); assert.match(c.enrich.radar.rule, /direct message/); assert.equal(c.enrich.radar.comments, 2);
+  assert.ok(!items.some((i) => /for-hire|about\/1|voice\/actor/.test(i.url || '')), 'adverts, pinned rules and unrelated work are left out');
+  assert.equal(items.find((i) => /whatsapp-agent/.test(i.url || '')).enrich.radar.budget, 'USD 250 to 750');
+  assert.ok(r.body.places.find((x) => x.key === 'threads').state === 'off' && r.body.places.find((x) => x.key === 'boards').kept === 1);
+  const again = await call('POST', '/api/radar/scan'); assert.equal(again.body.added, 0); assert.equal(again.body.checked, 0, 'what was looked at once is not paid for twice');
 });
 
 test('jobs: saving a hiring post makes the apply pack on its own', async () => {
@@ -669,7 +658,7 @@ test('outreach: set up from a website, find real people (no vendors, no made-up 
   // email needs Gmail, and sending needs Gmail's send permission
   assert.equal((await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'send' })).status, 409);
   env.GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com'; env.GOOGLE_CLIENT_SECRET = 'csecret';
-  const connect = async () => { const st = new URL((await call('POST', '/api/google/start')).body.url); assert.match(st.searchParams.get('scope'), /gmail\.send/); await worker.fetch(new Request('https://orbit.test/api/google/callback?' + new URLSearchParams({ code: 'good-code', state: st.searchParams.get('state') }), { headers: { 'cf-connecting-ip': '6.6.6.7' } }), env, ctx); };
+  const connect = async () => { const st = new URL((await call('POST', '/api/google/start')).body.url); assert.match(st.searchParams.get('scope'), /gmail\.send/); const f = await call('POST', '/api/connect/google/finish', { code: 'good-code', state: st.searchParams.get('state') }); assert.equal(f.status, 200, JSON.stringify(f.body)); };
   google.scope = 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose'; await connect();
   const noSend = await call('POST', `/api/items/${li.id}/outreach/email`, { step: 'open', mode: 'send' });
   assert.equal(noSend.status, 409); assert.match(noSend.body.error, /Connect Gmail again/);
@@ -859,7 +848,7 @@ test('coworkers: plain-words activity for each background run, status per cowork
   assert.deepEqual(mem.get('activity').map((x) => x.who), ['radar', 'jobs', 'inbox'], 'newest first, empty runs skipped');
   const r = await call('GET', '/api/activity');
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body.coworkers.map((c) => c.key), ['jobs', 'radar', 'inbox', 'builder', 'writer']);
+  assert.deepEqual(r.body.coworkers.map((c) => c.key), ['jobs', 'radar', 'inbox', 'builder', 'writer', 'penny', 'patch', 'relay', 'mingle']);
   assert.ok(r.body.coworkers.every((c) => typeof c.on === 'boolean' && c.note && c.does));
   assert.ok(Array.isArray(r.body.items));
   assert.equal((await call('GET', '/api/activity', undefined, null)).status, 401);

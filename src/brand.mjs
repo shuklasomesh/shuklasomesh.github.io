@@ -32,7 +32,7 @@ ${(o.ld || []).map(jsonLd).join('\n')}
 <main id="main"><div class="wrap">
 ${o.body}
 </div></main>
-<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a></nav></div></footer>
+<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></div></footer>
 ${o.script ? `<script type="module">${o.script}</script>` : ''}
 </body>
 </html>

@@ -69,6 +69,8 @@ export function makeD1Repo(DB) {
       return data;
     },
 
+    /* everything of one person, for good */
+    async delUser(uid) { await DB.batch([...['items_fts', 'items', 'resume_versions', 'resumes', 'settings'].map((t) => DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(uid)), DB.prepare('DELETE FROM users WHERE id = ?').bind(uid)]); },
     async del(uid, id) {
       const r = await run('DELETE FROM items WHERE id = ? AND user_id = ?', id, uid);
       if (r.meta.changes) await run('DELETE FROM items_fts WHERE item_id = ?', id);
@@ -96,6 +98,7 @@ export function makeD1Repo(DB) {
     delVersion: (uid, id) => run('DELETE FROM resume_versions WHERE id = ? AND user_id = ?', id, uid),
 
     async userByPageHandle(h) { return (await one("SELECT user_id AS id FROM settings WHERE key = 'page_handle' AND value = ? ORDER BY rowid LIMIT 1", JSON.stringify(h)))?.id ?? null; },
+    async userByMailKey(key) { return (await one("SELECT user_id AS id FROM settings WHERE key = 'mail_key' AND value = ?", JSON.stringify(key)))?.id ?? null; },
     async userByIngestKey(key) { return (await one("SELECT user_id AS id FROM settings WHERE key = 'ingest_key' AND value = ?", JSON.stringify(key)))?.id ?? null; },
     /* daily jobs: one shared pool of postings, filled from company career boards */
     async jobBoards() { return all('SELECT * FROM job_boards ORDER BY key'); },
@@ -129,11 +132,18 @@ export function makeD1Repo(DB) {
     async retryable() {
       return (await all(`SELECT id, user_id, json_extract(data, '$.enrich.retries') AS retries FROM items
         WHERE json_extract(data, '$.enrich.status') = 'partial'
-        AND (json_extract(data, '$.enrich.errors') LIKE '%busy%' OR json_extract(data, '$.enrich.errors') LIKE '%demand%' OR json_extract(data, '$.enrich.errors') LIKE '%overloaded%'
-          OR json_extract(data, '$.enrich.errors') LIKE '%tries again%' OR json_extract(data, '$.enrich.errors') LIKE '%Retrying%' OR json_extract(data, '$.enrich.errors') LIKE '%Could not read the link%' OR json_extract(data, '$.enrich.errors') LIKE '%Transcription failed%')
-        AND COALESCE(json_extract(data, '$.enrich.retries'), 0) < 3
-        AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') LIMIT 5`));
+        AND json_extract(data, '$.enrich.retry_at') <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        ORDER BY created_at DESC LIMIT 3`));
     },
+    /* half-done things from before retries had a time: the newest ones, a few at a time */
+    async unscheduled() {
+      return (await all(`SELECT id, user_id, json_extract(data, '$.enrich.errors') AS errors FROM items
+        WHERE json_extract(data, '$.enrich.status') = 'partial' AND json_type(data, '$.enrich.retry_at') IS NULL AND COALESCE(json_extract(data, '$.status'), '') != 'archived'
+        AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days') ORDER BY created_at DESC LIMIT 5`));
+    },
+    /* the free AI models that are used up, and until when (ai-pool.mjs) */
+    async aiOut() { return (await all("SELECT substr(key, 7) AS model, reset AS until FROM hits WHERE key LIKE 'aiout:%' AND reset > ?", Date.now())); },
+    async markAiOut(model, until) { await run('INSERT INTO hits (key, n, reset) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET n = n + 1, reset = excluded.reset', 'aiout:' + model, Math.round(until)); },
 
     /* rate limit: true when over the limit */
     async limited(key, max, windowMs) {

@@ -9,7 +9,7 @@ import { readLink } from './fetchers.mjs';
 import { groundedList, normUrl } from './radar.mjs';
 import { profileFromSite, threadText } from './studio.mjs';
 import { notify } from './agent.mjs';
-import { googleConnected, googleDraft, googleSend, googleThread, canSend } from './google.mjs';
+import { googleConnected, googleDraft, googleDrafts, googleReads, googleSend, googleThread, canSend } from './google.mjs';
 
 const DAY = 864e5;
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -289,7 +289,7 @@ export async function emailLead(ctx, uid, id, { step = 'open', mode = 'draft', t
   if (!['draft', 'send'].includes(mode)) throw fail(400, 'mode is draft or send');
   const prof = await needProfile(repo, uid);
   const item = await repo.get(uid, id); const o = item?.outreach; if (!o) throw fail(404, 'not found');
-  if (!(await googleConnected(ctx, uid))) throw fail(409, 'Connect Gmail first (Connections → Gmail).');
+  if (!(await googleConnected(ctx, uid))) throw fail(409, 'Connect Gmail first (More → Your accounts).');
   const addr = String(to || o.person?.email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(addr)) throw fail(400, 'No email address for this person yet. Add one first.');
   if (isBlocked(await dncSet(repo, uid), { ...o.person, email: addr })) throw fail(409, 'This person asked not to be contacted.');
@@ -299,6 +299,7 @@ export async function emailLead(ctx, uid, id, { step = 'open', mode = 'draft', t
   if (step === 'open' && !subj) throw fail(400, 'The email needs a subject.');
   const threadId = step !== 'open' ? o.email?.thread_id || '' : ''; const inReplyTo = threadId ? o.email?.last_message_id || '' : '';
   if (mode === 'draft') {
+    if (!(await googleDrafts(ctx, uid))) throw fail(409, 'Drafts are not allowed for this Gmail account. Press Send instead.');
     await googleDraft(ctx, uid, { to: addr, subject: subj, body: text, threadId, inReplyTo });
     const x = { ...o, history: [...(o.history || []), { at: nowIso(), type: 'drafted', step, channel: 'email' }].slice(-40) };
     await repo.patchServer(uid, id, { outreach: x });
@@ -323,7 +324,7 @@ export async function outreachTick(ctx, uid, now = new Date()) {
   const prof = await profileOf(repo, uid); if (!prof) return [];
   const leads = (await repo.list(uid)).filter((i) => i.kind === 'outreach' && i.outreach);
   const done = [];
-  if (await googleConnected(ctx, uid)) {
+  if (await googleReads(ctx, uid)) {
     const waiting = leads.filter((i) => ['contacted', 'recommended'].includes(i.outreach.stage) && i.outreach.email?.thread_id)
       .sort((a, b) => String(a.outreach.email.checked_at || '').localeCompare(String(b.outreach.email.checked_at || ''))).slice(0, 5);
     for (const lead of waiting) {
@@ -360,7 +361,7 @@ export async function outreachStats(ctx, uid) {
   const prof = await profileOf(repo, uid);
   const leads = (await repo.list(uid)).filter((i) => i.kind === 'outreach' && i.outreach);
   const by = Object.fromEntries(STAGES.map((s) => [s, 0])); for (const l of leads) by[l.outreach.stage] = (by[l.outreach.stage] || 0) + 1;
-  return { by_stage: by, total: leads.length, sent_today: (await sentToday(repo, uid)).length, cap: prof?.daily_cap ?? OUT_DEFAULTS.daily_cap, gmail: await googleConnected(ctx, uid), can_send: await canSend(ctx, uid), profile: !!prof };
+  return { by_stage: by, total: leads.length, sent_today: (await sentToday(repo, uid)).length, cap: prof?.daily_cap ?? OUT_DEFAULTS.daily_cap, gmail: await googleConnected(ctx, uid), can_send: await canSend(ctx, uid), can_draft: await googleDrafts(ctx, uid), reads: await googleReads(ctx, uid), profile: !!prof };
 }
 
 /* ---------------- routes ---------------- */

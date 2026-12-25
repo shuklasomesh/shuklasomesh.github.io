@@ -5,11 +5,24 @@
 // The work is split into steps (read, transcribe, file, review, finish). On Node they run one after
 // another in a small in-memory queue; on Cloudflare each one is a durable Workflow step.
 // Every repo call is awaited, so the same code works with node:sqlite (sync) and D1 (async).
+import { addCount } from './numbers.mjs';
 import { readLink, safeFetch, platformOf } from './fetchers.mjs';
 import { claudeJSON, transcribeVideo, NoAI, hasAI, readCover } from './ai.mjs';
 import { reviewJob, normalizeResume } from './resume.mjs';
 import { makePlan, wantsPlan } from './plan.mjs';
 import STARTER from './starter-resume.mjs';
+import { nextReset } from './ai-pool.mjs';
+
+/* What is worth another try, and when. The clock (every five minutes) picks an item up again once its time has come. */
+const AGAIN = /busy|demand|overloaded|unavailable|tries again|retrying|could not read the link|transcription failed|subrequest|limit|quota|timeout|timed out|aborted|network|\b5\d\d\b|key was rejected|took too long|could not finish/i;
+export const MAX_RETRIES = 5;
+export function retryAt(errors, tries = 0, now = Date.now()) {
+  const e = (errors || []).filter((x) => AGAIN.test(x)); if (!e.length || tries >= MAX_RETRIES) return null;
+  const mins = [10, 45, 180, 720, 1440][tries] || 1440; let at = now + mins * 60_000;
+  // out of free questions for today: one more look in an hour, then right after they open again (spread out, so everyone does not come back at once)
+  if (e.some((x) => /quota|limit reached|daily/i.test(x))) at = tries === 0 ? now + 60 * 60_000 : Math.min(nextReset(now) + (5 + Math.floor(Math.random() * 25)) * 60_000, now + 24 * 3600_000);
+  return new Date(at).toISOString();
+}
 
 /* The owner's master resume, or the starter one built from the portfolio until they save their own. */
 /* The owner is the first account. Other people start without a resume, and never see the owner's. */
@@ -52,8 +65,10 @@ For each one decide:
 Never invent details that are not in the input.`;
 }
 
-export function makeSteps({ repo, cfg }) {
+export function makeSteps({ repo, cfg, tell = null }) {
   const net = () => ({ fetchImpl: cfg.fetchImpl, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost });
+  /* a run that comes back only does what is still missing; a person pressing refresh gets everything done again */
+  const again = (item) => (item?.enrich?.retries || 0) > 0;
   const set = (uid, id, patch) => repo.patchServer(uid, id, { enrich: { ...patch, at: new Date().toISOString() } });
   const profileFor = async (uid) => {
     const r = await resumeOf(repo, uid).catch(() => null);
@@ -63,14 +78,16 @@ export function makeSteps({ repo, cfg }) {
   /* 1. read the link. Returns what later steps need (small, serializable). */
   async function read(uid, id) {
     const item = await repo.get(uid, id); if (!item) return null;
-    await set(uid, id, { status: 'reading', errors: [] });
+    await set(uid, id, { status: 'reading', errors: [], retry_at: null });
     if (!item.url) return { errors: [] };
+    if (again(item) && item.enrich.transcript && !item.enrich.from_cover) return { platform: item.enrich.platform, url: item.url, errors: [], have: true }; // read and watched the first time
     try {
       const got = await readLink(item.url, net());
       const { video_url, blocked, no_video, ...keep } = got;
       await set(uid, id, { status: 'reading', ...keep });
+      if (got.likes != null || got.views != null) await repo.patchServer(uid, id, { stats: addCount(item.stats, { at: new Date().toISOString(), views: got.views ?? null, likes: got.likes ?? null, comments: got.comments ?? null }) });
       const errors = blocked ? ['Reel not readable yet. Retrying.']
-        : no_video && cfg.geminiKey ? ['Video not shared yet. Retrying.'] : [];
+        : no_video && cfg.geminiKey && (item.enrich?.retries || 0) < 3 ? ['Video not shared yet. Retrying.'] : [];
       return { platform: got.platform, video_url: video_url || null, watch_url: got.watch_url || null, thumb: got.thumb || null, url: item.url, errors };
     } catch (e) {
       return { platform: platformOf(item.url), url: item.url, errors: ['Could not read the link: ' + e.message] };
@@ -79,15 +96,16 @@ export function makeSteps({ repo, cfg }) {
 
   /* 2. transcribe a reel (by its video file) or a YouTube video (by its link). */
   async function transcribe(uid, id, info) {
-    if (info && cfg.geminiKey && info.platform === 'instagram' && !info.video_url && info.thumb) {
-      // no video from Instagram: read the cover, where most reels put their headline
+    if (info?.have) return [];
+    const cover = async () => { // no video: read the cover, where most reels put their headline
+      if (!info.thumb || !hasAI(cfg) || (await repo.get(uid, id))?.enrich?.key_points?.length) return;
       try {
         const img = await safeFetch(info.thumb, { ...net(), accept: 'image/*', maxBytes: 4_000_000, timeout: 20000 });
         const c = await readCover(cfg, { bytes: img.buf, mime: (img.headers.get('content-type') || 'image/jpeg').split(';')[0] });
         await set(uid, id, { on_screen_text: String(c.on_screen_text || '').slice(0, 8000), summary: String(c.summary || '').slice(0, 600), key_points: (c.key_points || []).slice(0, 30).map((s) => String(s).slice(0, 200)), from_cover: true });
       } catch { /* the caption alone, then */ }
-      return [];
-    }
+    };
+    if (info?.platform === 'instagram' && !info.video_url) { await cover(); return []; }
     if (!info || !cfg.geminiKey || !(info.video_url || info.platform === 'youtube')) return [];
     await set(uid, id, { status: 'transcribing' });
     try {
@@ -99,18 +117,19 @@ export function makeSteps({ repo, cfg }) {
       }
       await set(uid, id, {
         transcript: String(media.transcript || '').slice(0, 20000), on_screen_text: String(media.on_screen_text || '').slice(0, 8000),
-        summary: String(media.summary || '').slice(0, 600), key_points: (media.key_points || []).slice(0, 30).map((s) => String(s).slice(0, 200)), language: media.language || '',
+        summary: String(media.summary || '').slice(0, 600), key_points: (media.key_points || []).slice(0, 30).map((s) => String(s).slice(0, 200)), language: media.language || '', from_cover: false,
       });
       return [];
-    } catch (e) { return [e instanceof NoAI ? e.message : 'Transcription failed: ' + e.message]; }
+    } catch (e) { await cover(); return [e instanceof NoAI ? e.message : 'Transcription failed: ' + e.message]; } // the cover now, the video on the next try
   }
 
   /* 3. let Claude file it, using everything known so far. Returns whether a job review should follow. */
   async function file(uid, id, errors = []) {
     if (!hasAI(cfg)) return { review: false, errors: [] };
-    await set(uid, id, { status: 'thinking' });
     const now = await repo.get(uid, id); if (!now) return { review: false, errors: [] };
-    const en = now.enrich || {};
+    const en = now.enrich || {}; const knows = !!en.transcript;
+    if (again(now) && en.ai && !!en.ai.watched === knows) { const k = now.by === 'me' ? now.kind : en.ai.kind; return { review: ['job', 'lead'].includes(k) && !now.review, errors: [] }; } // filed already, and nothing new is known
+    await set(uid, id, { status: 'thinking' });
     try {
       const input = [
         `Today: ${new Date().toISOString().slice(0, 10)}`,
@@ -128,10 +147,10 @@ export function makeSteps({ repo, cfg }) {
       ai.due = Number.isInteger(ai.due_in_days) && ai.due_in_days >= 0 && ai.due_in_days < 366 ? new Date(Date.now() + ai.due_in_days * 864e5).toISOString().slice(0, 10) : null;
       delete ai.due_in_days;
       ai.tags = (ai.tags || []).slice(0, 5).map((t) => String(t).toLowerCase().slice(0, 24));
-      ai.at = new Date().toISOString();
+      ai.at = new Date().toISOString(); ai.watched = knows;
       await set(uid, id, { ai });
       const kind = now.by === 'me' ? now.kind : ai.kind;
-      return { review: kind === 'job' || kind === 'lead', errors: [] };
+      return { review: (kind === 'job' || kind === 'lead') && !(again(now) && now.review), errors: [] };
     } catch (e) { return { review: false, errors: [e instanceof NoAI ? e.message : 'AI: ' + e.message] }; }
   }
 
@@ -155,14 +174,25 @@ export function makeSteps({ repo, cfg }) {
   /* 5. a plan of executable steps (links checked, text ready to paste). force = the owner pressed "Do it". */
   async function plan(uid, id, { force = false } = {}) {
     const item = await repo.get(uid, id); if (!item) return null;
-    if (!force && !wantsPlan(item, item.enrich?.ai)) return null;
+    if (!force && (!wantsPlan(item, item.enrich?.ai) || (again(item) && item.plan))) return null;
     if (!force) await set(uid, id, { status: 'planning' });
     const resume = (await resumeOf(repo, uid).catch(() => null)) || {};
     const p = await makePlan(cfg, { item, profile: await profileFor(uid), resume });
     return (await repo.patchServer(uid, id, { plan: p })).plan;
   }
 
-  async function finish(uid, id, errors = []) { await set(uid, id, { status: errors.length ? 'partial' : 'done', errors }); }
+  async function finish(uid, id, errors = []) {
+    const it = await repo.get(uid, id); if (!it) return;
+    const retry_at = retryAt(errors, it.enrich?.retries || 0);
+    // tried enough, and it is filed: say plainly what it was made from instead of showing an error for ever
+    const enough = errors.length && !retry_at && it.enrich?.ai && errors.every((e) => AGAIN.test(e) && !/^Review/.test(e));
+    await set(uid, id, enough ? { status: 'done', errors: [], retry_at: null, from: it.enrich.transcript ? '' : 'the caption' } : { status: errors.length ? 'partial' : 'done', errors, retry_at });
+    // handed over from another app: the phone says when it is ready, once
+    if ((it.shared || it.source === 'shortcut') && it.enrich?.ai && !it.enrich.told && Date.now() - Date.parse(it.created_at || 0) < 2 * 864e5) {
+      await set(uid, id, { told: true });
+      const a = it.enrich.ai; try { await tell?.(uid, { title: 'Ready: ' + String(a.title || it.title).slice(0, 80), body: String(a.next_action || a.summary || '').slice(0, 160), url: '/orbit/?open=' + id, tag: 'ready-' + id.slice(0, 8) }); } catch { /* it is in the app anyway */ }
+    }
+  }
 
   /* all steps in a row (Node) */
   async function runAll(uid, id) {
@@ -179,8 +209,8 @@ export function makeSteps({ repo, cfg }) {
 }
 
 /* Node: a tiny in-memory queue in front of the steps. */
-export function createPipeline({ repo, cfg, log = () => {} }) {
-  const steps = makeSteps({ repo, cfg });
+export function createPipeline({ repo, cfg, log = () => {}, tell = null }) {
+  const steps = makeSteps({ repo, cfg, tell });
   const queue = []; const running = new Set(); let active = 0; let idleWaiters = [];
   function pump() {
     while (active < (cfg.pipelineConcurrency || 2) && queue.length) {

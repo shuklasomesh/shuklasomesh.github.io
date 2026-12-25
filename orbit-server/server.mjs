@@ -24,13 +24,26 @@ import { openDb, makeRepo } from './db.mjs';
 import { createPipeline, resumeOf } from './pipeline.mjs';
 import { ask } from './brain.mjs';
 import { importResume, normalizeResume, tailorResume, newVersionId } from './resume.mjs';
-import { scanRadar, DEFAULT_RADAR } from './radar.mjs';
+import { runRadar, DEFAULT_RADAR } from './radar.mjs';
+import { reachRoute } from './reach.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
 import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
-import { gmailKeyed, gmailSetup, gmailDraft } from './extras.mjs';
+import { mailRoute } from './mail-in.mjs';
 import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
-import { googleCallback, googleReady } from './google.mjs';
+import { googleReady } from './google.mjs';
+import { connectBack, connectRoute, bskyClient } from './connect.mjs';
+import { mingleRoute } from './mingle.mjs';
+import { relayRoute } from './relay.mjs';
+import { relayDoor } from './relay-places.mjs';
+import { pennyRoute } from './penny.mjs';
+import { patchRoute } from './patch.mjs';
+import { siteOpenRoute, siteRoute } from './site.mjs';
+import { freeRoute, tapped } from './free.mjs';
+import { toolClient } from './tools.mjs';
+import { webFile } from './relay-web.mjs';
+import { localGate } from './relay-gate.mjs';
+import { withBrain } from './keys.mjs';
 import { studioRoute } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
 import { jobsRoute } from './jobs.mjs';
@@ -68,7 +81,7 @@ export function createOrbit(opts = {}) {
     ownerClaudeKey: opts.ownerClaudeKey ?? env('OWNER_ANTHROPIC_API_KEY', ''), agentModel: env('ORBIT_AGENT_MODEL', 'claude-opus-5-6'), workFor: opts.workFor ?? env('ORBIT_WORK_FOR', 'owner'), youtubeKey: opts.youtubeKey ?? env('YOUTUBE_API_KEY', ''),
     model: opts.model ?? env('ORBIT_MODEL', 'claude-opus-5-5'),
     fastModel: opts.fastModel ?? env('ORBIT_FAST_MODEL', 'claude-haiku-5-5'),
-    geminiKey: opts.geminiKey ?? env('GEMINI_API_KEY', ''),
+    geminiKey: opts.geminiKey ?? env('GEMINI_API_KEY', ''), geminiPaid: env('ORBIT_GEMINI_PAID', '') === '1',
     geminiModel: opts.geminiModel ?? env('GEMINI_MODEL', ''),
     geminiMainModel: opts.geminiMainModel ?? env('GEMINI_MAIN_MODEL', ''),
     geminiBase: opts.geminiBase ?? env('GEMINI_BASE_URL', ''),
@@ -77,10 +90,10 @@ export function createOrbit(opts = {}) {
     telegramBase: opts.telegramBase ?? env('TELEGRAM_BASE_URL', ''),
     redditId: opts.redditId ?? env('REDDIT_CLIENT_ID', ''),
     redditSecret: opts.redditSecret ?? env('REDDIT_CLIENT_SECRET', ''),
-    portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'),
+    portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'), connectOpen: opts.connectOpen ?? env('ORBIT_CONNECT_OPEN', ''), connectFetch: opts.connectFetch, socialWait: opts.socialWait, museBase: opts.museBase ?? env('MUSE_BASE_URL', ''),
     jobBoards: opts.jobBoards ?? env('ORBIT_JOB_BOARDS', ''),
     pagePrice: Math.round(Number(opts.pagePrice ?? env('ORBIT_PAGE_PRICE', '100')) * 100), razorpayKeyId: opts.razorpayKeyId ?? env('RAZORPAY_KEY_ID', ''), razorpaySecret: opts.razorpaySecret ?? env('RAZORPAY_KEY_SECRET', ''),
-    googleId: opts.googleId ?? env('GOOGLE_CLIENT_ID', ''), googleSecret: opts.googleSecret ?? env('GOOGLE_CLIENT_SECRET', ''),
+    googleId: opts.googleId ?? env('GOOGLE_CLIENT_ID', ''), googleSecret: opts.googleSecret ?? env('GOOGLE_CLIENT_SECRET', ''), googleChecked: truthy(opts.googleChecked ?? env('ORBIT_GOOGLE_CHECKED')), googleRead: truthy(opts.googleRead ?? env('ORBIT_GOOGLE_READ')), mailDomain: opts.mailDomain ?? env('ORBIT_MAIL_DOMAIN', ''),
     githubToken: opts.githubToken ?? env('GITHUB_TOKEN', ''), githubRepo: opts.githubRepo ?? env('GITHUB_REPO', 'shuklasomesh/shuklasomesh.github.io'),
     fetchImpl: opts.fetchImpl ?? fetch,
     resolveHost: async (host) => (await dns.lookup(host, { all: true })).map((x) => x.address), // what a link's name really points to
@@ -97,14 +110,14 @@ export function createOrbit(opts = {}) {
   const log = opts.log ?? ((m) => console.log(new Date().toISOString().slice(11, 19), m));
   const db = openDb(path.join(cfg.dataDir, 'orbit.db'));
   const repo = makeRepo(db);
-  const pipeline = createPipeline({ repo, cfg, log });
+  const pipeline = createPipeline({ repo, cfg, log, tell: (uid, msg) => notify(agent, uid, msg) });
 
   const profileFor = (uid) => { const r = repo.getResume(uid); return r?.summary ? `${r.name}, ${r.headline}. ${r.summary}` : 'a full-stack developer (Java, Spring Boot, React, AI agents and automations) in India'; };
 
   /* Server-side capture (Telegram): same rules as the app, then the pipeline. */
   function capture(uid, raw, source) {
     return triage(raw).map((t) => {
-      const item = { id: crypto.randomUUID(), ...t, source: source === 'voice' || t.source === 'manual' ? source : t.source, status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
+      const item = { id: crypto.randomUUID(), ...t, source: source === 'voice' || t.source === 'manual' ? source : t.source, ...(source === 'shortcut' ? { shared: true } : {}), status: 'inbox', done_steps: [], created_at: new Date().toISOString() };
       repo.insertServer(uid, item);
       if (item.url) pipeline.enqueue(uid, item.id);
       return item;
@@ -116,6 +129,7 @@ export function createOrbit(opts = {}) {
   // long jobs run here in the background, one step after another; the clock picks up what a restart cut off
   let closed = false; const chain = (what, turn) => async (uid, id) => { setImmediate(async () => { try { while (!closed && (await turn(agent, uid, id))); } catch (e) { if (!closed) log(what + ': ' + e.message); } }); };
   const agent = { cfg, repo, capture, profileFor, telegram, log, notify, startWork: chain('job', workTurn), startSend: chain('whatsapp', sendBatch), enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd), plan: (uid, id) => pipeline.runPlan(uid, id, { force: true }) };
+  const gate = localGate(agent); agent.wakeGate = (again) => gate.wake(again); // the open line to Discord
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log });
   let agentTimer = null;
 
@@ -123,7 +137,7 @@ export function createOrbit(opts = {}) {
   function readToken(req) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || ''); if (!m) return null;
     const [p, sig] = m[1].split('.'); if (!p || !sig || !safeEq(sig, hmac(secret, p))) return null;
-    try { const d = JSON.parse(Buffer.from(p, 'base64url').toString()); return d.exp > Date.now() ? d.sub : null; } catch { return null; }
+    try { const d = JSON.parse(Buffer.from(p, 'base64url').toString()); return d.exp > Date.now() && db.prepare('SELECT 1 FROM users WHERE id = ?').get(d.sub) ? d.sub : null; } catch { return null; }
   }
   const hits = new Map();
   function limited(req, bucket, max, windowMs, everyone = false) {
@@ -177,6 +191,7 @@ export function createOrbit(opts = {}) {
       const pm = /^\/p\/([a-z0-9-]{1,40})\/?$/.exec(p);
       if (pm && M === 'GET') { const r = await servePage(agent, pm[1], { via: url.searchParams.get('via') || '', ua: req.headers['user-agent'] || '' }); res.writeHead(r.status, { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex' }); return res.end(r.html); }
       if (p.startsWith('/v/') && M === 'GET') { const v = await serveVersion(agent, p); if (v) { res.writeHead(v.status, VERSION_HEADERS); return res.end(v.html); } }
+      if (M === 'GET' && p.startsWith('/b/')) { const f = await webFile(agent, p, (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787')); if (f) { res.writeHead(f.status, f.headers); return res.end(f.body); } }
       if (!p.startsWith('/api/')) {
         if (p === '/' || p.startsWith('/desk')) { res.writeHead(302, { Location: '/orbit/' + url.search }); return res.end(); }
         if (p.startsWith('/orbit') && M === 'GET') return serveStatic(res, p);
@@ -193,24 +208,27 @@ export function createOrbit(opts = {}) {
         if (!r) return fail(res, 404, 'not found'); res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' }); return res.end(r.text);
       }
 
-      if (['/api/gmail/in', '/api/gmail/drafts', '/api/gmail/drafts/ack'].includes(p)) {
-        if (limited(req, 'gmail', 300, 60 * 60_000)) return fail(res, 429, 'slow down');
-        const r = await gmailKeyed(repo, { path: p, method: M, key: req.headers['x-orbit-key'], body: M === 'POST' ? await readJson(req, 64 * 1024) : null, enqueue: async (u, i) => pipeline.enqueue(u, i) });
-        return send(res, r.status, r.body);
+      if (p === '/api/tap' && M === 'POST') { // a button on a notification: signed, for one thing, for one day
+        if (limited(req, 'tap', 60, 60 * 60_000)) return fail(res, 429, 'slow down');
+        try { return send(res, 200, { said: await tapped(agent, (await readJson(req, 4096)).t) }); } catch (e) { return fail(res, e.status || 500, e.status ? e.message : 'That did not work. Open the app.'); }
       }
+      if (p.startsWith('/api/relay/')) {
+        const r = await relayDoor(agent, { p, M, raw: () => readBody(req), h: (k) => String(req.headers[k] || ''), query: url.searchParams, origin: (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787'), ip: (cfg.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?' });
+        return r ? send(res, r.status, r.body) : fail(res, 404, 'not found');
+      }
+
 
       /* Google sends the browser back here after "Allow" */
-      if (p === '/api/google/callback' && M === 'GET') {
-        if (limited(req, 'google', 30, 60 * 60_000)) return fail(res, 429, 'slow down');
-        const origin = (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787');
-        res.writeHead(302, { Location: await googleCallback(agent, { code: url.searchParams.get('code'), state: url.searchParams.get('state'), error: url.searchParams.get('error'), origin }) }); return res.end();
-      }
+      const home = M === 'GET' && connectBack(cfg, p, url.searchParams); if (home) { res.writeHead(302, { Location: home, 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' }); return res.end(); }
+      if (p === '/api/tools/client.json' && M === 'GET') return send(res, 200, toolClient((cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787')));
+      if (p === '/api/connect/bluesky/client.json' && M === 'GET') return send(res, 200, await bskyClient(agent, (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787')));
 
       /* Shortcuts, Siri and anything else that holds the owner's key: save without opening the app */
-      if (p === '/api/in' && M === 'POST') {
+      const inKey = /^\/api\/in(?:\/(ok_[0-9a-f]{48}))?$/.exec(p);
+      if (inKey && M === 'POST') {
         if (limited(req, 'in', 120, 60 * 60_000)) return fail(res, 429, 'slow down');
         const type = String(req.headers['content-type'] || '');
-        const r = await keyedCapture(agent, { key: req.headers['x-orbit-key'], type, bytes: await readBody(req, /^(audio|video)\//.test(type) ? BIG_BODY : 64 * 1024) });
+        const r = await keyedCapture(agent, { key: inKey[1] || req.headers['x-orbit-key'], type, bytes: await readBody(req, /^(audio|video)\//.test(type) ? BIG_BODY : 64 * 1024) });
         return send(res, r.status, r.body);
       }
 
@@ -236,6 +254,8 @@ export function createOrbit(opts = {}) {
       /* anyone may draft a coworker, or ask for one to be built, before making an account */
       const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all), notify });
       if (hr) return send(res, hr.status, hr.body);
+      const so = await siteOpenRoute(agent, { p, M, json: () => readJson(req, 4 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all) }); // or have a website looked at
+      if (so) return send(res, so.status, so.body);
 
       const uid = readToken(req);
       if (!uid) return fail(res, 401, 'sign in first');
@@ -243,22 +263,41 @@ export function createOrbit(opts = {}) {
       const aiLimited = () => limited(req, 'ai', 150, 60 * 60_000);
 
       const here = (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787');
-      const sr = await studioRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
+      const own = await withBrain(agent, uid); // this person's own Claude or Muse, when they connected one
+      const cn = await connectRoute(own, { p, M, uid, json: () => readJson(req, 16 * 1024), origin: here });
+      if (cn) return send(res, cn.status, cn.body);
+      const ma = await mailRoute(own, { p, M, uid });
+      if (ma) return send(res, ma.status, ma.body);
+      const mg = await mingleRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (mg) return send(res, mg.status, mg.body);
+      const rl = await relayRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
+      if (rl) return send(res, rl.status, rl.body);
+      const pn = await pennyRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 1024 * 1024) });
+      if (pn) return send(res, pn.status, pn.body);
+      const pt = await patchRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
+      if (pt) return send(res, pt.status, pt.body);
+      const st = await siteRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (st) return send(res, st.status, st.body);
+      const fr = await freeRoute(own, { p, M, uid, json: () => readJson(req, 8 * 1024) });
+      if (fr) return send(res, fr.status, fr.body);
+      const sr = await studioRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (sr) return send(res, sr.status, sr.body);
-      const or = await outreachRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
+      const re = await reachRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (re) return send(res, re.status, re.body);
+      const or = await outreachRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
       if (or) return send(res, or.status, or.body);
-      const pr = await pageRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      const pr = await pageRoute(own, { p, M, uid, json: () => readJson(req, 16 * 1024) });
       if (pr) return send(res, pr.status, pr.body);
-      const jr = await jobsRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      const jr = await jobsRoute(own, { p, M, uid, json: () => readJson(req, 16 * 1024) });
       if (jr) return send(res, jr.status, jr.body);
-      const br = await builderRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      const br = await builderRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 16 * 1024) });
       if (br) return send(res, br.status, br.body);
-      const cr = await crewRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
+      const cr = await crewRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (cr) return send(res, cr.status, cr.body);
-      const wctx = { ...agent, aiLimited: () => aiLimited() };
+      const wctx = { ...own, aiLimited: () => aiLimited() };
       const wr = (await workRoute(wctx, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(wctx, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
       if (wr) return send(res, wr.status, wr.body);
-      const ar = await agentRoute({ ...agent, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
+      const ar = await agentRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(res, ar.status, ar.body);
 
       /* ---- items ---- */
@@ -278,6 +317,7 @@ export function createOrbit(opts = {}) {
       if (m && !m[2] && M === 'DELETE') { repo.del(uid, m[1]); return send(res, 200, { ok: true }); }
       if (m && m[2] === 'enrich' && M === 'POST') {
         if (!repo.get(uid, m[1])) return fail(res, 404, 'not found');
+        repo.patchServer(uid, m[1], { enrich: { retries: 0, repairs: 0, status: 'reading', at: new Date().toISOString() } });
         pipeline.enqueue(uid, m[1]); return send(res, 202, { ok: true });
       }
       if (m && m[2] === 'review' && M === 'POST') {
@@ -291,8 +331,6 @@ export function createOrbit(opts = {}) {
         if (!repo.get(uid, m[1])) return fail(res, 404, 'not found');
         return aiCall(res, async () => ({ plan: await pipeline.runPlan(uid, m[1], { force: true }) }));
       }
-      if (p === '/api/gmail/setup' && (M === 'GET' || M === 'POST')) { const host = req.headers.host || 'localhost:8787'; const r = await gmailSetup(repo, uid, (cfg.trustProxy ? 'https://' : 'http://') + host, { rotate: M === 'POST' }); return send(res, r.status, r.body); }
-      if (p === '/api/gmail/draft' && M === 'POST') { const r = await gmailDraft(repo, uid, await readJson(req, 32 * 1024)); return send(res, r.status, r.body); }
 
       /* ---- search and ask ---- */
       if (p === '/api/search' && M === 'GET') {
@@ -305,7 +343,7 @@ export function createOrbit(opts = {}) {
         if (aiLimited()) return fail(res, 429, 'AI limit reached for this hour');
         const { question } = await readJson(req);
         if (!String(question || '').trim()) return fail(res, 400, 'ask something');
-        return aiCall(res, () => ask(cfg, repo, uid, question));
+        return aiCall(res, () => ask(own.cfg, repo, uid, question));
       }
 
       /* ---- voice notes from the app ---- */
@@ -314,7 +352,7 @@ export function createOrbit(opts = {}) {
         const mime = String(req.headers['content-type'] || 'audio/webm').split(';')[0];
         if (!/^(audio|video)\//.test(mime)) return fail(res, 415, 'send audio');
         const bytes = await readBody(req, BIG_BODY);
-        return aiCall(res, () => transcribeVoice(cfg, { bytes, mime }));
+        return aiCall(res, () => transcribeVoice(own.cfg, { bytes, mime }));
       }
 
       /* ---- resume ---- */
@@ -328,7 +366,7 @@ export function createOrbit(opts = {}) {
         if (aiLimited()) return fail(res, 429, 'AI limit reached for this hour');
         const { pdf_base64, text } = await readJson(req, BIG_BODY);
         if (!pdf_base64 && !String(text || '').trim()) return fail(res, 400, 'send a PDF or the resume text');
-        return aiCall(res, async () => ({ resume: await importResume(cfg, { pdfBase64: pdf_base64, text }) }));
+        return aiCall(res, async () => ({ resume: await importResume(own.cfg, { pdfBase64: pdf_base64, text }) }));
       }
       if (p === '/api/resume/versions' && M === 'GET') return send(res, 200, repo.listVersions(uid));
       if (p === '/api/resume/versions' && M === 'POST') {
@@ -341,7 +379,7 @@ export function createOrbit(opts = {}) {
         if (!jd.trim()) return fail(res, 400, 'no job text to tailor for');
         return aiCall(res, async () => {
           const { updated_at, ...mst } = master;
-          const t = await tailorResume(cfg, { master: mst, jd, review: item?.review, instructions });
+          const t = await tailorResume(own.cfg, { master: mst, jd, review: item?.review, instructions });
           const label = [item?.review?.role, item?.review?.company].filter(Boolean).join(' · ') || item?.title || 'Tailored';
           return repo.addVersion(uid, { id: newVersionId(), item_id: item?.id, label, data: t.resume, notes: [...t.notes, ...t.warnings.map((w) => '⚠ ' + w)] });
         });
@@ -365,7 +403,7 @@ export function createOrbit(opts = {}) {
         const item = v.item_id ? repo.get(uid, v.item_id) : null; const en = item?.enrich || {};
         const jd = [en.title, en.author, en.caption, en.page_text, item?.text].filter(Boolean).join('\n\n');
         return aiCall(res, async () => {
-          const t = await tailorResume(cfg, { master: mst, current: v.data, jd, review: item?.review, instructions });
+          const t = await tailorResume(own.cfg, { master: mst, current: v.data, jd, review: item?.review, instructions });
           repo.setVersion(uid, m[1], t.resume, [...t.notes, ...t.warnings.map((w) => '⚠ ' + w)], v.label);
           return repo.getVersion(uid, m[1]);
         });
@@ -381,8 +419,8 @@ export function createOrbit(opts = {}) {
       if (p === '/api/radar/scan' && M === 'POST') {
         if (limited(req, 'radar', 6, 60 * 60_000)) return fail(res, 429, 'radar limit reached for this hour');
         return aiCall(res, async () => {
-          const r = await scanRadar({ cfg, repo, uid, profile: profileFor(uid), settings: repo.getSetting(uid, 'radar', {}) });
-          return { added: r.added.length, checked: r.checked, errors: r.errors, by_source: r.bySource };
+          const r = await runRadar(own, uid);
+          return { added: r.added.length, clients: r.clients.length, checked: r.checked, errors: r.errors, by_source: r.bySource, places: r.places };
         });
       }
 
@@ -399,10 +437,10 @@ export function createOrbit(opts = {}) {
     server, db, repo, cfg, pipeline, telegram, reminders, capture, agent,
     start() {
       if (telegram) telegram.start();
-      reminders.start();
+      reminders.start(); gate.wake();
       agentTimer = setInterval(() => agentTick(agent).then((d) => d.length && log('agent: ' + d.join(', '))).catch((e) => log('agent: ' + e.message)), 5 * 60_000);
     },
-    close: () => new Promise((r) => { closed = true; telegram?.stop(); reminders.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
+    close: () => new Promise((r) => { closed = true; telegram?.stop(); reminders.stop(); gate.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
   };
 }
 

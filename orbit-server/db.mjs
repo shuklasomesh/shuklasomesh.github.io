@@ -122,6 +122,7 @@ export function makeRepo(db) {
         FROM users u ORDER BY u.id`).all(since),
     adminActivity: (uid, since) => db.prepare(`SELECT substr(created_at, 1, 10) AS day, json_extract(data, '$.kind') AS kind, COUNT(*) AS n
         FROM items WHERE user_id = ? AND created_at > ? GROUP BY 1, 2 ORDER BY 1 DESC`).all(uid, since),
+    userById: (id) => db.prepare('SELECT id, email FROM users WHERE id = ?').get(id) ?? null,
     userIds: () => db.prepare('SELECT id FROM users ORDER BY id').all().map((r) => r.id),
     list: (uid) => q.list.all(uid).map((r) => ({ ...JSON.parse(r.data), id: r.id })),
     get(uid, id) { const r = q.get.get(id, uid); return r ? { ...JSON.parse(r.data), id } : null; },
@@ -160,6 +161,8 @@ export function makeRepo(db) {
       return data;
     },
 
+    /* everything of one person, for good */
+    delUser(uid) { for (const t of ['items_fts', 'items', 'resume_versions', 'resumes', 'settings']) db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(uid); db.prepare('DELETE FROM users WHERE id = ?').run(uid); },
     del(uid, id) { const r = q.del.run(id, uid); if (r.changes) q.ftsDel.run(id); },
 
     /* Keyword search over everything. words: plain words; any=true means OR. */
@@ -179,6 +182,7 @@ export function makeRepo(db) {
     delVersion: (uid, id) => q.verDel.run(id, uid),
 
     userByPageHandle(h) { return db.prepare("SELECT user_id AS id FROM settings WHERE key = 'page_handle' AND value = ? ORDER BY rowid LIMIT 1").get(JSON.stringify(h))?.id ?? null; },
+    userByMailKey(key) { return db.prepare("SELECT user_id AS id FROM settings WHERE key = 'mail_key' AND value = ?").get(JSON.stringify(key))?.id ?? null; },
     userByIngestKey(key) { return db.prepare("SELECT user_id AS id FROM settings WHERE key = 'ingest_key' AND value = ?").get(JSON.stringify(key))?.id ?? null; },
     /* daily jobs: one shared pool of postings, filled from company career boards */
     jobBoards() { return db.prepare('SELECT * FROM job_boards ORDER BY key').all(); },

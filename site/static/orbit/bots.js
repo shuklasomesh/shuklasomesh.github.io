@@ -6,6 +6,9 @@ export const PAL = {
  orbit:{c:'#3D6AF2',d:'#2447B8',a:'#F5B83D'}, radar:{c:'#F0662E',d:'#C2410C',a:'#FDE68A'},
  writer:{c:'#8B5CF6',d:'#6D28D9',a:'#F5C451'}, inbox:{c:'#14A394',d:'#0F766E',a:'#FFFFFF'},
  cite:{c:'#1597BB',d:'#0B6480',a:'#FFE08A'}, knot:{c:'#B0703A',d:'#74451F',a:'#FFD9A8'}, spark:{c:'#EC4899',d:'#BE185D',a:'#FBCFE8'}, ping:{c:'#22A45D',d:'#136B3B',a:'#D9FBE6'},
+ mingle:{c:'#D99A06',d:'#8A5A00',a:'#FFF1C2'},
+ relay:{c:'#D6455D',d:'#8E1F35',a:'#FFD7DE'},
+ penny:{c:'#2B8A57',d:'#12492C',a:'#FFCF4D'}, patch:{c:'#4C5B73',d:'#232E40',a:'#6EE7C8'},
  custom:{c:'#3B3F49',d:'#14161B',a:'#7D9BFF'}, auto:{c:'#F59E0B',d:'#B45309',a:'#FCD34D'}, mkt:{c:'#EC4899',d:'#BE185D',a:'#FBCFE8'}
 };
 let uid = 0;
@@ -35,10 +38,15 @@ function acc(kind,p){
   case 'cite': return `<line x1="60" y1="26" x2="60" y2="18" stroke="${p.d}" stroke-width="3"/><g class="env still"><rect x="42" y="-6" width="36" height="22" rx="8" fill="${p.a}" stroke="${p.d}" stroke-width="2"/><path d="M52 10 q-3 -1 -3 -5 q0 -4 5 -5 M64 10 q-3 -1 -3 -5 q0 -4 5 -5" fill="none" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/></g>`;
   case 'knot': return `<line x1="60" y1="26" x2="60" y2="18" stroke="${p.d}" stroke-width="3"/><g transform="rotate(-18 60 8)" fill="none" stroke-width="4.5"><rect x="38" y="1" width="25" height="14" rx="7" stroke="${p.a}"/><rect x="57" y="1" width="25" height="14" rx="7" stroke="${p.d}"/><path d="M57 1.500 h-1" stroke="${p.a}"/></g>`;
   case 'ping': return `<line x1="60" y1="26" x2="60" y2="18" stroke="${p.d}" stroke-width="3"/><path d="M44 -6 h32 a7 7 0 0 1 7 7 v7 a7 7 0 0 1 -7 7 h-20 l-8 6 v-6 h-4 a7 7 0 0 1 -7 -7 v-7 a7 7 0 0 1 7 -7Z" fill="${p.a}" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/><g class="dots" fill="${p.d}"><circle cx="50" cy="5" r="2.400"/><circle cx="60" cy="5" r="2.400"/><circle cx="70" cy="5" r="2.400"/></g>`;
+  case 'penny': return `<line x1="60" y1="26" x2="60" y2="18" stroke="${p.d}" stroke-width="3"/><g class="env"><circle cx="60" cy="5" r="13" fill="${p.a}" stroke="#A86E00" stroke-width="2.5"/><circle cx="60" cy="5" r="8.500" fill="none" stroke="#A86E00" stroke-width="1.5" opacity=".55"/><path d="M56 1h8M56 4.500h8M57 1c6 0 6 7 0 7l5 4" fill="none" stroke="#7A4F00" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  case 'patch': return `<path d="M28 27 a32 24 0 0 1 64 0 Z" fill="${p.d}"/><path d="M84 25 h22 a4 4 0 0 1 0 7 h-24 Z" fill="${p.a}"/><path class="sig" d="M48 14 l-6 5 6 5 M72 14 l6 5 -6 5 M63 12 l-6 14" fill="none" stroke="${p.a}" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>`;
+  case 'relay': return `<path d="M15 52 v-10 a45 40 0 0 1 90 0 v10" fill="none" stroke="${p.d}" stroke-width="6" stroke-linecap="round"/><path class="sig" d="M50 -5 q10 -7 20 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>`;
+  case 'mingle': return `<line x1="60" y1="26" x2="60" y2="19" stroke="${p.d}" stroke-width="3"/><path d="M38 -6 h24 a6 6 0 0 1 6 6 v5 a6 6 0 0 1 -6 6 h-14 l-6 5 v-5 h-4 a6 6 0 0 1 -6 -6 v-5 a6 6 0 0 1 6 -6Z" fill="${p.a}" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/><g class="talk"><path d="M68 2 h16 a6 6 0 0 1 6 6 v3 a6 6 0 0 1 -6 6 h-1 v5 l-6 -5 h-9 a6 6 0 0 1 -6 -6 v-3 a6 6 0 0 1 6 -6Z" fill="${p.c}" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/></g><path d="M42 1 h16 M42 6 h9" stroke="${p.d}" stroke-width="2" stroke-linecap="round"/>`;
   case 'spark': case 'mkt': return `<line x1="60" y1="26" x2="60" y2="16" stroke="${p.d}" stroke-width="3"/><path d="M60 6 l2.2 4.6 5 .7 -3.6 3.5 .9 5 -4.5 -2.4 -4.5 2.4 .9 -5 -3.6 -3.5 5 -.7Z" fill="${p.a}"/>`;
  } return '';
 }
 function front(kind,p){
+ if(kind==='relay') return `<rect x="8" y="44" width="14" height="28" rx="7" fill="${p.a}" stroke="${p.d}" stroke-width="2"/><rect x="98" y="44" width="14" height="28" rx="7" fill="${p.a}" stroke="${p.d}" stroke-width="2"/><path d="M105 72 q0 16 -26 15" fill="none" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/><circle cx="77" cy="87" r="4.5" fill="${p.a}" stroke="${p.d}" stroke-width="2"/>`;
  if(kind==='inbox') return `<path d="M30 112 h60 l-7 20 h-46 Z" fill="#fff" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/><path d="M36 118 h48" stroke="#E3DFD7" stroke-width="2"/>`;
  if(kind==='mkt'||kind==='spark') return `<g><path d="M4 100 l18 -8 v28 l-18 -8 Z" fill="${p.a}" stroke="${p.d}" stroke-width="1.5" stroke-linejoin="round"/>
    <path class="sound" d="M-2 102 q-5 4 0 8" fill="none" stroke="${p.a}" stroke-width="2" stroke-linecap="round"/><path class="sound s2" d="M-7 99 q-8 7 0 14" fill="none" stroke="${p.a}" stroke-width="2" stroke-linecap="round"/></g>`;

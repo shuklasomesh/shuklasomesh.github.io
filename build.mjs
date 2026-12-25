@@ -13,11 +13,15 @@
 //   node build.mjs --out some/dir       choose the output folder
 //
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { md, esc, slugify } from './src/markdown.mjs';
 import * as T from './src/templates.mjs';
 import * as B from './src/brand.mjs';
+import { buildPage } from './src/build-page.mjs';
+import { checkPage } from './src/check-page.mjs';
+import { privacyPage, termsPage } from './src/legal.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -201,6 +205,9 @@ write('somesh/index.html', home);
 const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));
 write('index.html', landing);
 write('hire/index.html', B.hirePage(cfg));
+write('build/index.html', buildPage(cfg));
+write('check/index.html', checkPage(cfg));
+write('privacy/index.html', privacyPage(cfg)); write('terms/index.html', termsPage(cfg));
 
 /* ---------- blog ---------- */
 for (const p of posts) {
@@ -227,7 +234,7 @@ ${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.sl
 </rss>
 `);
 
-const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }, { loc: U + '/hire/', lastmod: today, priority: '0.9' }, { loc: U + '/somesh/', lastmod: today, priority: '0.9' }];
+const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }, { loc: U + '/hire/', lastmod: today, priority: '0.9' }, { loc: U + '/build/', lastmod: today, priority: '0.9' }, { loc: U + '/check/', lastmod: today, priority: '0.9' }, { loc: U + '/somesh/', lastmod: today, priority: '0.9' }, { loc: U + '/privacy/', lastmod: '2026-12-24', priority: '0.3' }, { loc: U + '/terms/', lastmod: '2026-12-24', priority: '0.3' }];
 for (const [loc, list] of [['/blog/', brand], ['/somesh/writing/', mine]]) { const l = list.filter(p => !p.draft)[0]; if (l) urls.push({ loc: U + loc, lastmod: l.updated || l.date, priority: '0.8' }); }
 for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -262,6 +269,7 @@ ${facts.availability}
 ## Start here
 - [aicoworkerr](${U}/): the product he builds and runs. AI coworkers that each do one job: Orbit (finds roles, checks them against your resume and prepares each application; you submit), Radar (people who need your skill or product), Builder (turns an idea into a first version you can open, and reads the websites a reel talks about), Writer (posts in your voice) and Inbox (reminders, a morning brief, Gmail). They draft and ask; you approve. Free during early access; putting a portfolio page live costs ₹100, once.
 - [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try.
+- [Get something built](${U}/build/): Somesh builds AI agents, automations and web apps to order; describe the work and get a written plan with a price first.
 - [Portfolio](${U}/somesh/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
 - [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
 - [Contact](${U}/somesh/#contact): a short request builder, or email ${cfg.email}.
@@ -306,6 +314,10 @@ write('llms-full.txt', full.join('\n\n') + '\n');
 
 /* ---------- static files ---------- */
 copyDir(path.join(root, 'site/static'), out);
+{ // the app's service worker keeps one matching set of files per build: its name is what is inside them
+  const dir = path.join(out, 'orbit'), h = createHash('sha256'); for (const f of fs.readdirSync(dir).sort()) if (f !== 'config.json' && fs.statSync(path.join(dir, f)).isFile()) h.update(f).update(fs.readFileSync(path.join(dir, f)));
+  const sw = path.join(dir, 'sw.js'), was = fs.readFileSync(sw, 'utf8'), now = was.replace(/const CACHE = '[^']+'/, `const CACHE = 'orbit-${h.digest('hex').slice(0, 12)}'`); if (now === was) throw new Error('sw.js: CACHE not found'); fs.writeFileSync(sw, now);
+}
 
 console.log(`Built ${path.relative(root, out) || '.'}/`);
 console.log(`  home, /hire/, portfolio (/somesh/), two blog lists, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);

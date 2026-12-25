@@ -23,6 +23,7 @@
 .bot .env{animation:b-drop 3.2s cubic-bezier(.5,0,.6,1) infinite}
 @keyframes b-drop{0%{transform:translateY(-34px);opacity:0}15%{opacity:1}55%{transform:translateY(94px);opacity:1}62%,100%{transform:translateY(98px);opacity:0}}
 .bot .env.still{animation:none}.bot .dots circle{animation:b-dot 1.5s ease-in-out infinite}.bot .dots circle:nth-child(2){animation-delay:.18s}.bot .dots circle:nth-child(3){animation-delay:.36s}@keyframes b-dot{40%{opacity:.25}}
+.bot .talk{transform-box:fill-box;transform-origin:20% 100%;animation:b-talk 2.8s ease-in-out infinite}@keyframes b-talk{0%,55%,100%{transform:scale(1)}65%{transform:scale(1.14)}75%{transform:scale(.97)}}
 .bot .gear{transform-box:fill-box;transform-origin:center;animation:b-spin 6s linear infinite}
 @keyframes b-spin{to{transform:rotate(360deg)}}
 .bot .sound{animation:b-sig 1.6s ease-out infinite;transform-origin:20px 108px}.bot .sound.s2{animation-delay:.5s}

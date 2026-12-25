@@ -1,0 +1,72 @@
+// Patch's room: say what is broken or needed, watch it look, and say yes to the change before it goes out.
+const STARTS = [['Why did my last build fail?', 'github'], ['Fix the oldest open issue in my repository and open a pull request.', 'github'], ['Check my website: ', ''], ['Write a clear README for my repository.', 'github'], ['Which errors do people hit most this week?', 'sentry']];
+const INK = { github: '#24292F', vercel: '#111', netlify: '#0B7285', cloudflare: '#B4530A', cflogs: '#B4530A', railway: '#4B2A7B', gitlab: '#B93A12', sentry: '#4A2D6B', posthog: '#9A3412', supabase: '#13724A', neon: '#0F6B4F', prisma: '#2D3A5E', postman: '#B7410E', huggingface: '#8A5A00', linear: '#4650B8', jira: '#1558BC', notion: '#1C1A16', airtable: '#8E1F35', monday: '#B3264A', webflow: '#1D49C4', wix: '#1C1A16', canva: '#5B2BB5', stripe: '#4B45C6', razorpay: '#0B4AA8' };
+
+export function makePatch(k) {
+  const { $, $$, esc, api, toast, ago, openSheet, closeSheet } = k; let d = null, at = 0, sel = '', draft = '', no = ''; const going = new Set(), typed = new Map();
+  const face = '<span class="bot" data-bot="patch" aria-hidden="true"></span>'; const send = (path, body, method = 'POST') => api(path, { method, body: JSON.stringify(body || {}) }); const here = () => k.current() === 'patch', wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const jobs = () => d?.jobs || [], one = () => jobs().find((j) => j.id === sel) || null, redraw = () => { if (here()) { const v = $('#view'); if (v?.contains(document.activeElement) && document.activeElement.tagName !== 'TEXTAREA') document.activeElement.blur(); k.soon(); } k.badges(); };
+  const put = (j) => { if (!j || !d) return; const i = d.jobs.findIndex((x) => x.id === j.id); if (i < 0) d.jobs.unshift(j); else d.jobs[i] = j; k.keep('patch', { ...d, jobs: d.jobs.slice(0, 8) }); redraw(); };
+  async function load(force) {
+    if (!k.remote() || (!force && Date.now() - at < 20_000)) return; at = Date.now(); try { const n = await api('/api/patch'); const same = JSON.stringify(n) === JSON.stringify(d); d = n; if (!same) { k.keep('patch', { ...n, jobs: n.jobs.slice(0, 8) }); redraw(); } } catch (x) { if (!d && here()) toast(x.message); }
+    for (const j of jobs()) if (j.state === 'working' && !j.note) drive(j.id);
+  }
+  /* each call is one step. The server goes on by itself when this page is closed */
+  async function drive(id) {
+    if (going.has(id)) return; going.add(id); let bad = 0;
+    try { for (;;) { const j = jobs().find((x) => x.id === id); if (!j || j.state !== 'working' || j.note) break; try { const r = await send(`/api/patch/${id}/step`); bad = 0; put(r.job); if (r.job?.busy) await wait(3500); } catch (x) { if (x.status === 404) { d.jobs = d.jobs.filter((y) => y.id !== id); redraw(); break; } if (x.status === 429 || ++bad > 3) { if (here()) toast(x.message); break; } await wait(3000 * bad); } } } finally { going.delete(id); }
+  }
+
+  /* ---------- the page ---------- */
+  const rich = (s) => String(s || '').split(/```[\w-]*\n?/).map((x, i) => (i % 2 ? `<pre><code>${esc(x.replace(/\n$/, ''))}</code></pre>` : x.trim() ? `<p>${esc(x.trim()).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/https:\/\/[^\s<>()&"']+[^\s<>()&"'.,!?;:]/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)}</p>` : '')).join('');
+  const mark = (t) => `<span class="ac-m" style="background:${INK[t.id] || '#1C1A16'}" aria-hidden="true">${esc(t.name[0])}</span>`; const all = () => [{ id: 'github', name: 'GitHub', kind: 'Code', gives: 'Code, issues, builds and pull requests.', on: d.github, broken: '' }, ...d.tools];
+  const diff = (s) => `<pre class="pt-d"><code>${s.split('\n').map((l) => `<span class="${l[0] === '+' ? 'a' : l[0] === '-' ? 'r' : ''}">${esc(l) || ' '}</span>`).join('')}</code></pre>`;
+  const flat = (o) => Object.entries(o || {}).filter(([, v]) => v !== '' && v != null).map(([n, v]) => `<dt>${esc(n.replace(/[_-]+/g, ' '))}</dt><dd>${esc(typeof v === 'object' ? JSON.stringify(v, null, 1) : String(v))}</dd>`).join('');
+  function asks(j) {
+    const w = j.wait; if (!w) return ''; if (w.kind === 'question') return `<section class="pt-a"><h4>Patch asks</h4><div class="pt-t">${rich(w.text)}</div>${box(j, 'Your answer', 'Send')}</section>`; const c = w.change;
+    return `<section class="pt-a"><h4>${c ? `This becomes a pull request in ${esc(c.repo)}` : `Do this in ${esc(w.name.split(':')[0])}?`}</h4><p>${esc(w.say)}</p>${c ? `<p><b>${esc(c.title)}</b></p>${c.body ? `<div class="pt-t">${rich(c.body)}</div>` : ''}${c.files.map((f, i) => `<details class="pt-f" ${i < 2 ? 'open' : ''}><summary>${esc(f.path)}${f.fresh ? ' <em>new file</em>' : ''}</summary>${diff(f.diff)}</details>`).join('')}<p class="sheet-note">Your main branch stays as it is until you merge it on GitHub.</p>` : `<dl class="rl-d"><dt>What</dt><dd>${esc(w.name.split(': ')[1] || w.name)}</dd>${flat(w.args)}</dl>`}
+      ${no === j.id ? `<form class="pt-n" data-no="${j.id}"><label for="pt-w">What should be different?</label><textarea id="pt-w" rows="2" placeholder="Leave it empty to only say no"></textarea><div class="row"><button class="btn small accent">Send</button><button class="btn small line" type="button" data-pt="back">Back</button></div></form>` : `<div class="row"><button class="btn accent" data-pt="yes">${c ? 'Yes, open the pull request' : 'Yes, do it'}</button><button class="btn line" data-pt="no">No</button></div>`}</section>`;
+  }
+  const box = (j, label, btn) => `<form class="pt-n" data-say="${j.id}"><label for="pt-s">${label}</label><textarea id="pt-s" rows="2">${esc(typed.get(j.id) || '')}</textarea><div class="row"><button class="btn small accent">${btn}</button></div></form>`;
+  function jobView(j) {
+    const on = j.state === 'working'; const steps = j.steps.map((s) => `<li class="${s.tool ? (s.ok ? 'ok' : 'bad') : ''}"><details><summary><span>${esc(s.say)}</span>${s.tool ? `<small>${esc(s.tool)}${s.yours === 'alone' ? ', by itself' : s.yours === 'yes' ? ', you said yes' : s.yours === 'no' ? ', you said no' : !s.ok ? ', did not work' : ''}</small>` : ''}</summary>${s.result ? `<pre><code>${esc(s.result)}</code></pre>` : ''}</details>${s.said ? `<p class="pt-y">${esc(s.said)}</p>` : ''}</li>`).join('');
+    return `<article class="pt-j" data-job="${j.id}"><p class="pt-y">${esc(j.ask)}</p>${steps ? (on || j.wait ? `<ol class="pt-l">${steps}</ol>` : `<details class="pt-m"><summary>How it got there <span>${j.steps.length} ${j.steps.length === 1 ? 'step' : 'steps'}</span></summary><ol class="pt-l">${steps}</ol></details>`) : ''}
+      ${on ? `<p class="pt-now" role="status">${j.note ? esc(j.note) : `<span class="thinking">${j.steps.length ? 'Working on it' : 'Starting'}</span>`}</p><p class="sheet-note">You can close this page. It goes on.</p><div class="row"><button class="btn small line" data-pt="stop">Stop</button></div>` : ''}${asks(j)}
+      ${j.answer ? `<div class="pt-r" role="status">${rich(j.answer)}</div>` : ''}${j.pr?.state === 'merged' ? `<p class="sheet-note">Merged after every check passed. <a href="${esc(j.pr.url)}" target="_blank" rel="noopener">Open it to take it back</a></p>` : j.pr?.state === 'yours' && j.pr.why ? `<p class="sheet-note">${esc(j.pr.why)} <a href="${esc(j.pr.url)}" target="_blank" rel="noopener">Open the pull request</a></p>` : ''}${!on && !j.wait ? `${box(j, 'Say more, or ask for the next thing', 'Send')}<div class="row pt-e">${j.state === 'stopped' ? '<button class="btn small line" data-pt="go">Go on</button>' : ''}<button class="btn small line rl-x" data-pt="del">Delete</button></div>` : ''}</article>`;
+  }
+  function view() {
+    const head = (x = '') => `<header class="room rm-mingle rm-patch">${face}<div class="rm-t"><h2>Patch</h2><p>Does your tech work. Looks by itself, and shows you every change.</p></div>${x}</header>`;
+    if (!k.remote()) return head() + '<p class="ms-none">Patch needs an account. Sign in first.</p>'; if (!d) return head() + '<p class="ms-none">Opening…</p>'; const j = one(), on = all().filter((t) => t.on), rest = jobs().filter((x) => x !== j);
+    return `${head(j ? '<div class="rm-a"><button class="btn small accent" id="pt-new">New job</button></div>' : '')}${j ? jobView(j) : `<form class="mg-f pt-c" id="pt-f"><label for="pt-q">What should be done?</label><textarea id="pt-q" rows="3" maxlength="6000" placeholder="My site shows an old version after I push. Find out why.">${esc(draft)}</textarea><div class="row"><button class="btn accent">Give it to Patch</button></div></form>
+      <div class="pt-x" role="group" aria-label="Examples">${STARTS.filter(([, n]) => !n || on.some((t) => t.id === n) || (n === 'github' && !on.length)).map(([s], i) => `<button data-ex="${i}" data-t="${esc(s)}">${esc(s.replace(/: $/, ''))}</button>`).join('')}</div>`}
+      <section class="mg-s"><div class="mg-h"><h3>Where it can work</h3><button class="btn small ${on.length ? 'line' : 'accent'}" id="pt-con">${on.length ? 'Connect more' : 'Connect your tools'}</button></div>${on.length ? `<p class="pt-o">${on.map((t) => `<span>${mark(t)}${esc(t.name)}</span>`).join('')}</p>` : `<p class="sheet-note">Any website already works. Connect GitHub for your code, and ${d.tools.length} more like Vercel, Supabase, Sentry and Notion.</p>`}</section>
+      ${rest.length ? `<section class="mg-s"><h3>${j ? 'Other jobs' : 'Your jobs'}</h3><ul class="pt-h">${rest.map((x) => `<li><button data-open="${x.id}"><b>${esc(x.ask.slice(0, 140))}</b><span class="${x.state}">${x.state === 'asks' ? 'Needs you' : x.state === 'working' ? 'Working' : x.state === 'done' ? 'Done' : 'Stopped'}, ${esc(ago(x.done_at || x.at))}</span></button></li>`).join('')}</ul></section>` : ''}`;
+  }
+
+  /* ---------- connecting: one press each ---------- */
+  function sheet() {
+    const kinds = [...new Set(all().map((t) => t.kind))];
+    openSheet(`<h3 class="sheet-title">Connect your tools</h3><p class="sheet-note">Press Connect, sign in on their page, press Allow. Patch may look around by itself. Anything it changes needs your yes first.</p>${kinds.map((g) => `<h4 class="pl-h">${esc(g)}</h4><ul class="ac">${all().filter((t) => t.kind === g).map((t) => `<li class="${t.on ? 'on' : ''}">${mark(t)}<span><b>${esc(t.name)}</b><em class="${t.broken ? 'bad' : ''}">${esc(t.broken || (t.on ? 'Connected' : t.gives))}</em></span><button class="btn small line" data-tl="${t.id}" aria-label="${t.on ? 'Disconnect' : 'Connect'} ${esc(t.name)}">${t.on ? 'Disconnect' : t.broken ? 'Sign in again' : 'Connect'}</button></li>`).join('')}</ul>`).join('')}`, (s) => {
+      $$('[data-tl]', s).forEach((b) => (b.onclick = async () => {
+        const t = all().find((x) => x.id === b.dataset.tl); if (t.on) { if (!confirm(`Disconnect ${t.name}?`)) return; try { await api(t.id === 'github' ? '/api/connect/github' : '/api/tools/' + t.id, { method: 'DELETE' }); await load(true); toast(`${t.name} is disconnected.`); sheet(); } catch (x) { toast(x.message); } return; }
+        if (t.id === 'github') return k.connect().start('github', { view: 'patch' }, b); const was = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="thinking">Opening</span>'; try { const r = await send(`/api/tools/${t.id}/start`); if (!/^https:\/\//.test(r.url)) throw new Error('That address does not look right.'); sessionStorage.setItem('desk.after', JSON.stringify({ view: 'patch' })); location.href = r.url; } catch (x) { toast(x.message); b.disabled = false; b.innerHTML = was; }
+      }));
+    });
+  }
+  async function finish(o) { try { const r = await send('/api/tools/finish', o); toast(`${r.name} is connected. Patch can do ${r.can} things there.`); } catch (x) { toast(x.message); } await load(true); k.select('patch'); }
+
+  async function act(id, body) { try { const r = await send(`/api/patch/${id}/reply`, body); typed.delete(id); no = ''; put(r.job); drive(id); } catch (x) { toast(x.message); load(true); } }
+  function wire(root) {
+    load(); if (!d) return; const on = (q, f) => { const e = $(q, root); if (e) e.onclick = f; }; const j = one(); on('#pt-con', sheet); on('#pt-new', () => { sel = ''; k.render(); $('#pt-q')?.focus(); });
+    $$('[data-open]', root).forEach((b) => (b.onclick = () => { sel = b.dataset.open; k.render(); scrollTo(0, 0); })); $$('[data-ex]', root).forEach((b) => (b.onclick = () => { const q = $('#pt-q', root); q.value = draft = b.dataset.t; q.focus(); q.setSelectionRange(q.value.length, q.value.length); }));
+    const f = $('#pt-f', root); if (f) { $('#pt-q', f).oninput = (e) => { draft = e.target.value; }; f.onsubmit = async (e) => { e.preventDefault(); const q = draft.trim() || $('#pt-q', f).value.trim(); if (!q) return $('#pt-q', f).focus(); const b = $('.btn', f); b.disabled = true; try { const r = await send('/api/patch', { ask: q }); draft = ''; sel = r.job.id; document.activeElement?.blur(); put(r.job); k.render(); drive(r.job.id); } catch (x) { b.disabled = false; toast(x.message); } }; }
+    if (!j) return; const s = $('[data-say]', root); if (s) { $('textarea', s).oninput = (e) => typed.set(j.id, e.target.value); s.onsubmit = (e) => { e.preventDefault(); const t = $('textarea', s).value.trim(); if (!t) return $('textarea', s).focus(); document.activeElement?.blur(); act(j.id, { text: t }); }; }
+    const n = $('[data-no]', root); if (n) n.onsubmit = (e) => { e.preventDefault(); document.activeElement?.blur(); act(j.id, { yes: false, text: $('textarea', n).value.trim() }); };
+    $$('[data-pt]', root).forEach((b) => (b.onclick = async () => {
+      const a = b.dataset.pt; if (a === 'no') { no = j.id; k.render(); return $('#pt-w')?.focus(); } if (a === 'back') { document.activeElement?.blur(); no = ''; return k.render(); } if (a === 'yes') { b.disabled = true; b.innerHTML = '<span class="thinking">Doing it</span>'; return act(j.id, { yes: true }); } if (a === 'stop') return act(j.id, { stop: true }); if (a === 'go') return act(j.id, { go: true });
+      if (!confirm('Delete this job? What Patch did stays, only this record goes.')) return; try { await api('/api/patch/' + j.id, { method: 'DELETE' }); d.jobs = d.jobs.filter((x) => x.id !== j.id); sel = ''; k.render(); } catch (x) { toast(x.message); }
+    }));
+  }
+  const waiting = () => jobs().filter((j) => j.state === 'asks');
+  return { view, wire, load, finish, warm: (w) => { d ||= w; }, ready: () => (d ? jobs().length > 0 || d.github || d.tools.some((t) => t.on) : null), waiting, open: (id) => { sel = id; }, tools: sheet };
+}

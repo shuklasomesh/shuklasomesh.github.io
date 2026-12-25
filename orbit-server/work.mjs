@@ -82,7 +82,7 @@ function mayOpen(raw, r) {
   if (u.pathname === '/' && !u.search && u.hostname.length < 50) return true;
   const seen = JSON.stringify([r.squad ? r.squad.given : r.goal, r.seen, r.log.map((t) => t.answer)]); return seen.includes(raw) || seen.includes(raw.replace(/\/$/, '')) || (!u.search && seen.toLowerCase().includes(normUrl(raw)));
 }
-const FINDS = ['search_web', 'find_posts', 'read_page', 'my_saved', 'my_mail', 'creator_numbers']; // only what these return may be opened later, never an address the AI wrote itself
+const FINDS = ['radar_finds', 'search_web', 'find_posts', 'read_page', 'my_saved', 'my_mail', 'creator_numbers']; // only what these return may be opened later, never an address the AI wrote itself
 const linksIn = (t) => String(t).match(/https?:\/\/[^\s"'<>)\]\\]+/g) || [];
 const HELPER = (day) => `You are a researcher. Someone else asked for the one thing below and will use your report without checking it again.
 Search widely, open the pages, and compare more than one source for anything that matters. Use code for counting and sums.
@@ -135,6 +135,14 @@ const TOOLS = {
       const key = (x) => x.url || x.name; r.creators = [...(r.creators || []).filter((x) => !got.some((y) => key(y) === key(x))), ...got.filter((x) => !x.error)].slice(0, 40);
       const ok = got.filter((x) => !x.error).length; return { out: JSON.stringify(got), note: `measured ${ok} of ${got.length}` };
     },
+  },
+  post_numbers: {
+    d: 'Count the views, likes and comments of public Instagram posts, reels and YouTube videos, from their links. What the platform hides stays empty: never fill it in.', p: { urls: L('Up to 10 links') },
+    run: async (c, i) => { const { readMany } = await import('./numbers.mjs'); const x = await readMany(c.cfg, i.urls); return { out: JSON.stringify(x), note: `counted ${x.counted} of ${x.rows.length}` }; },
+  },
+  radar_finds: {
+    d: 'What Radar has already found and nobody has answered yet: people who want something built (possible clients, with budget and the house rule of that place) and people with a question. Look here before you search again.', p: { ask: { type: 'string', enum: ['build', 'question', 'both'], description: 'Which kind' } },
+    run: async (c, i, r, uid) => { const l = (await c.repo.list(uid)).filter((x) => x.enrich?.radar && !x.replied_at && !['done', 'archived'].includes(x.status) && (!['build', 'question'].includes(i.ask) || (x.enrich.radar.ask || 'question') === i.ask)).slice(0, 25).map((x) => { const d = x.enrich.radar; return { url: x.url, title: x.text || x.title, where: d.where, what: d.pain, budget: d.budget || '', posted: d.posted, house_rule: d.rule || '', reply_ready: String(d.helpful_reply || '').slice(0, 700), article: x.blog?.url || '' }; }); return { out: l.length ? JSON.stringify(l) : 'Radar has nothing waiting.', note: `${l.length} waiting` }; },
   },
   my_ads: {
     d: 'Read the real numbers of your boss\'s own Meta ads, campaign by campaign. Read only: you cannot start, change or stop an ad.', p: { days: { type: 'integer', description: '7, 30 or 90' } },
@@ -306,7 +314,7 @@ export async function workTurn(ctx, uid, id) {
   const brain = await brainOf(ctx, uid); const tell = (title, body) => ctx.notify?.(ctx, uid, { title, body, url: homeOf(r), tag: 'run-' + id })?.catch?.(() => {});
   if (r.by === 'claude' && !brain.claude && ctx.cfg.geminiKey) { r.by = 'gemini'; r.switched = brain.over ? 'The monthly Claude limit was reached, so Gemini carried on.' : 'Claude was switched off, so Gemini carried on.'; }
   if (r.by === 'claude' && r.usd >= (r.cap ||= brain.prefs.per_job)) { r.state = 'asking'; r.at_cap = true; r.question = `This job has used $${r.usd.toFixed(2)}, the most you allow for one job. Carry on, or finish with what it has?`; await save(repo, uid, r); await tell(`${nameOf(r)} needs your OK`, r.question); return false; }
-  const [products, memory, apps, who, ads, voice, mail, said] = await Promise.all([productsOf(repo, uid), repo.getSetting(uid, 'work_memory', []), appsOf(repo, uid), ctx.profileFor(uid), adsState(repo, uid), repo.getSetting(uid, 'work_voice', []), r.squad ? false : import('./google.mjs').then((g) => g.googleConnected(ctx, uid)).catch(() => false), saidTo(repo, uid, id)]);
+  const [products, memory, apps, who, ads, voice, mail, said] = await Promise.all([productsOf(repo, uid), repo.getSetting(uid, 'work_memory', []), appsOf(repo, uid), ctx.profileFor(uid), adsState(repo, uid), repo.getSetting(uid, 'work_voice', []), r.squad ? false : import('./google.mjs').then((g) => g.googleReads(ctx, uid)).catch(() => false), saidTo(repo, uid, id)]);
   // tools and instructions are fixed when the job starts: Claude's conversation is only valid with the ones it began with
   const names = r.tools ||= Object.keys(TOOLS).filter((n) => (n !== 'app' || apps.length) && (!TOOLS[n].squad || r.squad) && !(r.squad && n === 'my_saved') && (n !== 'my_ads' || ads) && (n !== 'my_mail' || mail) && (r.by === 'claude' ? n !== 'search_web' : !TOOLS[n].claude && (n !== 'search_web' || ctx.cfg.geminiKey)));
   // the day, not the time: the instructions stay the same through a job, so Claude's cache keeps working
@@ -324,7 +332,7 @@ export async function workTurn(ctx, uid, id) {
   r.tries = 0; r.problem = ''; r.wait_until = null; r.leg++;
   if (t.heard) for (const x of said) r.log.push({ answer: x.value.text + (x.value.had || ''), at: x.value.at });
   const calls = t.calls.filter((c) => TOOLS[c.tool]); const c2 = { ...ctx, cfg: { ...ctx.cfg, onUsage: (m, u) => { r.usd += usageCost(m, u); }, ...(r.by === 'claude' ? { anthropicKey: brain.key, _claude: null, model: r.model || ctx.cfg.agentModel || ctx.cfg.model } : {}) } };
-  let room = ctx.cfg.turnFetches || 200; const weight = (c) => ({ search_web: 9, find_posts: 22, read_page: 4, my_mail: 16, make_page: 4, helpers: 2 * Math.min(6, [].concat(c.input.questions || []).length), creator_numbers: 3 * Math.min(8, [].concat(c.input.names || []).length) })[c.tool] || 0;
+  let room = ctx.cfg.turnFetches || 200; const weight = (c) => ({ search_web: 9, post_numbers: 3 * Math.min(10, [].concat(c.input.urls || []).length), find_posts: 22, read_page: 4, my_mail: 16, make_page: 4, helpers: 2 * Math.min(6, [].concat(c.input.questions || []).length), creator_numbers: 3 * Math.min(8, [].concat(c.input.names || []).length) })[c.tool] || 0;
   const late = t.calls.map((c) => { const w = weight(c); if (w > room) return true; room -= w; return false; });
   const done = await Promise.all(t.calls.map(async (c, n) => {
     if (late[n]) return { out: 'Too much for one step. Ask for this again in the next step.', bad: true, note: 'moved to the next step' };

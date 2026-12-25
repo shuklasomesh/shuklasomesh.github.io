@@ -106,7 +106,7 @@ test('schema conversion keeps what Gemini understands', () => {
 });
 
 test('a busy model (503) is retried, then the next model takes over', async () => {
-  orbit.cfg.geminiBackoff = 10;
+  orbit.cfg.geminiBackoff = 10; orbit.cfg._out.clear(); // Pro was used up in the test above and is left alone until it opens again
   busyNext = 2; const before = calls.length;
   const r = await call('POST', '/api/items/job-000001/review', {});
   assert.equal(r.status, 200, JSON.stringify(r.body));

@@ -71,6 +71,8 @@ export function platformOf(url) {
 const unescapeJs = (u) => u.replace(/\\+\//g, '/').replace(/\\+u0026/g, '&').replace(/&amp;/g, '&');
 const stripTags = (h) => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
 
+const shortNumber = (s) => { const m = String(s).replace(/[,\s]/g, '').match(/^([\d.]+)([KMB]?)$/i); return m ? Math.round(parseFloat(m[1]) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2].toUpperCase()] || 1)) : undefined; };
+
 /* Instagram often shows servers a login wall, and which page answers changes from day to day.
    So: the public page (caption, author, thumbnail), then the two embed pages (caption and the video file).
    blocked = nothing came back at all; no_video = caption only, so the reel cannot be transcribed. */
@@ -83,16 +85,20 @@ export async function readInstagram(url, opts = {}) {
     const desc = meta(html, 'og:description');
     // "848 likes, 64 comments - sayed.developer on March 22, 2026: "caption"."
     const m = desc.match(/^[\s\S]*? - ([\w.]+) on ([^:]+):\s*"([\s\S]*)"\.?\s*$/);
+    const n = desc.match(/^([\d.,]+\s?[KMB]?) likes?, ([\d.,]+\s?[KMB]?) comments? - /i); if (n) { out.likes = shortNumber(n[1]); out.comments = shortNumber(n[2]); }
     if (m) { out.author = m[1]; out.posted = m[2]; out.caption = m[3].trim(); }
     else { out.caption = desc; out.author = (meta(html, 'og:title').match(/^(.*?) on Instagram/) || [])[1] || ''; }
   } catch { /* try the embed pages */ }
   // a full browser user agent gets the heavy app page without the video link; a short one gets the light embed page
   for (const path of ['embed/captioned/', 'embed/']) {
-    if (out.video_url && out.caption) break;
+    if (out.video_url && out.caption && (out.views != null || path === 'embed/')) break;
     try {
       const em = (await safeFetch(`https://www.instagram.com/reel/${code}/${path}`, { ...opts, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131' })).text();
       const v = em.match(/video_url\\*"\s*:\s*\\*"(https:[^"]+?)\\*"/) || em.match(/video_versions\\*"\s*:\s*\[\s*\{[^\]]*?\\*"url\\*"\s*:\s*\\*"(https:[^"]+?)\\*"/);
       if (v && !out.video_url) out.video_url = unescapeJs(v[1]);
+      // the numbers anyone sees on the public embed; an owner can hide them, and then they stay unknown
+      const seen = (re) => { const x = em.match(re); return x ? Number(x[1]) : null; };
+      out.views ??= seen(/video_(?:play|view)_count\\*"\s*:\s*(\d+)/) ?? undefined; out.likes ??= seen(/edge_(?:liked_by|media_preview_like)\\*"\s*:\s*\{\s*\\*"count\\*"\s*:\s*(\d+)/) ?? undefined; out.comments ??= seen(/edge_media_to_(?:parent_)?comment\\*"\s*:\s*\{\s*\\*"count\\*"\s*:\s*(\d+)/) ?? undefined;
       if (!out.caption) {
         const c = em.match(/<div class="Caption">([\s\S]*?)<div class="CaptionComments/) || em.match(/<div class="Caption">([\s\S]*?)<\/div>/);
         if (c) out.caption = stripTags(c[1]).replace(/^\S+\s*/, '').trim(); // the caption starts with the username

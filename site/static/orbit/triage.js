@@ -21,8 +21,22 @@ const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + n); return iso(d); };
 
+/* The same link written differently (tracking tags, www, a trailing slash, reel vs reels) is still the same link. */
+export function sameLink(u) {
+  try {
+    const x = new URL(u); x.hash = '';
+    for (const k of [...x.searchParams.keys()]) if (/^(utm_|igsh|igshid|si$|fbclid|ref$|ref_src|trk|trackingId|refId|lipi|rcm|feature)/i.test(k)) x.searchParams.delete(k);
+    const host = x.hostname.replace(/^(www\.|m\.)/, '').toLowerCase();
+    const path = x.pathname.replace(/^\/reels\//, '/reel/').replace(/\/+$/, '');
+    const yt = host === 'youtu.be' ? path.slice(1) : /youtube\.com$/.test(host) ? (x.searchParams.get('v') || (path.match(/^\/(?:shorts|live|embed)\/([\w-]+)/) || [])[1]) : null;
+    if (yt) return 'youtube:' + yt;
+    return host + path + (x.searchParams.toString() ? '?' + x.searchParams.toString() : '');
+  } catch { return String(u).trim(); }
+}
+
 export function extractUrls(text = '') {
-  return [...new Set((text.match(URL_RE) || []).map(u => u.replace(/[.,;:!?]+$/, '')))];
+  const seen = new Set(); // phones often send one link twice, with different tracking tags
+  return (text.match(URL_RE) || []).map(u => u.replace(/[.,;:!?]+$/, '')).filter(u => { const s = sameLink(u); return !seen.has(s) && seen.add(s); });
 }
 
 function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } }
@@ -65,11 +79,14 @@ export function parseDue(text = '', now = new Date()) {
   return null;
 }
 
+/* what LinkedIn, Instagram and phones add by themselves says nothing about the thing that was shared */
+const FILLER = /^(forwarded\b.*|(check out|look at|see|watch|read|have a look at) (this|my|the|these)( (great|new|amazing|awesome|instagram|linkedin|youtube|facebook))?( (post|reel|video|short|article|profile|photo|story|link|page|carousel|update))?( (on|from|via|by) (linkedin|instagram|youtube|facebook|threads|x|twitter))?|shared (from|via|with) .{0,40}|sent from my .{0,20}|(linkedin|instagram|youtube|threads|facebook)|(post|reel|video|photo) (by|on|from) (linkedin|instagram|youtube|threads|facebook)|https?)[\s:.,!\u2026-]*$/i;
+
 function niceTitle(url, text) {
-  const firstLine = text.replace(URL_RE, '').split('\n').map(s => s.trim()).find(s => s.length > 3 && !/^forwarded/i.test(s));
+  const firstLine = text.replace(URL_RE, '').split('\n').map(s => s.trim().replace(/^check out this job at\s+/i, 'Job at ').replace(/[\s:\u2013-]+$/, '')).find(s => s.length > 3 && !FILLER.test(s));
   if (firstLine) return firstLine.slice(0, 110);
   const h = hostOf(url), p = pathOf(url).split('/').filter(Boolean);
-  const named = { 'instagram.com': p[0] === 'reel' || p[0] === 'reels' ? 'Instagram reel' : 'Instagram post', 'youtube.com': p[0] === 'shorts' ? 'YouTube short' : 'YouTube video', 'youtu.be': 'YouTube video', 'x.com': 'Post on X', 'twitter.com': 'Post on X', 'tiktok.com': 'TikTok video', 'threads.net': 'Threads post' }[h];
+  const named = { 'instagram.com': p[0] === 'reel' || p[0] === 'reels' ? 'Instagram reel' : 'Instagram post', 'youtube.com': p[0] === 'shorts' ? 'YouTube short' : 'YouTube video', 'youtu.be': 'YouTube video', 'x.com': 'Post on X', 'twitter.com': 'Post on X', 'tiktok.com': 'TikTok video', 'threads.net': 'Threads post', 'threads.com': 'Threads post', 'linkedin.com': p[0] === 'posts' || p[0] === 'feed' ? 'LinkedIn post' : p[0] === 'pulse' ? 'LinkedIn article' : p[0] === 'jobs' ? 'Job on LinkedIn' : '' }[h];
   if (named) return named;
   if (h === 'github.com' && p.length >= 2) return `GitHub: ${p[0]}/${p[1]}`;
   const slug = p.reverse().find(s => /[a-z]/.test(s) && s.length > 3 && !/^(reel|p|status|watch|jobs|view|in|posts)$/.test(s));

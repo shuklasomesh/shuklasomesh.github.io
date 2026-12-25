@@ -131,8 +131,10 @@ export async function waHook(ctx, { p, M, query, raw, signature }) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(await unseal(ctx, uid, w.secret)), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']); const hex = (String(signature || '').match(/^sha256=([0-9a-f]{64})$/) || [])[1];
   if (!hex || !(await crypto.subtle.verify('HMAC', key, Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)), raw))) return { status: 403, text: 'no' };
   let j; try { j = JSON.parse(new TextDecoder().decode(raw)); } catch { return { status: 400, text: 'bad json' }; }
-  const said = (j.entry || []).flatMap((e) => e.changes || []).filter((c) => String(c.value?.metadata?.phone_number_id) === w.phone_id).flatMap((c) => c.value.messages || []).map((x) => ({ n: String(x.from || ''), t: x.text?.body || x.button?.text || x.interactive?.button_reply?.title || '' }));
+  const said = (j.entry || []).flatMap((e) => e.changes || []).filter((c) => String(c.value?.metadata?.phone_number_id) === w.phone_id).flatMap((c) => c.value.messages || []).map((x) => ({ id: String(x.id || ''), n: String(x.from || ''), name: '', t: x.text?.body || x.button?.text || x.interactive?.button_reply?.title || '' }));
   const out = said.filter((x) => STOP_RE.test(x.t));
   if (out.length) { const ps = await people(repo, uid); const at = new Date().toISOString(); for (const o of out) { const x = ps.find((y) => y.n === o.n); if (x) x.stop = at; else if (/^\d{11,15}$/.test(o.n)) ps.push({ n: o.n, name: '', how: '', stop: at }); } await repo.setSetting(uid, 'wa_people', ps); }
+  const ask = said.filter((x) => x.id && !STOP_RE.test(x.t)); // the person's chat bot answers the rest, when it lives on this number
+  if (ask.length) { const go = (async () => { const { waMessages } = await import('./relay-places.mjs'); const ps = await people(repo, uid); await waMessages(ctx, uid, ask.map((x) => ({ ...x, name: ps.find((y) => y.n === x.n)?.name || '' }))); })().catch((e) => ctx.log?.('whatsapp bot: ' + e.message)); if (ctx.wait) ctx.wait(go); }
   return { status: 200, text: 'ok' };
 }

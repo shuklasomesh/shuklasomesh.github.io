@@ -1,0 +1,110 @@
+// Look at a website the way a stranger, a search engine and a link preview meet it, and say what is in the way.
+// Facts only: each line says what was seen. No score, and no guess about how many visitors a fix would bring.
+// It says who it is (UA). When a site turns it away, it says so and does not try to look like somebody else.
+import { decode, htmlToText, safeFetch } from './fetchers.mjs';
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const line = (s, n = 200) => decode(String(s ?? '')).replace(/\s+/g, ' ').trim().slice(0, n);
+export const UA = 'Mozilla/5.0 (compatible; aicoworkerr-check/1.0; +https://aicoworkerr.si/check/)';
+const PAGES = 6, SIZE = 1_200_000;
+const NOT_YOURS = /(^|\.)(google|facebook|instagram|linkedin|twitter|x|youtube|whatsapp|t|telegram|reddit|github|amazon|flipkart|wikipedia|tiktok|pinterest|medium|threads|bsky)\.(com|net|org|me|in|app|co\.in)$/i;
+
+/* ---------------- reading a page ---------------- */
+const attr = (tag, n) => { const m = new RegExp(`(?:^|\\s)${n}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag); return m ? decode(m[1] ?? m[2] ?? m[3] ?? '').trim() : null; };
+const tags = (html, n) => html.match(new RegExp(`<${n}\\b(?:"[^"]*"|'[^']*'|[^'">])*>`, 'gi')) || [];
+const bare = (h) => h.replace(/^www\./, '').toLowerCase();
+const same = (a, b) => bare(a) === bare(b), kin = (a, b) => bare(a).endsWith('.' + bare(b)) || bare(b).endsWith('.' + bare(a)); // one name under the other is often meant so
+const tidy = (u) => { const x = new URL(u); x.hash = ''; for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid|gclid|ref$)/i.test(k)) x.searchParams.delete(k); return x.href.replace(/\/$/, ''); };
+const titleOf = (html) => line((/<title\b[^>]*>([\s\S]{0,600}?)<\/title>/i.exec(html) || [])[1], 300);
+export function readPage(raw, url, headers) {
+  const html = String(raw).slice(0, 700_000).replace(/<!--[\s\S]*?-->/g, ''); const metas = tags(html, 'meta'); const meta = (n) => { const t = metas.find((x) => (attr(x, 'name') || attr(x, 'property') || '').toLowerCase() === n); return t ? line(attr(t, 'content'), 500) : ''; };
+  const link = (rel) => { const t = tags(html, 'link').find((x) => (attr(x, 'rel') || '').toLowerCase().split(/\s+/).includes(rel)); return t ? attr(t, 'href') || '' : ''; };
+  const heads = (html.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi) || []).map((x) => line(x.replace(/<[^>]+>/g, ' '), 160)).filter(Boolean); const words = htmlToText(html);
+  const robots = metas.filter((x) => /^(robots|googlebot)$/i.test(attr(x, 'name') || '')).map((x) => attr(x, 'content') || '').join(',') + ',' + (headers?.get?.('x-robots-tag') || '');
+  const abs = (h) => { try { return new URL(h, url).href; } catch { return ''; } };
+  return { url, title: titleOf(html), description: meta('description'), heads, words: words ? words.split(/\s+/).length : 0, text: words.slice(0, 7000),
+    noindex: /\b(noindex|none)\b/i.test(robots), canonical: link('canonical') ? abs(link('canonical')) : '', image: meta('og:image') || meta('twitter:image'), phone: metas.some((x) => /^viewport$/i.test(attr(x, 'name') || '')), scripts: tags(html, 'script').length, shell: /<div[^>]+id=["']?(root|app|__next|__nuxt|svelte|gatsby)/i.test(html) || /<app-root/i.test(html),
+    links: [...new Set(tags(html, 'a').map((x) => attr(x, 'href')).filter((h) => h && !/^(#|javascript:|data:)/i.test(h)).map(abs).filter(Boolean))], act: /<(form|button)\b/i.test(html) || /href\s*=\s*["']?(mailto:|tel:|https?:\/\/(wa\.me|api\.whatsapp|calendly|cal\.com|forms\.gle|t\.me))/i.test(html) };
+}
+/* does robots.txt keep Google away from the whole site? The group for googlebot wins over the one for everybody */
+export function shutOut(txt) {
+  const groups = []; let g = null, open = false;
+  for (const raw of String(txt).split(/\r?\n/)) {
+    const m = /^\s*([a-z-]+)\s*:\s*(.*)$/i.exec(raw.replace(/#.*$/, '')); if (!m) continue; const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === 'user-agent') { if (!open) { g = { who: [], rules: [] }; groups.push(g); open = true; } g.who.push(v.toLowerCase()); } else if (g && (k === 'disallow' || k === 'allow')) { open = false; g.rules.push([k, v]); } else if (k !== 'sitemap') open = false;
+  }
+  const pick = groups.filter((x) => x.who.includes('googlebot')); const rules = (pick.length ? pick : groups.filter((x) => x.who.includes('*'))).flatMap((x) => x.rules);
+  return rules.some(([k, v]) => k === 'disallow' && /^\/\*?$/.test(v)) && !rules.some(([k, v]) => k === 'allow' && /^\/(\*|\$)?$/.test(v));
+}
+
+/* ---------------- what each problem is called, who takes it, and what to do ---------------- */
+const EMPTY_TITLE = /^(vite(\s*[+·|-].*)?|create (next|react) app|react app|next(\.js)?( app)?|nuxt( app)?|svelte(kit)?( app)?|angular|app|home|homepage|home page|index|untitled.*|document|my (site|app|website)|welcome|new site|website|localhost.*|lovable( generated project)?|v0 app|bolt.*|template)$/i;
+const EMPTY_DESC = /^(generated by create next app|web site created using create-react-app|just another wordpress site|lovable generated project|vite \+ .*|description|v0 app.*|created with v0)\.?$/i;
+const PARKED = /(this domain (is|may be) (parked|for sale)|domain (is )?for sale|buy this domain|parked (free|domain)|website coming soon|site (is )?under construction|default web page|apache2 (ubuntu )?default page|welcome to nginx|future home of)/i;
+const ORDER = { stop: 0, hurts: 1, small: 2 };
+const P = (id, level, who, title, saw, why, fix) => ({ id, level, who, title, saw, why, fix });
+const some = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`; const pathOf = (u) => { try { const x = new URL(u); return (x.pathname + x.search).slice(0, 90) || '/'; } catch { return ''; } };
+
+/* everything that was read goes in, the problems come out; no network here, so each rule can be tested alone */
+export function judge(s) {
+  const out = [], h = s.home, host = new URL(h.url).hostname, readable = h.words >= 40, add = (...a) => out.push(P(...a));
+  if (PARKED.test(h.title + ' ' + h.text.slice(0, 600)) && h.words < 160) add('parked', 'stop', 'patch', 'There is no website here yet', `The page says: "${line((PARKED.exec(h.title + ' ' + h.text) || [])[0], 80)}".`, 'Whoever opens the address finds nothing to use or buy.', 'Connect this domain to the place where your site is hosted.');
+  if (s.plain) add('http', 'stop', 'patch', 'Browsers call it "Not secure"', 'It opens without https.', 'Chrome shows a warning before people read a word, and forms look dangerous.', 'Switch on the free https certificate at your host, and send every http address to https.');
+  if (h.noindex) add('noindex', 'stop', 'patch', 'It asks Google to stay away', 'The front page carries a "noindex" mark.', 'A page with this mark is left out of Google completely.', 'Remove noindex from the robots tag or the X-Robots-Tag header of your public pages. It is often left over from testing.');
+  if (s.robots.shut) add('robots', 'stop', 'patch', 'A file tells Google not to come in', 'robots.txt says "Disallow: /" for the whole site.', 'Google obeys it and does not read your pages.', 'In robots.txt, replace "Disallow: /" with an empty "Disallow:", and keep only the private folders blocked.');
+  if (h.canonical && !same(new URL(h.canonical).hostname, host)) add('canonical', kin(new URL(h.canonical).hostname, host) ? 'hurts' : 'stop', 'patch', 'It sends Google to another address', `The front page says its real address is ${new URL(h.canonical).hostname}.`, 'Google is told to show that address in place of yours.', `Set the canonical link of every page to its own address on ${host}.`);
+  if (h.scripts && (h.words < 12 || (!readable && h.shell)) && !out.some((x) => x.id === 'parked')) add('empty', 'stop', 'patch', 'The page is empty until its code runs', `Before any script runs, it holds ${some(h.words, 'word')}.`, 'Link previews and many AI assistants do not run the code, so for them there is nothing here. Google may read it later, or not fully.', 'Build the pages ahead of time or on the server (static export, prerendering or server rendering), so the words are already in the HTML.');
+  const twin = host.startsWith('www.') ? host.slice(4) : 'www.' + host;
+  if (s.www === 'closed') add('www', 'hurts', 'patch', `${twin} does not open`, 'We tried it twice.', 'People who type the other form get an error and think you are gone.', 'Add the other form as a domain at your host, and send it to the main one.');
+  if (s.www === 'unsafe') add('www', 'hurts', 'patch', `https://${twin} gives an error`, 'The same address works with http, but not with https. We tried it twice.', 'Browsers go to https first, so people who type it that way can meet a warning page.', `Add ${twin} at your host so its https certificate covers both forms, and send it to the main one.`);
+  if (!h.title) add('title', 'hurts', 'patch', 'The page has no title', 'The title tag is missing or empty.', 'The title is the blue line people click in Google.', 'Give each page a title that says what it is and who it is for, in under 60 letters.');
+  else if (EMPTY_TITLE.test(h.title)) add('title', 'hurts', 'patch', 'The title says nothing about you', `It is "${line(h.title, 60)}".`, 'This is the line people see in Google and on the browser tab.', 'Write what you offer and for whom, in under 60 letters, and give each page its own.');
+  const titled = s.pages.filter((p) => p.title), twins = titled.filter((p) => p.title === h.title); if (h.title && twins.length >= 2) add('twins', 'hurts', 'patch', `${twins.length + 1} pages have the same title`, `Also ${twins.slice(0, 3).map((p) => pathOf(p.url)).join(', ')}.`, 'Google cannot tell which page answers which question.', 'Give each page a title of its own that names what is on that page.');
+  if (!h.description || EMPTY_DESC.test(h.description)) add('description', 'hurts', 'patch', h.description ? 'The description is the one the template came with' : 'There is no description', h.description ? `It is "${line(h.description, 80)}".` : 'The description tag is missing.', 'Google often shows it under the title. Without yours it picks any piece of text from the page.', 'Write one or two sentences on what people get, in under 155 letters.');
+  if (s.dead.length) add('dead', 'hurts', 'patch', `${some(s.dead.length, 'link')} of yours lead${s.dead.length === 1 ? 's' : ''} nowhere`, s.dead.slice(0, 4).map((d) => `${pathOf(d.url)} answers ${d.status}`).join(', ') + '.', 'People who press it meet an error page and leave.', 'Correct the address, or send the old address to the page that replaced it.');
+  if (!h.phone) add('phone', 'hurts', 'patch', 'It is not made for phones', 'The viewport tag is missing.', 'On a phone the page shows up tiny, like a computer screen far away.', 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to every page.');
+  if (readable && !h.act && !h.links.some((l) => /contact|sign-?(up|in)|log-?in|register|start|pricing|plans|buy|shop|cart|order|book|demo|join|download|hire|quote|app(\/|$|\.)/i.test(l))) add('act', 'hurts', 'patch', 'There is nothing to press', 'We found no button, form, phone number or message link.', 'Somebody who wants what you offer has no next step.', 'Put one clear button near the top: write to us, book, buy or try.');
+  if (s.slow) add('slow', 'hurts', 'patch', `The first answer took ${(s.took / 1000).toFixed(1)} seconds`, 'Measured twice from our server; this is the faster one.', 'Many people on a phone do not wait that long.', 'Look at what the server does before it answers: a sleeping free plan, a slow database call, or pages that could be cached.');
+  if (!h.image) add('image', 'small', 'patch', 'Shared links show no picture', 'The og:image tag is missing.', 'On WhatsApp and LinkedIn your link is a bare line that is easy to scroll past.', 'Add an og:image of 1200 by 630 with your name and what you do.');
+  else if (s.image === 'broken') add('image', 'small', 'patch', 'The picture for shared links does not open', `It points to ${line(h.image, 90)}.`, 'On WhatsApp and LinkedIn your link shows no picture.', 'Use the full https address of a picture that is really on your site.');
+  if (!h.heads.length && readable) add('h1', 'small', 'patch', 'The page has no main heading', 'There is no h1.', 'It is how a reader, and Google, knows at once what the page is about.', 'Make the biggest line on the page an h1 that says what you offer.');
+  if (s.map === 'other') add('sitemap', 'hurts', 'patch', 'The list of your pages names another address', 'sitemap.xml lists pages on a different domain.', 'Google is given a list it cannot use for this site.', `Write the sitemap again with addresses on ${host}.`);
+  else if (s.map === 'none' && s.count > 1) add('sitemap', 'small', 'patch', 'Google has no list of your pages', 'There is no sitemap.xml.', 'New pages are found later than they could be.', 'Let your site make a sitemap.xml, name it in robots.txt, and hand it in once in Google Search Console.');
+  if (readable && s.count <= 1) add('one', 'hurts', 'writer', 'It is one page', 'We found no other page of yours linked from it.', 'One page can answer one or two searches. Every other question your customers ask is answered on somebody else\'s site.', 'Add one page for each question a customer asks before they buy.');
+  return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
+}
+
+/* ---------------- going to look ---------------- */
+export function siteUrl(raw) {
+  let t = String(raw || '').trim().replace(/^[<("']+|[>)"',]+$/g, ''); if (!t || /\s/.test(t)) throw fail(400, 'Paste the address of your website, like example.com.'); const typed = /^https?:\/\//i.test(t); if (!typed) { if (/^[a-z][\w+.-]*:(?!\d)/i.test(t)) throw fail(400, 'That is not a web address.'); t = 'https://' + t; }
+  let u; try { u = new URL(t); } catch { throw fail(400, 'That is not a web address.'); } if (u.username || u.password) throw fail(400, 'Leave the name and password out of the address.'); if (!u.hostname.includes('.')) throw fail(400, 'Paste the whole address, like example.com.');
+  if (NOT_YOURS.test(u.hostname)) throw fail(400, `That is a page on ${u.hostname.replace(/^www\./, '')}. Paste the address of your own website.`); u.hash = ''; return { url: u, typed };
+}
+export async function checkSite(cfg, raw, { now = Date.now } = {}) {
+  const { url } = siteUrl(raw); const o = { fetchImpl: cfg.fetchImpl || fetch, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost, ua: UA, maxBytes: SIZE, timeout: 12_000 }; const get = (u, x = {}) => safeFetch(u, { ...o, ...x });
+  let r, plain = false, t0 = now(); try { r = await get(url.href); } catch (e) {
+    if (/internal address|only http/.test(e.message)) throw fail(400, 'That address is not on the public internet.'); if (e.message === 'too many redirects') throw fail(422, 'The site sends the reader round in circles, so nobody can open it. Check the redirects at your host.'); if (e.message === 'too large') throw fail(422, 'The front page is larger than 1 MB of text alone. That is too much for us, and slow for people.');
+    if (url.protocol === 'https:') { try { t0 = now(); r = await get(url.href.replace(/^https:/, 'http:')); } catch { /* told below */ } } if (!r) throw fail(422, `${url.hostname} did not open for us. Check the spelling, and open it on your phone.`);
+  }
+  let took = now() - t0; if ([401, 403, 407, 429, 503].includes(r.status)) throw Object.assign(fail(422, `${url.hostname} turned our reader away (it answered ${r.status}). It may turn other readers away too. Allow "aicoworkerr-check" at your host and try again.`), { blocked: true });
+  if (!r.ok) throw fail(422, `${url.hostname} answers with an error (${r.status}). Until that is fixed, nobody can come in.`); if (!/html/i.test(r.headers.get('content-type') || 'text/html')) throw fail(422, 'That address is a file, not a page. Paste the front page of your site.');
+  plain = r.url.startsWith('http:'); const at = new URL(r.url); if (NOT_YOURS.test(at.hostname)) throw fail(422, `That address goes on to ${at.hostname}, so there is no website of your own to look at yet.`);
+  const home = readPage(r.text(), r.url, r.headers), host = at.hostname, root = at.origin;
+  const file = async (p) => { try { const x = await get(root + p, { timeout: 8000, accept: '*/*' }); const t = x.text(); return x.ok && !/^\s*<(!doctype html|html)/i.test(t) ? t : ''; } catch { return ''; } };
+  const other = host.startsWith('www.') ? host.slice(4) : host.split('.').length === 2 || /^[^.]+\.(co|com|org|net|gov|ac)\.[a-z]{2}$/.test(host) ? 'www.' + host : ''; const shut = async (h) => { try { const x = await get(`https://${h}/`, { timeout: 8000, stream: true }); x.body?.cancel?.(); return x.status >= 500; } catch (e) { return e.message !== 'too large'; } };
+  const picture = async () => { if (!home.image) return ''; let u; try { u = new URL(home.image, r.url); } catch { return 'broken'; } if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.)/.test(u.hostname)) return 'broken'; try { const x = await get(u.href, { timeout: 8000, stream: true, accept: 'image/*', maxBytes: 20_000_000 }); x.body?.cancel?.(); return [404, 410].includes(x.status) ? 'broken' : 'ok'; } catch { return ''; } }; // only a clear "not there" counts
+  const again = async () => { if (took < 3000) return took; const t = now(); try { const x = await get(r.url, { stream: true }); x.body?.cancel?.(); return Math.min(took, now() - t); } catch { return 0; } };
+  const [robots, www, image, t2] = await Promise.all([file('/robots.txt'), other ? shut(other).then(async (x) => (!x || !(await shut(other)) ? 'open' : (await get(`http://${other}/`, { timeout: 8000, stream: true }).then((y) => { y.body?.cancel?.(); return y.status < 400 && y.url.startsWith('https:'); }).catch(() => false)) ? 'unsafe' : 'closed')) : '', picture(), again()]); took = t2;
+  const named = [...robots.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]).find((x) => { try { return same(new URL(x).hostname, host); } catch { return false; } });
+  let map = await file(named ? new URL(named).pathname : '/sitemap.xml'); let locs = [...map.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/gi)].slice(0, 500).map((m) => decode(m[1]));
+  if (/<sitemapindex/i.test(map) && locs.length) { const first = locs.find((x) => { try { return same(new URL(x).hostname, host); } catch { return false; } }); map = first ? await file(new URL(first).pathname) : ''; if (first) locs = [...map.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/gi)].slice(0, 500).map((m) => decode(m[1])); }
+  const inside = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && same(x.hostname, host) && !/\.(pdf|jpe?g|png|webp|gif|svg|zip|mp4|mp3|xml|txt|ics|docx?|xlsx?|apk|css|js|json)$/i.test(x.pathname) && !/\/(log-?out|sign-?out|cdn-cgi|wp-admin|wp-login)/i.test(x.pathname); } catch { return false; } };
+  const mine = [...new Set([...home.links.filter(inside), ...locs.filter(inside)].map(tidy))].filter((u) => u !== tidy(r.url) && u !== root), linked = new Set(home.links.filter(inside).map(tidy));
+  const read = await Promise.all(mine.slice(0, PAGES).map(async (u) => { try { const x = await get(u, { timeout: 9000 }); return /html/i.test(x.headers.get('content-type') || 'text/html') ? { url: x.url, title: titleOf(x.text()), status: x.status, from: u } : null; } catch { return null; } })); const pages = read.filter(Boolean);
+  const seen = { home, plain, www, image, took, slow: took >= 3000, robots: { shut: shutOut(robots) }, map: !locs.length ? 'none' : locs.some(inside) ? 'ok' : 'other', count: mine.length + 1, pages: pages.filter((p) => p.status < 400 && tidy(p.url) !== tidy(r.url)), dead: pages.filter((p) => [404, 410].includes(p.status) && linked.has(p.from)).map((p) => ({ url: p.from, status: p.status })) };
+  return { url: r.url, host: bare(host), at: new Date().toISOString(), title: home.title, description: home.description, heading: home.heads[0] || '', words: home.words, text: home.text, picture: image === 'ok' && new URL(home.image, r.url).protocol === 'https:' ? new URL(home.image, r.url).href : '', looked: pages.length + 1, count: seen.count, problems: judge(seen) };
+}
+/* only the front page, for the part that reads what it says */
+export async function frontPage(cfg, raw) { const { url } = siteUrl(raw); const r = await safeFetch(url.href, { fetchImpl: cfg.fetchImpl || fetch, allowPrivate: cfg.allowPrivateFetch, resolveHost: cfg.resolveHost, ua: UA, maxBytes: SIZE, timeout: 12_000 }); if (!r.ok) throw fail(422, 'The page did not open.'); const p = readPage(r.text(), r.url, r.headers); return { url: r.url, host: bare(new URL(r.url).hostname), title: p.title, description: p.description, heading: p.heads[0] || '', text: p.text, words: p.words }; }
+/* what the work costs when it is done for them: by how much there is to do. The owner's three prices */
+export function priceOf(problems) { const n = problems.filter((p) => p.who === 'patch').length; return !n ? 0 : problems.some((p) => p.id === 'empty') || n >= 8 ? 5000 : n >= 5 ? 4000 : 3500; }

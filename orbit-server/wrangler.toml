@@ -21,6 +21,10 @@ ORBIT_ORIGINS = "https://aicoworkerr.si,http://localhost:4321"
 ORBIT_PORTFOLIO_URL = "https://aicoworkerr.si"
 ORBIT_MODEL = "claude-opus-5-5"
 ORBIT_FAST_MODEL = "claude-haiku-5-5"
+ORBIT_API_ORIGIN = "https://api.aicoworkerr.si"  # sign-in pages send people back here; register this address with Google and the others
+# ORBIT_MAIL_DOMAIN = "in.aicoworkerr.si"  # once Email Routing sends todo@in.aicoworkerr.si to this Worker (subaddressing on)
+# ORBIT_GOOGLE_CHECKED = "1"              # once Google has verified the app: hides the note about its warning
+# ORBIT_GOOGLE_READ = "1"                 # only after Google allowed reading mail for everybody (yearly security check)
 ORBIT_PAGES_LIVE = "1"         # <name>.aicoworkerr.si is routed to this Worker (Cloudflare DNS, 2026-12-12)
 ORBIT_PAGE_PROXY = "somesh=https://aicoworkerr.si/somesh/"  # owner's hand-made portfolio
 
@@ -34,6 +38,19 @@ migrations_dir = "migrations"
 name = "orbit-enrich"
 binding = "ENRICH"
 class_name = "EnrichFlow"
+
+# Cloudflare's own AI (free share every day, no key): takes over when the free Gemini questions are used up
+[ai]
+binding = "AI"
+
+# the open line to Discord (@mentions). One object, awake all day: fits the free share of 13,000 GB-seconds a day
+[[durable_objects.bindings]]
+name = "GATE"
+class_name = "DiscordGate"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DiscordGate"]
 
 [triggers]
 crons = ["*/5 * * * *"]

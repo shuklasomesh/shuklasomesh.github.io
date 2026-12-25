@@ -27,11 +27,23 @@
   ],
   "share_target": {
     "action": "/orbit/",
-    "method": "GET",
+    "method": "POST",
+    "enctype": "multipart/form-data",
     "params": {
       "title": "title",
       "text": "text",
-      "url": "url"
+      "url": "url",
+      "files": [
+        {
+          "name": "chats",
+          "accept": [
+            "text/plain",
+            ".txt",
+            "application/zip",
+            ".zip"
+          ]
+        }
+      ]
     }
   },
   "shortcuts": [

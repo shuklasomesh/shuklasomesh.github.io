@@ -71,7 +71,7 @@ export async function sendPush({ repo, cfg }, uid, msg) {
   const subs = await repo.getSetting(uid, 'push_subs', []);
   if (!subs.length) return 0;
   const v = await vapidKeys(repo, uid);
-  const text = JSON.stringify({ title: String(msg.title || 'Orbit').slice(0, 120), body: String(msg.body || '').slice(0, 600), url: msg.url || '/orbit/', tag: msg.tag || undefined });
+  const text = JSON.stringify({ title: String(msg.title || 'Orbit').slice(0, 120), body: String(msg.body || '').slice(0, 600), url: msg.url || '/orbit/', tag: msg.tag || undefined, act: msg.act?.length ? msg.act.slice(0, 2) : undefined });
   const doFetch = cfg.pushFetch || fetch;
   let sent = 0; const dead = []; const log = [];
   for (const s of subs) {

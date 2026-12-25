@@ -112,10 +112,20 @@ async function readJson(req, limit) {
   try { return b.length ? JSON.parse(new TextDecoder().decode(b)) : {}; } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
 }
 
+/* Cloudflare does not let a Worker reach its own addresses over the network (it gets a 522). A page we serve ourselves is read from here instead. */
+export function ownPages(app, base = (u, o) => fetch(u, o)) {
+  return async (input, init) => {
+    const u = new URL(input.url || input); const sub = handleFromHost(u.host, pageDomain(app.cfg)); if (!sub || RESERVED.has(sub)) return base(input, init);
+    if (app.cfg.pageProxy[sub]) return proxyPage(app.cfg.pageProxy[sub], u.pathname, u.search);
+    if (u.pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } }); if (u.pathname !== '/') return Response.redirect(u.origin + '/', 302);
+    const r = await servePage(app, sub, { url: u.origin + '/' }); return new Response(r.html, { status: r.status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  };
+}
 function setup(env) {
   if (!env.ORBIT_SECRET) throw new Error('ORBIT_SECRET is not set');
   const cfg = cfgFrom(env);
   const repo = makeD1Repo(env.DB);
+  cfg.fetchImpl = ownPages({ cfg, repo });
   cfg.aiStore = { out: () => repo.aiOut(), mark: (m, until) => repo.markAiOut(m, until) };
   const steps = makeSteps({ repo, cfg, tell: (uid, msg) => notify(agent, uid, msg) });
   const enqueue = (uid, id) => env.ENRICH.create({ params: { uid, id } });

@@ -2,6 +2,7 @@
 // four coworkers: Patch repairs it, Writer answers what people search, Radar and Mingle go where people ask for such a thing.
 // One press starts all four, and they go on every week until it is stopped. Each keeps its own rule about what needs a yes.
 import { claudeJSON, explainAIError, hasAI } from './ai.mjs';
+import { layer } from './ai-pool.mjs';
 import { accountOf, appOf } from './connect.mjs';
 import { isOwner } from './pipeline.mjs';
 import { record } from './crew.mjs';
@@ -53,11 +54,16 @@ export async function siteOpenRoute(ctx, { p, M, json, limit, now = new Date() }
       // everyone shares the owner's AI allowance; when it is used up the page says so instead of making something up
       if (!hasAI(cfg) || (await limit('site-read', 6, HOUR)) || (await limit('site-read-all', 80, DAY, true))) return { status: 200, body: { read: null, busy: true } };
       try {
-        const page = await frontPage(cfg, url.href), read = await within(25_000, readSite(cfg, page)); if (!read) return { status: 200, body: { read: null, empty: true } };
-        const people = await within(30_000, whoAsks(cfg, read, { web: !(await limit('site-web', 25, DAY, true)) })).catch(() => []);
-        if (owner != null) { const old = await repo.settingsLike(owner, 'sr:'); for (const x of old) if (now - Date.parse(x.value.at) > DAY) await repo.delSetting(owner, x.key); await repo.setSetting(owner, key, { at: now.toISOString(), read, people }); }
-        return { status: 200, body: { read, people } };
-      } catch (e) { ctx.log?.('site read: ' + e.message); return { status: 200, body: { read: null, busy: true } }; }
+        // somebody is looking at the page: no model gets long. What is not ready in time is finished behind it and kept, and the page asks once more
+        const quick = layer(cfg, { geminiRetries: 1, geminiTimeout: 20_000, geminiBudget: 25_000, backupTimeout: 40_000 }), web = !(await limit('site-web', 25, DAY, true));
+        const job = (async () => {
+          const page = await frontPage(cfg, url.href), read = await readSite(quick, page); if (!read) return { read: null, empty: true };
+          const people = await within(35_000, whoAsks(quick, read, { web })).catch(() => []);
+          if (owner != null) { const old = await repo.settingsLike(owner, 'sr:'); for (const x of old) if (now - Date.parse(x.value.at) > DAY) await repo.delSetting(owner, x.key); await repo.setSetting(owner, key, { at: now.toISOString(), read, people }); }
+          return { read, people };
+        })(); ctx.wait?.(job.catch(() => {}));
+        return { status: 200, body: await within(cfg.siteWait ?? 80_000, job) };
+      } catch (e) { ctx.log?.('site read: ' + e.message); return { status: 200, body: { read: null, busy: true, ...(e.message === 'too slow' ? { slow: true } : {}) } }; }
     }
     throw fail(404, 'not found');
   } catch (e) { if (!e.status) ctx.log?.('site: ' + (e.stack || e.message)); return { status: e.status || 500, body: { error: e.status ? e.message : 'That did not work. Try again.' } }; }

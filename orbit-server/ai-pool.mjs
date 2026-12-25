@@ -83,11 +83,12 @@ export async function backupJSON(cfg, parts, schema, { system = '', tier = 'fast
     if (isOut(out, model)) continue;
     const say = /llama/.test(model) ? text.slice(0, LLAMA_IN) : text.slice(0, 200_000);
     const content = picture ? [{ type: 'text', text: say }, ...parts.filter((p) => p.inline_data).map((p) => ({ type: 'image_url', image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } }))] : say;
+    const t0 = Date.now();
     try {
       const r = await within(cfg.backupTimeout ?? 80_000, cfg.cfAI.run(model, { messages: [{ role: 'system', content: sys }, { role: 'user', content }], max_tokens: tier === 'main' ? 9000 : 5000, response_format: { type: 'json_schema', json_schema: /llama/.test(model) ? shape : { name: 'answer', schema: shape } } }));
       return fit(readJSON(answerText(r)), shape);
     } catch (e) {
-      last = e;
+      last = e; cfg.log?.(`backup AI ${model.split('/').pop()}: ${Math.round((Date.now() - t0) / 1000)} s, ${String(e.message).slice(0, 160)}`);
       // the account's free share for the day is used up: it opens again at midnight UTC, and it is one share for every model
       if (/4006|neurons|daily free allocation/i.test(e.message || '')) { const until = Math.ceil((Date.now() + 1) / 864e5) * 864e5 + 60_000; for (const m of new Set([...QUICK, ...CAREFUL])) await markOut(cfg, m, until); break; }
       if (/\b(3040|429)\b|capacity/i.test(e.message || '')) continue;

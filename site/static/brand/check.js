@@ -34,7 +34,8 @@ function show(r, me) {
     e.preventDefault(); const b = $('button', f), err = $('.err', f), v = Object.fromEntries(new FormData(f)); err.textContent = ''; b.disabled = true;
     try { await api('/api/hire/request', { ...v, from: 'site', budget: rupees(r.price), job: `Repair ${r.url}:\n${r.problems.filter((p) => p.who === 'patch').map((p) => '- ' + p.title).join('\n')}`.slice(0, 1500) }); f.outerHTML = `<div role="status" tabindex="-1" id="d4-s"><h2 class="s">Sent.</h2><p>Somesh has your list and will write to ${esc(v.contact)}.</p></div>`; $('#d4-s').focus(); } catch (x) { err.textContent = x.message; b.disabled = false; }
   };
-  api('/api/site/read', { url: r.url }).catch(() => ({ busy: true })).then((d) => { if (me === turn) more(d); });
+  const ask = () => api('/api/site/read', { url: r.url }).catch(() => ({ busy: true }));
+  ask().then(async (d) => { if (d.slow && me === turn) { const w = $('#ck-m p'); if (w) w.textContent = 'Still reading. The AI is slow right now.'; await wait(20000); if (me === turn) d = await ask(); } if (me === turn) more(d); });
 }
 function more({ read, people, busy, empty }) {
   const m = $('#ck-m'); if (!m) return;

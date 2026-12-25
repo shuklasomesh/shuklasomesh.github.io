@@ -120,3 +120,20 @@ test('when the AI is used up: the public page says so, and the three who need th
   let s = (await call('POST', '/api/sites', { url: 'tea.example', start: true }, other)).body.site; for (let i = 0; i < 5; i++) s = (await call('POST', `/api/sites/${s.id}/step`, {}, other)).body.site;
   assert.equal(s.team.read.state, 'waiting'); assert.ok(s.team.read.later > Date.now()); assert.equal(s.team.patch.state, 'none'); for (const w of ['writer', 'radar', 'mingle']) assert.equal(s.team[w].state, 'waiting', w);
 });
+test('a slow AI: the page hears that it is slow, and the answer is kept for the next time it asks', async () => {
+  const { siteOpenRoute } = await import('../site.mjs'); const kept = {}; const behind = []; let runs = 0;
+  const repo = { firstUserId: async () => 1, getSetting: async (_, k, d) => kept[k] ?? d, setSetting: async (_, k, v) => { kept[k] = v; }, settingsLike: async () => [], delSetting: async () => {} };
+  const cfAI = { run: async () => { runs++; await new Promise((r) => setTimeout(r, 60)); return { response: { name: 'Indore Cakes', what: 'Cakes for today', who: 'people in Indore', clear: true, unclear: '', questions: [{ ask: 'same day cake', title: 'Same day cake' }], searches: [] } }; } };
+  const ctx = { repo, cfg: { cfAI, siteWait: 20, fetchImpl: web(good()), resolveHost: pub }, wait: (x) => behind.push(x), log() {} }; const ask = () => siteOpenRoute(ctx, { p: '/api/site/read', M: 'POST', json: async () => ({ url: 'cakes.example' }), limit: async () => false });
+  assert.deepEqual((await ask()).body, { read: null, busy: true, slow: true }); await Promise.all(behind);
+  const r = (await ask()).body; assert.equal(r.read.name, 'Indore Cakes'); assert.deepEqual(r.people, []); assert.equal(runs, 1);
+});
+test('a page we serve ourselves is read from here, every other page over the network', async () => {
+  const { ownPages } = await import('../worker.mjs'); const asked = []; const real = globalThis.fetch; globalThis.fetch = async (u) => { asked.push(String(u)); return new Response('<title>Somesh</title>', { headers: { 'content-type': 'text/html' } }); };
+  try {
+    const repo = { userByPageHandle: async () => null }; const f = ownPages({ repo, cfg: { pageDomain: 'aicoworkerr.si', portfolioUrl: 'https://aicoworkerr.si', pageProxy: { somesh: 'https://aicoworkerr.si/somesh/' } } });
+    assert.match(await (await f('https://somesh.aicoworkerr.si/')).text(), /Somesh/); await f(new URL('https://aicoworkerr.si/blog/')); await f('https://cakes.example/'); await f('https://api.aicoworkerr.si/api/health');
+    assert.deepEqual(asked, ['https://aicoworkerr.si/somesh/', 'https://aicoworkerr.si/blog/', 'https://cakes.example/', 'https://api.aicoworkerr.si/api/health']);
+    assert.equal((await f('https://nobody-here.aicoworkerr.si/')).status, 404); assert.equal(asked.length, 4);
+  } finally { globalThis.fetch = real; }
+});

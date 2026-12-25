@@ -168,7 +168,7 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash',
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: schema, ...(think ? { thinkingConfig: { thinkingLevel: think } } : {}) },
       }),
-      signal: AbortSignal.timeout(media ? 180_000 : 90_000),
+      signal: AbortSignal.timeout(media ? 180_000 : cfg.geminiTimeout ?? 90_000),
     });
     const j = await r.json().catch(() => ({}));
     if (r.status === 429) await markOut(cfg, model, outUntil(j)); // nobody asks this one again until it opens

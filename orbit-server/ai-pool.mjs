@@ -28,6 +28,7 @@ export async function markOut(cfg, model, until) { (await outList(cfg)).set(mode
 // first one sees pictures and is quick; the others write better for longer work
 const QUICK = ['@cf/google/gemma-4-26b-a4b-it', '@cf/openai/gpt-oss-20b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 const CAREFUL = ['@cf/openai/gpt-oss-120b', '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
+const HURRY = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-20b', '@cf/google/gemma-4-26b-a4b-it']; // somebody waits at the screen: the one that answers without thinking first
 const LLAMA_IN = 60_000; // characters: its memory is the shortest
 
 /* the same settings with something changed for one person or one job. A plain copy, so it can be copied again and nothing is lost on the way */
@@ -79,14 +80,14 @@ export async function backupJSON(cfg, parts, schema, { system = '', tier = 'fast
   const shape = plain(schema); const out = await outList(cfg); const picture = parts.some((p) => p.inline_data); let last;
   const sys = `${system}\n\nAnswer with one JSON object and nothing else. It must follow this JSON Schema exactly, with every required field filled:\n${JSON.stringify(shape)}`;
   const text = parts.filter((p) => p.text != null).map((p) => p.text).join('\n\n');
-  for (const model of picture ? QUICK.slice(0, 1) : tier === 'main' ? CAREFUL : QUICK) {
+  for (const model of picture ? QUICK.slice(0, 1) : tier === 'main' ? CAREFUL : cfg.hurry ? HURRY : QUICK) {
     if (isOut(out, model)) continue;
     const say = /llama/.test(model) ? text.slice(0, LLAMA_IN) : text.slice(0, 200_000);
     const content = picture ? [{ type: 'text', text: say }, ...parts.filter((p) => p.inline_data).map((p) => ({ type: 'image_url', image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } }))] : say;
     const t0 = Date.now();
     try {
       const r = await within(cfg.backupTimeout ?? 80_000, cfg.cfAI.run(model, { messages: [{ role: 'system', content: sys }, { role: 'user', content }], max_tokens: tier === 'main' ? 9000 : 5000, response_format: { type: 'json_schema', json_schema: /llama/.test(model) ? shape : { name: 'answer', schema: shape } } }));
-      return fit(readJSON(answerText(r)), shape);
+      const answer = fit(readJSON(answerText(r)), shape); cfg.log?.(`backup AI ${model.split('/').pop()}: answered in ${Math.round((Date.now() - t0) / 1000)} s`); return answer;
     } catch (e) {
       last = e; cfg.log?.(`backup AI ${model.split('/').pop()}: ${Math.round((Date.now() - t0) / 1000)} s, ${String(e.message).slice(0, 160)}`);
       // the account's free share for the day is used up: it opens again at midnight UTC, and it is one share for every model

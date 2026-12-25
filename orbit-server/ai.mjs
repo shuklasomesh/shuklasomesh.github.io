@@ -192,7 +192,7 @@ export async function geminiJSON(cfg, parts, schema, { system, family = 'flash',
         if (spare && !tried && Date.now() > stop) break next;
         try { return await call(model); }
         catch (e) {
-          last = e;
+          last = e; cfg.log?.(`${model}: ${e.status || e.name}`);
           if (e.status === 400 && think && /think/i.test(e.message)) { think = null; attempt--; continue; } // an older model without thinking levels
           if (e.status === 400 && !/model/i.test(e.message)) throw Object.assign(e, { status: 502 }); // our request is wrong: retrying will not help
           if ([401, 403, 404, 429].includes(e.status) || (e.status === 400 && /model/i.test(e.message))) break; // not available or out of quota on this model: next one

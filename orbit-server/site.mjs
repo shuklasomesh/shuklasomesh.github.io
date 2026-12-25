@@ -52,10 +52,10 @@ export async function siteOpenRoute(ctx, { p, M, json, limit, now = new Date() }
       const { url } = siteUrl((await json())?.url); const owner = await repo.firstUserId(), key = 'sr:' + url.hostname.replace(/^www\./, '') + url.pathname.slice(0, 80);
       const had = owner == null ? null : await repo.getSetting(owner, key, null); if (had && now - Date.parse(had.at) < DAY) return { status: 200, body: { read: had.read, people: had.people } };
       // everyone shares the owner's AI allowance; when it is used up the page says so instead of making something up
-      if (!hasAI(cfg) || (await limit('site-read', 6, HOUR)) || (await limit('site-read-all', 80, DAY, true))) return { status: 200, body: { read: null, busy: true } };
+      if (!hasAI(cfg) || (await limit('site-read', 12, HOUR)) || (await limit('site-read-all', 80, DAY, true))) return { status: 200, body: { read: null, busy: true } };
       try {
         // somebody is looking at the page: no model gets long. What is not ready in time is finished behind it and kept, and the page asks once more
-        const quick = layer(cfg, { geminiRetries: 1, geminiTimeout: 20_000, geminiBudget: 25_000, backupTimeout: 40_000 }), web = !(await limit('site-web', 25, DAY, true));
+        const quick = layer(cfg, { hurry: true, geminiRetries: 1, geminiTimeout: 12_000, geminiBudget: 14_000, backupTimeout: 25_000 }), web = !(await limit('site-web', 25, DAY, true));
         const job = (async () => {
           const page = await frontPage(cfg, url.href), read = await readSite(quick, page); if (!read) return { read: null, empty: true };
           const people = await within(35_000, whoAsks(quick, read, { web })).catch(() => []);

@@ -15,7 +15,7 @@ export const ROOMS = {
   writer: { key: 'writer', bot: 'writer', name: 'Writer', role: 'Drafts your posts', views: [['writer', '']] },
   inbox: { key: 'inbox', bot: 'inbox', name: 'Inbox', role: 'Runs your day', views: [['today', 'Today'], ['inbox', 'New'], ['decisions', 'Decisions'], ['all', 'Everything']] },
 };
-export const roomOf = (v) => (v === 'team' || v === 'hire' ? v : v === 'site' ? 'team' : CHIEF_VIEW.test(v) ? 'chief' : /^c_/.test(v) ? 'crew' : Object.keys(ROOMS).find((r) => ROOMS[r].views.some(([x]) => x === v)) || 'inbox');
+export const roomOf = (v) => (v === 'team' || v === 'hire' ? v : v === 'site' || v === 'idea' ? 'team' : CHIEF_VIEW.test(v) ? 'chief' : /^c_/.test(v) ? 'crew' : Object.keys(ROOMS).find((r) => ROOMS[r].views.some(([x]) => x === v)) || 'inbox');
 /* who picks up something you hand over */
 export const takerOf = (kind) => (['job', 'lead'].includes(kind) ? 'jobs' : ['pain', 'outreach'].includes(kind) ? 'radar' : ['idea', 'learn', 'read', 'tool'].includes(kind) ? 'builder' : 'inbox');
 const TAKES = { jobs: 'checks it against your resume and gets the application ready', radar: 'keeps the person and drafts a reply', builder: 'does the work on it', inbox: 'keeps it and reminds you' };
@@ -23,7 +23,7 @@ const CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'n
 
 export function makeRooms(k) {
   const { $, $$, esc, api, toast, ago, copy, openSheet, closeSheet } = k;
-  let act = null, crew = null, has = { resume: null, radar: null }, busy = false, at = 0, taking = [], joined = [], need = location.hash === '#marketing' ? 'marketing' : 'all'; // joined: hired while a load was on its way, so its older list must not drop them
+  let everyone = false, act = null, crew = null, has = { resume: null, radar: null }, busy = false, at = 0, taking = [], joined = [], need = location.hash === '#marketing' ? 'marketing' : 'all'; // joined: hired while a load was on its way, so its older list must not drop them
   const face = (b, o = {}) => `<span class="bot" data-bot="${b}"${o.look ? ` data-look="${esc(o.look)}"` : ''}${o.letter ? ` data-letter="${esc(o.letter)}"` : ''} aria-hidden="true"></span>`;
   addEventListener('hashchange', () => { if (location.hash === '#marketing') { need = 'marketing'; if (k.current() === 'team') k.render(); } });
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -43,7 +43,7 @@ export function makeRooms(k) {
     k.badges(); k.keep('team', { act, crew, has });
   }
   /* what this device remembers from last time, until the server answers */
-  function warm(w) { if (w.team) { act ||= w.team.act; crew ||= w.team.crew; has = { ...has, ...w.team.has }; } if (w.moves) k.reach.warm(w.moves); if (w.hands) k.free.warm(w.hands); if (w.mingle) k.mingle.warm(w.mingle); if (w.relay) k.relay.warm(w.relay); if (w.penny) k.penny.warm(w.penny); if (w.patch) k.patch.warm(w.patch); if (w.site) k.site.warm(w.site); if (w.chief) chief.warm(w.chief); }
+  function warm(w) { if (w.team) { act ||= w.team.act; crew ||= w.team.crew; has = { ...has, ...w.team.has }; } if (w.moves) k.reach.warm(w.moves); if (w.hands) k.free.warm(w.hands); if (w.mingle) k.mingle.warm(w.mingle); if (w.relay) k.relay.warm(w.relay); if (w.penny) k.penny.warm(w.penny); if (w.patch) k.patch.warm(w.patch); if (w.site) k.site.warm(w.site); if (w.ideas) k.idea.warm(w.ideas); if (w.chief) chief.warm(w.chief); }
   /* everything that needs a yes, from everyone, in one list */
   function waiting() {
     const items = k.items(), out = [...chief.waiting()];
@@ -102,20 +102,22 @@ export function makeRooms(k) {
       return `<article class="mate r-${r.key}"><button class="mate-in" data-mate="${r.key}"><span class="mate-b">${face(r.bot)}</span><span class="mate-t"><b>${r.name}</b><em>${r.role}</em></span><span class="mate-l">${line}</span><span class="mate-go${set === false ? '' : ' plain'}">${set === false ? START[r.key][0] : 'Open'}</span></button>${a && !['builder', 'relay', 'penny', 'patch'].includes(r.key) ? `<label class="cw-sw" title="${a.on ? 'Working' : 'Stopped'}"><input type="checkbox" role="switch" data-on="${r.key}" ${a.on ? 'checked' : ''} aria-label="${r.name} works on its own"><span></span></label>` : ''}</article>`;
     }).join('');
     const own = (crew || []).map((c) => `<article class="mate r-own lk-${esc(c.look)} ${c.on ? '' : 'off'}"><button class="mate-in" data-mate="${c.id}"><span class="mate-b">${face('custom', { look: c.look, letter: c.name[0] })}</span><span class="mate-t"><b>${esc(c.name)}</b><em>${esc(c.role)}</em></span><span class="mate-l">${c.runs[0] ? `${esc(c.runs[0].summary)} <time>${esc(ago(c.runs[0].at))}</time>` : esc(c.job)}</span><span class="mate-go">${waitingOf(c).length ? plural(waitingOf(c).length, 'draft') + ' for you' : c.on ? 'Give it work' : 'Stopped'}</span></button></article>`).join('');
-    return `${mkt ? '' : k.share.bar()}${hands.length ? `<section class="hands" aria-label="Just handed over" aria-live="polite">${hands.map(handCard).join('')}</section>` : ''}
-      ${mkt ? '' : fresh && !hands.length ? k.share.first(face)
-        : `<section class="floor-top"><h2>${hello}. ${next ? 'Start here.' : !wait.length ? 'Nothing is waiting for you.' : wait.every((w) => w.bot === 'inbox') ? 'Here is today.' : wait.reduce((n, w) => n + w.n, 0) === 1 ? 'One thing needs your OK.' : 'These need your OK.'}</h2></section>
+    const front = k.idea.box(), wide = need !== 'all' || !front || everyone; // the idea box comes first; who does what is there for whoever wants to look
+    return `${front || k.share.bar()}${hands.length ? `<section class="hands" aria-label="Just handed over" aria-live="polite">${hands.map(handCard).join('')}</section>` : ''}
+      ${mkt || (front && !next && !okList) ? '' : fresh && !hands.length ? k.share.first(face)
+        : `<section class="floor-top${front ? ' id-ok' : ''}"><h2>${hello}. ${next ? 'Start here.' : !wait.length ? 'Nothing is waiting for you.' : wait.every((w) => w.bot === 'inbox') ? 'Here is today.' : wait.reduce((n, w) => n + w.n, 0) === 1 ? 'One thing needs your OK.' : 'These need your OK.'}</h2></section>
       ${next || okList}
       ${k.free.strip()}`}
-      ${mkt ? '' : k.site.card()}
-      ${k.share.tip()}
+      ${mkt || (front && !k.site.any()) ? '' : k.site.card()}
+      ${front && !k.idea.any() ? '' : k.share.tip()}
+      ${front ? `<details class="id-all" ${wide ? 'open' : ''}><summary><span class="fs">${['orbit', 'radar', 'builder', 'writer', 'patch'].map((b) => face(b)).join('')}</span><span>Everyone on your team</span><span>Go to one of them yourself</span></summary>${mkt || k.site.any() ? '' : k.site.card()}` : ''}
       <section class="floor" aria-label="Your team"><div class="needs" role="group" aria-label="What do you need done?">${NEEDS.map(([v, l]) => `<button data-need="${v}" aria-pressed="${v === need}">${l}</button>`).join('')}</div>${mkt && owner ? chief.marketing() : `${mkt ? '<p class="need-p">These five do marketing today. Four more, for links, AI answers, ads and messages, are being tried out first.</p>' : ''}<div class="mates">${owner && !who ? chief.card() : ''}${cards}${who ? '' : own}
-        <article class="mate r-hire"><button class="mate-in" data-mate="hire"><span class="mate-b">${face('custom')}</span><span class="mate-t"><b>Hire someone new</b><em>Made for your work</em></span><span class="mate-l">Say what you want off your plate, in your own words. It is ready in about a minute.</span><span class="mate-go">Describe the job</span></button></article></div>`}</section>${owner && !mkt ? chief.ideaBox() : ''}
+        <article class="mate r-hire"><button class="mate-in" data-mate="hire"><span class="mate-b">${face('custom')}</span><span class="mate-t"><b>Hire someone new</b><em>Made for your work</em></span><span class="mate-l">Say what you want off your plate, in your own words. It is ready in about a minute.</span><span class="mate-go">Describe the job</span></button></article></div>`}</section>${front ? '</details>' : ''}
       ${act?.items.length ? `<details class="log"><summary>What they did <span>${act.items.length}</span></summary><ul>${act.items.slice(0, 30).map((x) => `<li><time>${esc(ago(x.at))}</time><b>${esc(x.name || act.coworkers.find((c) => c.key === x.who)?.name || '')}</b><span>${esc(x.text)}</span></li>`).join('')}</ul></details>` : ''}
       ${k.remote() ? '' : '<p class="sheet-note">Your team needs an account. In this browser only, you can save things but nobody works on them.</p>'}`;
   }
   function wireTeam(root) {
-    load(); k.free.wire(root); k.mingle.load(); k.relay.load(); k.penny.load(); k.patch.load(); k.site.wireCard(root); if (k.server()?.owner) { chief.load(); chief.wireBox(root); if (need === 'marketing') chief.wireMarketing(root); } $$('[data-need]', root).forEach((b) => (b.onclick = () => { need = b.dataset.need; k.render(); $(`[data-need="${need}"]`)?.focus(); })); wireHands(root); k.reach.wireMoves(root); k.share.wire(root); const wait = waiting();
+    load(); k.idea.wireBox(root); $('.id-all', root)?.addEventListener('toggle', (e) => { everyone = e.target.open; }); k.free.wire(root); k.mingle.load(); k.relay.load(); k.penny.load(); k.patch.load(); k.site.wireCard(root); if (k.server()?.owner) { chief.load(); if (need === 'marketing') chief.wireMarketing(root); } $$('[data-need]', root).forEach((b) => (b.onclick = () => { need = b.dataset.need; k.render(); $(`[data-need="${need}"]`)?.focus(); })); wireHands(root); k.reach.wireMoves(root); k.share.wire(root); const wait = waiting();
     $$('[data-ok]', root).forEach((b) => (b.onclick = () => wait[+b.dataset.ok].go()));
     $$('[data-mate]', root).forEach((b) => (b.onclick = () => {
       const w = b.dataset.mate; if (w === 'chief') return k.select('chief'); if (w === 'jobs' && has.resume === false) return (location.href = '/orbit/resume.html');
@@ -276,9 +278,9 @@ export function makeRooms(k) {
   return {
     load, warm, adopt, hand, refreshHand, route, countFor, head, wireHead, buildBlock, foundBlock, builderAct, make, visit,
     crew: () => crew || [],
-    view(v) { return CHIEF_VIEW.test(v) ? chief.view(v) : v === 'team' ? teamView() : v === 'writer' ? writerView() : v === 'mingle' ? k.mingle.view() : v === 'relay' ? k.relay.view() : v === 'penny' ? k.penny.view() : v === 'patch' ? k.patch.view() : v === 'site' ? k.site.view() : v === 'hire' ? hireView() : crewView(v); },
-    wire(v, root) { mountBots(root); if (CHIEF_VIEW.test(v)) chief.wire(v, root); else if (v === 'team') wireTeam(root); else if (v === 'writer') wireWriter(root); else if (v === 'mingle') k.mingle.wire(root); else if (v === 'relay') k.relay.wire(root); else if (v === 'penny') k.penny.wire(root); else if (v === 'patch') k.patch.wire(root); else if (v === 'site') k.site.wire(root); else if (v === 'hire') wireHire(root); else wireCrew(root, v); },
+    view(v) { return CHIEF_VIEW.test(v) ? chief.view(v) : v === 'team' ? teamView() : v === 'writer' ? writerView() : v === 'mingle' ? k.mingle.view() : v === 'relay' ? k.relay.view() : v === 'penny' ? k.penny.view() : v === 'patch' ? k.patch.view() : v === 'site' ? k.site.view() : v === 'idea' ? k.idea.view() : v === 'hire' ? hireView() : crewView(v); },
+    wire(v, root) { mountBots(root); if (CHIEF_VIEW.test(v)) chief.wire(v, root); else if (v === 'team') wireTeam(root); else if (v === 'writer') wireWriter(root); else if (v === 'mingle') k.mingle.wire(root); else if (v === 'relay') k.relay.wire(root); else if (v === 'penny') k.penny.wire(root); else if (v === 'patch') k.patch.wire(root); else if (v === 'site') k.site.wire(root); else if (v === 'idea') k.idea.wire(root); else if (v === 'hire') wireHire(root); else wireCrew(root, v); },
     chief,
-    owns: (v) => CHIEF_VIEW.test(v) || ['team', 'writer', 'mingle', 'relay', 'penny', 'patch', 'site', 'hire'].includes(v) || /^c_/.test(v), mount: mountBots,
+    owns: (v) => CHIEF_VIEW.test(v) || ['team', 'writer', 'mingle', 'relay', 'penny', 'patch', 'site', 'idea', 'hire'].includes(v) || /^c_/.test(v), mount: mountBots,
   };
 }

@@ -362,7 +362,7 @@ const BLOG_SCHEMA = {
 
 /* Turn a saved item into a Markdown post in the portfolio's format. A radar find becomes "how to solve this";
    anything else (a reel, an article, an idea) becomes a practical write-up of the topic in the owner's voice. */
-export async function draftBlog({ cfg, item, profile, portfolioUrl, connect, choose, instructions, product }) {
+export async function draftBlog({ cfg, item, profile, portfolioUrl, connect, choose, instructions, product, own }) {
   const rad = item.enrich?.radar || {}; const en = item.enrich || {};
   const source = rad.pain
     ? { pain: rad.pain, who: rad.who, how_i_would_solve: rad.how_i_would_solve, blog_title: rad.blog_title, outline: rad.blog_outline, thread_title: item.text, thread_excerpt: String(en.caption || '').slice(0, 1200) }
@@ -373,9 +373,10 @@ The reader has this problem (or wants to learn this topic) and searched for it. 
 Never claim a client story, metric, employer or result that is not given to you, and never say you built something unless the input says so. You may say "this is how I would build it". Follow owner_instructions when given.
 ${rad.pain ? `Someone asked this in public, and the article will be sent to them to read. Treat their exact case as the worked example from start to finish, so they feel it was written for them, but never name them, quote them or link to their post. It must be complete on its own: they should be able to finish the job without contacting anyone. Then a short "What else you can do" section: 2-4 next steps that would help them, most useful first.
 ` : ''}home: "personal" when the article rests on this person's own judgement or craft as a builder (how I would design it, what I would choose, code), "product" when it helps someone get everyday work off their hands.
-${product ? `The article is for the website of ${product.name}: ${product.what} (${product.url}). It must be worth reading for someone who never buys. Name ${product.name} at most twice: where it really is one way to do a step, and in one short closing line that says the writer works on it and gives the address.` : `End with one short closing line: for more, the reader can connect with the writer directly at ${connect || portfolioUrl}.`} Include a "## FAQ" with 2-3 "### question" entries.
+${own ? `The article is for the blog of aicoworkerr, which the writer makes. It must be worth reading for someone who never signs up: teach the whole job by hand first. Everything you may say about aicoworkerr stands in own_site; claim nothing else about it, and no price. Mention it once, in one or two sentences near the end, as the quicker way, with a link to ${own.page}. Do not cover ${own.not}: another article does. Where one of the articles listed in own_site really helps the reader, link to it once by its path. Titles of sections say what is in them. No limits section, no note about when or how this was written.
+Three blocks may be used where they help, each at most twice: \`\`\`copy for a text the reader takes over, \`\`\`tick for steps to tick off (one per line, plain text), and tables.` : product ? `The article is for the website of ${product.name}: ${product.what} (${product.url}). It must be worth reading for someone who never buys. Name ${product.name} at most twice: where it really is one way to do a step, and in one short closing line that says the writer works on it and gives the address.` : `End with one short closing line: for more, the reader can connect with the writer directly at ${connect || portfolioUrl}.`} Include a "## FAQ" with 2-3 "### question" entries.
 body: Markdown without the title heading. description: under 155 characters. slug: lowercase-with-hyphens.`,
-    content: JSON.stringify({ ...source, owner_instructions: instructions ? String(instructions).slice(0, 600) : undefined }),
+    content: JSON.stringify({ ...source, own_site: own?.site, owner_instructions: instructions ? String(instructions).slice(0, 600) : undefined }),
     schema: BLOG_SCHEMA, effort: 'medium',
   });
   const slug = String(out.slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'draft';

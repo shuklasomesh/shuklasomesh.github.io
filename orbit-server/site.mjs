@@ -7,7 +7,8 @@ import { accountOf, appOf } from './connect.mjs';
 import { isOwner } from './pipeline.mjs';
 import { record } from './crew.mjs';
 import { fromHN, groundedList, normUrl } from './radar.mjs';
-import { checkSite, frontPage, priceOf, siteUrl } from './sitecheck.mjs';
+import { checkSite, frontPage, siteUrl } from './sitecheck.mjs';
+import { TOPICS, realLinks } from './topics.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -39,7 +40,7 @@ export async function whoAsks(cfg, read, { web = false } = {}) {
 }
 
 /* ---------------- anyone, without an account ---------------- */
-const forPublic = (r) => ({ url: r.url, host: r.host, title: r.title, description: r.description, picture: r.picture, looked: r.looked, count: r.count, problems: r.problems, price: priceOf(r.problems) });
+const forPublic = (r) => ({ url: r.url, host: r.host, title: r.title, description: r.description, picture: r.picture, looked: r.looked, count: r.count, problems: r.problems });
 async function count(repo, owner, what, now) { if (owner == null) return; const d = now.toISOString().slice(0, 10), s = await repo.getSetting(owner, 'site_stats', {}); s[d] = { ...(s[d] || {}), [what]: ((s[d] || {})[what] || 0) + 1 }; await repo.setSetting(owner, 'site_stats', Object.fromEntries(Object.entries(s).sort().slice(-60))); }
 export async function siteOpenRoute(ctx, { p, M, json, limit, now = new Date() }) {
   if (!p.startsWith('/api/site/') || M !== 'POST') return null; const { repo, cfg } = ctx;
@@ -84,6 +85,28 @@ const git = async (ctx, uid) => !!(await accountOf(ctx, uid, 'github').catch(() 
 const canGit = async (ctx, uid) => (await isOwner(ctx.repo, uid)) || !!(await appOf(ctx, 'github')); // until the owner opens GitHub sign-in, nobody else has that button
 const about = (s) => ({ name: s.read.name, url: s.url, what: s.read.what });
 
+/* ---------------- our own website: the first customer. Its articles land on the blog itself ---------------- */
+const homeUrl = (cfg) => String(cfg.portfolioUrl || 'https://aicoworkerr.si').replace(/\/$/, ''), bareHost = (u) => new URL(u).hostname.replace(/^www\./, '');
+const isHome = async (ctx, uid, s) => bareHost(s.url) === bareHost(homeUrl(ctx.cfg)) && (await isOwner(ctx.repo, uid));
+export async function homeOn(ctx, uid) { if (!(await isOwner(ctx.repo, uid))) return false; for (const s of await sitesOf(ctx.repo, uid)) if (s.on && (await isHome(ctx, uid, s))) return true; return false; }
+/* once: the site goes into the owner's list and the four start on it. Taken away or stopped, it stays that way */
+async function startHome(ctx, uid, now) {
+  const { repo } = ctx; if (!ctx.cfg.ownSite || !hasAI(ctx.cfg) || !(await isOwner(repo, uid)) || (await repo.getSetting(uid, 'home_site', null))) return false; await repo.setSetting(uid, 'home_site', { at: now.toISOString() });
+  const s = await siteFor(ctx, uid, homeUrl(ctx.cfg)); if (!s || s.on) return false; await save(repo, uid, start(s)); return true;
+}
+async function writeHome(ctx, uid, s, now = new Date()) {
+  const { repo, cfg } = ctx, used = s.wrote || [], base = homeUrl(cfg); const { bestPain, ready, writeBlog } = await import('./agent.mjs'); const { lineUpArticle, may } = await import('./free.mjs');
+  const alone = async (item) => { if (!((await may(repo, uid, 'publish')) && (await ready(ctx, uid)))) return 'An article is ready. Read it and publish it. With Hands-free on, the next ones go out by themselves.'; const q = await lineUpArticle(ctx, uid, item, now); return q?.held ? `Not sent by itself: ${q.held}` : 'An article goes out by itself soon. You can still stop it.'; };
+  const last = used.at(-1) && (await repo.get(uid, used.at(-1).item)); if (last?.blog && last.blog.status !== 'published') return { state: 'done', n: used.length, held: true, note: await alone(last) }; // one at a time, and the switch may have been turned on since
+  // what we may say about ourselves is what the site itself says, so an article can never claim more
+  const r = await (cfg.fetchImpl || fetch)(base + '/llms.txt', { signal: AbortSignal.timeout(12_000) }); if (!r.ok) throw fail(502, 'Our own llms.txt did not open.'); const site = (await r.text()).slice(0, 14_000), known = [...site.matchAll(/https?:\/\/[^\s)]+\/blog\/[\w-]+\//g)].map((m) => m[0]);
+  const t = TOPICS.find((x) => !used.some((u) => u.ask === x.ask)); const pain = t ? null : bestPain(await repo.list(uid)); if (!t && !pain) return { state: 'done', n: used.length, note: 'Every question on the list has an article. Radar brings the next ones.' };
+  const item = pain || { id: crypto.randomUUID(), kind: 'idea', source: 'site', title: t.title, text: t.ask, summary: `For our blog: answers "${t.ask}"`, next_action: 'Read the article', status: 'kept', priority: 2, tags: ['post'], by: 'writer', done_steps: [], created_at: now.toISOString() }; if (t) await repo.insertServer(uid, item);
+  try { await writeBlog(ctx, uid, item, { instructions: t ? `The reader typed this into Google: "${t.ask}". Answer it in the first paragraph, then explain. Working title: ${t.title}` : undefined, own: { site, page: t?.page || '/orbit/', not: t?.not || 'what the listed articles cover', tidy: (md) => realLinks(md, known, base) } }); } catch (e) { if (t) await repo.del(uid, item.id); throw e; }
+  s.wrote = [...used, { ask: t?.ask || line(item.text, 120), title: item.title, item: item.id }].slice(-60); const note = await alone(await repo.get(uid, item.id)).catch((e) => { ctx.log?.('own article: ' + e.message); return 'An article is ready. Read it and publish it.'; });
+  if (/^(An article is ready|Not sent)/.test(note)) await ctx.notify?.(ctx, uid, { title: `Article ready: ${item.title}`, body: note, url: `/orbit/?item=${item.id}&blog=1`, tag: 'blog' }); return { state: 'done', n: s.wrote.length, note };
+}
+
 const DO = {
   async read(ctx, uid, s) { const r = await readSite(ctx.cfg, await frontPage(ctx.cfg, s.url)); s.read = r; return r ? { state: 'done' } : { state: 'none', note: 'The page holds too little text to understand what you offer. The others start when it does.' }; },
   async patch(ctx, uid, s) {
@@ -91,7 +114,7 @@ const DO = {
     const { newJob } = await import('./patch.mjs'); const j = await newJob(ctx, uid, askPatch(s, ps)); return { state: 'done', job: j.id, n: ps.length };
   },
   async writer(ctx, uid, s) {
-    if (!s.read) return { state: 'blocked' }; const used = s.wrote || []; const last = used.at(-1) && (await ctx.repo.get(uid, used.at(-1).item)); if (last?.blog && last.blog.status !== 'published' && !last.site?.placed) return { state: 'done', n: used.length, held: true }; // one unread article at a time
+    if (await isHome(ctx, uid, s)) return writeHome(ctx, uid, s); if (!s.read) return { state: 'blocked' }; const used = s.wrote || []; const last = used.at(-1) && (await ctx.repo.get(uid, used.at(-1).item)); if (last?.blog && last.blog.status !== 'published' && !last.site?.placed) return { state: 'done', n: used.length, held: true }; // one unread article at a time
     const q = s.read.questions.find((x) => !used.some((u) => u.ask === x.ask)); if (!q) return { state: 'done', n: used.length, note: 'Every question on the list has an article.' };
     const item = { id: crypto.randomUUID(), kind: 'idea', source: 'site', title: q.title, text: q.ask, summary: `For ${s.host}: answers "${q.ask}"`, next_action: 'Read the article', status: 'kept', priority: 2, tags: ['post'], by: 'writer', done_steps: [], created_at: new Date().toISOString(), site: { id: s.id, ...about(s) } };
     await ctx.repo.insertServer(uid, item); try { const { writeBlog } = await import('./agent.mjs'); await writeBlog(ctx, uid, item, { instructions: `The reader typed this into Google: "${q.ask}". Answer it in the first paragraph, then explain.` }); } catch (e) { await ctx.repo.del(uid, item.id); throw e; }
@@ -126,11 +149,16 @@ export async function goOn(ctx, uid, id, now = new Date()) {
   if (out.state === 'done' && who !== 'read' && !out.held) { const n = out.last ?? out.n; const say = { patch: `Took ${out.n} ${out.n === 1 ? 'repair' : 'repairs'} for ${s.host}`, writer: `Wrote an article for ${s.host}`, radar: `Looked for people who need ${s.read?.name}: ${n} found`, mingle: `Looked for conversations about what ${s.host} does: ${n} found` }[who]; await record(repo, uid, { who, name: { patch: 'Patch', writer: 'Writer', radar: 'Radar', mingle: 'Mingle' }[who], text: say, url: '/orbit/#site' }); }
   return save(repo, uid, done);
 }
+/* an idea that has a website already: looked at and put in the list, nobody starts on it by itself */
+export async function siteFor(ctx, uid, raw) {
+  const { url } = siteUrl(raw), all = await sitesOf(ctx.repo, uid), had = all.find((x) => normUrl(x.url) === normUrl(url.href)); if (had) return had; if (all.length >= MAX_SITES) return null;
+  const s = { id: rid(), url: url.href, made: new Date().toISOString(), on: false, team: {}, wrote: [], fixed: [] }; await look(ctx, uid, s); return save(ctx.repo, uid, s);
+}
 const start = (s) => { s.on = true; s.team = Object.fromEntries(ORDER.map((w) => [w, s.team?.[w]?.state === 'done' && (w === 'read' || w === 'patch') ? s.team[w] : { ...(s.team?.[w]?.n ? { n: s.team[w].n } : {}), state: 'waiting' }])); s.week = new Date().toISOString(); return s; };
 
 /* the clock: goes on when the page is closed, looks at the site once a week, and starts the next round */
 export async function siteTick(ctx, uid, now, notify) {
-  const { repo } = ctx;
+  const { repo } = ctx; if (await startHome(ctx, uid, now).catch((e) => { ctx.log?.('own site: ' + e.message); return false; })) return 'site:own';
   for (const s of await sitesOf(repo, uid)) {
     if (!s.on || s.busy > +now) continue;
     if (now - Date.parse(s.week || 0) >= WEEK) {
@@ -144,7 +172,7 @@ export async function siteTick(ctx, uid, now, notify) {
   } return '';
 }
 
-const show = async (ctx, uid, s) => { const j = s.team?.patch?.job ? await ctx.repo.getSetting(uid, 'pt:' + s.team.patch.job, null) : null; const { turn, busy, ...rest } = s; return { ...rest, busy: busy > Date.now(), price: priceOf(s.check?.problems || []), code: (await git(ctx, uid)) || (await canGit(ctx, uid)), job: j ? { id: j.id, state: j.state, pr: j.pr?.url || '' } : null }; };
+const show = async (ctx, uid, s) => { const j = s.team?.patch?.job ? await ctx.repo.getSetting(uid, 'pt:' + s.team.patch.job, null) : null; const { turn, busy, ...rest } = s; const home = await isHome(ctx, uid, s); if (home && s.read) rest.read = { ...s.read, questions: TOPICS.map(({ ask, title }) => ({ ask, title })) }; return { ...rest, home, busy: busy > Date.now(), code: (await git(ctx, uid)) || (await canGit(ctx, uid)), job: j ? { id: j.id, state: j.state, pr: j.pr?.url || '' } : null }; };
 export async function siteRoute(ctx, { p, M, uid, json }) {
   const m = /^\/api\/sites(?:\/([0-9a-f]{12}|article)(?:\/(start|stop|step|look))?)?$/.exec(p); if (!m) return null; const [, id, act] = m; const { repo } = ctx; const ok = async (s) => ({ status: 200, body: { site: await show(ctx, uid, s) } }); const over = async (k, n, ms) => (repo.limited ? repo.limited(k + ':' + uid, n, ms) : false);
   try {

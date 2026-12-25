@@ -2,7 +2,7 @@
 // No Node-only imports: this file runs on Node (orbit-server) and on Cloudflare Workers.
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
-const PREVIEW_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'; // what link previews send
+export const PREVIEW_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'; // what link previews send
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const isIp = (h) => IPV4.test(h) || h.includes(':');

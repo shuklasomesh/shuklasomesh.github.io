@@ -17,13 +17,21 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      news: ${{ steps.news.outputs.news }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the sitemap takes its dates from the history
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Build the site
         run: node build.mjs
+      - name: See which pages are new
+        id: news
+        continue-on-error: true
+        run: echo "news=$(node indexnow.mjs plan)" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -38,3 +46,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  tell:
+    needs: [build, deploy]
+    if: needs.build.outputs.news != '' && needs.build.outputs.news != '[]'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tell search engines about the new pages
+        env:
+          NEWS: ${{ needs.build.outputs.news }}
+        run: node indexnow.mjs send "$NEWS"

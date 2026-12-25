@@ -20,7 +20,7 @@ export function brandPage(cfg, o) {
 <meta property="og:title" content="${esc(o.ogTitle || o.title)}"><meta property="og:description" content="${esc(o.description)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${cfg.url}/brand/icon-512.png">
 <meta name="twitter:card" content="summary"><meta name="theme-color" content="#F4F2EE">
 <link rel="icon" href="/brand/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-<link rel="alternate" type="application/rss+xml" title="Writing" href="/rss.xml">
+<link rel="alternate" type="application/rss+xml" title="Writing" href="/rss.xml"><link rel="alternate" type="text/plain" title="llms.txt" href="${o.path}llms.txt">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}">
 <link rel="stylesheet" href="/brand/site.css">${o.head || ''}
 ${(o.ld || []).map(jsonLd).join('\n')}
@@ -32,7 +32,7 @@ ${(o.ld || []).map(jsonLd).join('\n')}
 <main id="main"><div class="wrap">
 ${o.body}
 </div></main>
-<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></div></footer>
+<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
 ${o.script ? `<script type="module">${o.script}</script>` : ''}
 </body>
 </html>
@@ -74,22 +74,29 @@ f.onsubmit = async (e) => {
     head: '<link rel="stylesheet" href="/orbit/bots.css"><link rel="stylesheet" href="/orbit/hire.css">' });
 }
 
-export function brandPost(cfg, p) {
-  const url = `${cfg.url}/blog/${p.slug}/`; const me = { '@type': 'Person', '@id': cfg.url + '/somesh/#person', name: cfg.name, url: cfg.url + '/somesh/' };
-  const ld = [{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, inLanguage: 'en', url, mainEntityOfPage: url, author: me, publisher: { '@type': 'Organization', name: 'aicoworkerr', url: cfg.url + '/' }, keywords: p.tags.join(', '), wordCount: p.words }];
+/* what to read next: posts that share the most tags, in the order of the blog among equals */
+const next3 = (p, all) => all.filter((x) => !x.draft && x.slug !== p.slug).map((x) => [x.tags.filter((t) => p.tags.includes(t)).length + (p.markdown.includes(`/blog/${x.slug}/`) ? 3 : 0), x]).sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
+/* ticks stay ticked on this device; Copy copies */
+const POST_JS = `const k='acw.tick:'+location.pathname,t=[...document.querySelectorAll('.b-tick input')];try{const s=JSON.parse(localStorage.getItem(k)||'[]');t.forEach((c,i)=>{c.checked=!!s[i]})}catch{}t.forEach(c=>c.onchange=()=>{try{localStorage.setItem(k,JSON.stringify(t.map(x=>x.checked)))}catch{}});document.querySelectorAll('.b-cp').forEach(b=>b.onclick=async()=>{const c=b.previousElementSibling;try{await navigator.clipboard.writeText(c.innerText);b.textContent='Copied'}catch{const r=document.createRange();r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, now copy it'}setTimeout(()=>{b.textContent='Copy'},2500)});`;
+export function brandPost(cfg, p, all = []) {
+  const url = `${cfg.url}/blog/${p.slug}/`; const me = { '@type': 'Person', '@id': cfg.url + '/somesh/#person', name: cfg.name, url: cfg.url + '/somesh/' }; const more = next3(p, all);
+  const ld = [{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, image: cfg.url + '/brand/icon-512.png', datePublished: p.date, dateModified: p.updated || p.date, inLanguage: 'en', url, mainEntityOfPage: url, author: me, publisher: { '@type': 'Organization', name: 'aicoworkerr', url: cfg.url + '/', logo: { '@type': 'ImageObject', url: cfg.url + '/brand/icon-512.png' } }, keywords: p.tags.join(', '), wordCount: p.words },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Blog', item: cfg.url + '/blog/' }, { '@type': 'ListItem', position: 2, name: p.title, item: url }] }];
   if (p.faq.length) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
+  const toc = p.toc.length > 3 ? `<nav class="ptoc" aria-label="In this article"><b>In this article</b><ol>${p.toc.map((t) => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ol></nav>` : '';
   const body = `<article class="post"><a class="crumb" href="/blog/">Blog</a>${p.draft ? ' <span class="draftm">Draft, not published</span>' : ''}
-<h1>${esc(p.title)}</h1><p class="pmeta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time><span>${p.minutes} min read</span></p>
-<div class="prose">${p.html}</div>
-<aside class="endc"><h2>Have work that repeats?</h2><p>Describe it in a sentence and see the coworker who would do it.</p><a class="btn dark" href="/hire/">See who turns up</a></aside></article>`;
-  return brandPage(cfg, { title: p.title + ' · aicoworkerr', ogTitle: p.title, description: p.description, path: `/blog/${p.slug}/`, body, ld, noindex: p.draft, ogType: 'article' });
+<h1>${esc(p.title)}</h1><p class="pmeta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.updated || p.date}">${p.updated ? 'Updated ' : ''}${fmtDate(p.updated || p.date)}</time><span>${p.minutes} min read</span></p>
+<div class="prose">${toc && p.html.includes('<h2') ? p.html.replace('<h2', () => toc + '\n<h2') : p.html}</div>
+${more.length ? `<nav class="pnext" aria-label="Read next"><h2>Read next</h2><ul class="blist">${more.map((x) => `<li><a href="/blog/${x.slug}/"><h3>${esc(x.title)}</h3></a></li>`).join('')}</ul></nav>` : ''}
+<aside class="endc"><h2>Have an idea waiting?</h2><p>Write it in one line. The coworkers start on it.</p><a class="btn dark" href="/orbit/">Write it down</a></aside></article>`;
+  return brandPage(cfg, { title: p.title.length > 48 ? p.title : p.title + ' · aicoworkerr', ogTitle: p.title, description: p.description, path: `/blog/${p.slug}/`, body, ld, noindex: p.draft, ogType: 'article', script: POST_JS });
 }
 
 export function brandBlog(cfg, posts) {
   const live = posts.filter((p) => !p.draft);
-  const body = `<div class="blogp"><h1>Work you can hand over</h1><p class="lede">How to give real work to AI and stay in charge of it.</p>
+  const body = `<div class="blogp"><h1>From an idea to people who use it</h1><p class="lede">Start it, open it to the world, and find the people it is for. Each article answers one question.</p>
 ${posts.length ? `<ul class="blist">${posts.map((p) => `<li><a href="/blog/${p.slug}/"><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p><small>${p.draft ? 'Draft · ' : ''}${fmtDate(p.date)} · ${p.minutes} min read</small></a></li>`).join('')}</ul>` : '<p>The first posts are being written. <a href="/rss.xml">Follow by RSS</a>.</p>'}
 <p class="crumb" style="border-top:1px solid var(--line2);padding-top:20px">Somesh's own engineering notes are on <a href="/somesh/writing/">the portfolio</a>.</p></div>`;
   const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: 'aicoworkerr blog', url: cfg.url + '/blog/', inLanguage: 'en', blogPost: live.map((p) => ({ '@type': 'BlogPosting', headline: p.title, url: `${cfg.url}/blog/${p.slug}/`, datePublished: p.date })) }];
-  return brandPage(cfg, { title: 'Blog · aicoworkerr', description: 'How to give real work to AI and stay in charge of it: job descriptions, records, approvals and stop buttons.', path: '/blog/', body, ld, noindex: !live.length });
+  return brandPage(cfg, { title: 'Blog: from an idea to people who use it · aicoworkerr', description: 'Practical guides for people who make things: start an idea, fix a website nobody visits, find first users and creators, and hand work to AI safely.', path: '/blog/', body, ld, noindex: !live.length });
 }

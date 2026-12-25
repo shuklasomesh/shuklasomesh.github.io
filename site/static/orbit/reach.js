@@ -1,7 +1,7 @@
 // Finding people, answering them, writing the article they needed, taking it further, and counting what came back.
 // app.js owns the data and the cards; this file adds: what to do next, Radar's two lists, free keys, places to post, numbers.
 
-const MEDIA = /(instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/|youtube\.com\/(?:watch|shorts)|youtu\.be\/)/i;
+const MEDIA = /(instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/|youtube\.com\/(?:watch|shorts)|youtu\.be\/|linkedin\.com\/(?:posts|feed\/update)\/|lnkd\.in\/p\/)/i;
 const LISTS = [['build', 'Want something built'], ['question', 'Asked a question']];
 
 export function makeReach(k) {
@@ -126,17 +126,17 @@ export function makeReach(k) {
   function statsBlock(i) { return stats(i) + talk(i); }
   function stats(i) {
     if (!countable(i)) return ''; const s = i.stats;
-    if (!s) return '<p class="stt"><button class="btn small line" data-act="r-count">Count views and likes</button></p>';
-    const h = s.history || []; const first = h[0]; const up = first && h.length > 1 && s.views != null && first.views != null ? s.views - first.views : null; const on = s.until && Date.parse(s.until) > Date.now();
-    return `<div class="stt"><dl>${[['views', 'Views'], ['likes', 'Likes'], ['comments', 'Comments']].map(([f, l]) => `<div><dd>${big(s[f])}</dd><dt>${l}</dt></div>`).join('')}</dl><p>Counted ${esc(ago(s.at))}${up != null ? `, ${up >= 0 ? 'up' : 'down'} ${big(Math.abs(up))} views since ${esc(ago(first.at))}` : ''}${s.views == null ? '. Views are hidden on this post' : ''}.</p>
-      <div class="st-a"><button class="btn small line" data-act="r-count">Count again</button>${on ? '<span>Counting every day for 30 days</span>' : '<button class="btn small line" data-act="r-follow">Count every day for a month</button>'}</div></div>`;
+    if (!s?.at) return '<p class="stt"><button class="btn small line" data-act="r-count">Count views and likes</button></p>';
+    const h = s.history || []; const first = h[0]; const up = first && h.length > 1 && s.views != null && first.views != null ? s.views - first.views : null; const mine = i.source !== 'radar' && i.kind !== 'pain' && i.kind !== 'outreach', on = !(s.miss >= 3) && (s.until ? Date.parse(s.until) > Date.now() : s.until !== null && mine && Date.now() - Date.parse(i.created_at) < 30 * 864e5), li = /linkedin|lnkd\.in/i.test(i.url); // the server counts what you saved by itself for its first month
+    return `<div class="stt"><dl>${[['views', 'Views'], ['likes', 'Likes'], ['comments', 'Comments']].map(([f, l]) => `<div><dd>${big(s[f])}</dd><dt>${l}</dt></div>`).join('')}</dl><p>Counted ${esc(ago(s.at))}${up != null ? `, ${up >= 0 ? 'up' : 'down'} ${big(Math.abs(up))} views since ${esc(ago(first.at))}` : ''}${s.views == null ? (li ? '. LinkedIn shows views only to the person who posted' : '. Views are hidden on this post') : ''}.</p>
+      <div class="st-a"><button class="btn small line" data-act="r-count">Count again</button>${on ? '<span>Counted every day by itself</span>' : '<button class="btn small line" data-act="r-follow">Count every day for a month</button>'}</div></div>`;
   }
   async function act(a, i, el) {
     if (a === 'r-comment') return k.mingle().three([i.url, i.text || i.summary || ''].join('\n').slice(0, 6000)); if (a === 'r-numbers') return numbersSheet(i.url); const undo = busy(el, 'Counting');
     try { i.stats = (await api(`/api/items/${i.id}/numbers`, { method: 'POST', body: JSON.stringify({ follow: a === 'r-follow' || undefined }) })).stats; k.refreshCard(i.id); if (a === 'r-follow') toast('Builder counts it once a day for 30 days.'); } catch (x) { toast(x.message); undo(); }
   }
   function numbersSheet(first = '') {
-    openSheet(`<h3 class="sheet-title">Count any post</h3><p class="sheet-note">Yours or anyone's, as long as it is public. Instagram reels and posts, YouTube videos and Shorts.</p>
+    openSheet(`<h3 class="sheet-title">Count any post</h3><p class="sheet-note">Yours or anyone's, as long as it is public. Instagram, YouTube and LinkedIn. LinkedIn shows likes and comments, but keeps views for the person who posted.</p>
       <form id="nu-f"><label class="rs-l" for="nu-u">Links, one per line (up to 10)</label><textarea id="nu-u" class="rp-text" rows="4" placeholder="https://www.instagram.com/reel/…">${esc(first)}</textarea><div class="row"><button class="btn do">Count</button></div></form><div id="nu-r" aria-live="polite"></div>`, (b) => {
       $('#nu-f', b).onsubmit = async (e) => {
         e.preventDefault(); const urls = $('#nu-u', b).value.split(/\s+/).filter(Boolean); if (!urls.length) return $('#nu-u', b).focus(); const undo = busy($('.btn.do', b), 'Counting');

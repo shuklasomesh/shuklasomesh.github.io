@@ -21,6 +21,7 @@ import { relayDoor } from './relay-places.mjs';
 import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
+import { ideaRoute } from './idea.mjs';
 import { freeRoute, tapped } from './free.mjs';
 import { toolClient } from './tools.mjs';
 import { webFile } from './relay-web.mjs';
@@ -48,7 +49,7 @@ function cfgFrom(env) {
     cfAI: env.AI || null, log: console.log, // Cloudflare's own AI: takes over when the free Gemini questions are used up
     telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
     redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '', redditSkipPublic: true,
-    portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si', connectOpen: env.ORBIT_CONNECT_OPEN || '', socialWait: env.ORBIT_SOCIAL_WAIT ? Number(env.ORBIT_SOCIAL_WAIT) : undefined, museModel: env.MUSE_MODEL || '',
+    ownSite: env.ORBIT_OWN_SITE === 'on', portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si', connectOpen: env.ORBIT_CONNECT_OPEN || '', socialWait: env.ORBIT_SOCIAL_WAIT ? Number(env.ORBIT_SOCIAL_WAIT) : undefined, museModel: env.MUSE_MODEL || '',
     pageDomain: env.ORBIT_PAGE_DOMAIN || 'aicoworkerr.si',
     jobBoards: env.ORBIT_JOB_BOARDS || '', // 'off', or 'gh:slug:Company,lv:slug:Company' to replace the default list
     // ₹ to publish a page (once); Razorpay keys turn the checkout on. RAZORPAY_KEY_SECRET is a secret, never a var
@@ -243,7 +244,7 @@ export default {
         const r = await servePage(app, pm[1], { via: url.searchParams.get('via') || '', ua: M === 'GET' ? req.headers.get('user-agent') || '' : '' });
         return new Response(M === 'HEAD' ? null : r.html, { status: r.status, headers: { ...PAGE_HEADERS, 'x-robots-tag': 'noindex' } });
       }
-      if (M === 'GET' && p.startsWith('/v/')) { const v = await serveVersion(app.agent, p); if (v) return new Response(v.html, { status: v.status, headers: VERSION_HEADERS }); }
+      if (M === 'GET' && p.startsWith('/v/')) { const v = await serveVersion(app.agent, p, { ua: req.headers.get('user-agent'), own: new URL(req.url).searchParams.has('me') }); if (v) return new Response(v.html, { status: v.status, headers: VERSION_HEADERS }); }
       if (M === 'GET' && p.startsWith('/b/')) { const f = await webFile(agent, p, here); if (f) return new Response(f.body, { status: f.status, headers: f.headers }); }
       if (!p.startsWith('/api/')) return Response.redirect(cfg.portfolioUrl + '/orbit/', 302);
 
@@ -337,6 +338,8 @@ export default {
       if (pt) return send(pt.status, pt.body);
       const st = await siteRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });
       if (st) return send(st.status, st.body);
+      const id = await ideaRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024) });
+      if (id) return send(id.status, id.body);
       const fr = await freeRoute(agent, { p, M, uid, json: () => readJson(req, 8 * 1024) });
       if (fr) return send(fr.status, fr.body);
       const sr = await studioRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });

@@ -1,5 +1,4 @@
 // How a checked website is shown: on /check/ for anyone, and in the app. The same words in both places.
-export const rupees = (n) => '₹' + Number(n).toLocaleString('en-IN');
 const LEVEL = { stop: 'Keeps people out', hurts: 'Costs you people', small: 'Small, but easy' };
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s);
 export const headline = (r) => { const n = r.problems.length, s = r.problems.filter((p) => p.level === 'stop').length; return !n ? 'Nothing is in the way. People do not know it is there.' : s ? (s === 1 ? 'One thing keeps people out.' : `${s} things keep people out.`) : n === 1 ? 'The door is open. One thing is in the way.' : `The door is open. ${n} things are in the way.`; };

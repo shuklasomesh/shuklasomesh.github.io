@@ -1,6 +1,6 @@
 // /check/ : look at a website, show what is in the way, and hand it on.
 import { wakeBots, mountBots } from '/orbit/bots.js';
-import { headline, previews, problems, rupees } from '/orbit/sitecard.js';
+import { headline, previews, problems } from '/orbit/sitecard.js';
 const $ = (s, r = document) => r.querySelector(s); const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const safe = (u) => (/^https?:\/\//.test(u) ? esc(u) : '#');
 let base = null, turn = 0; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(path, body) {
@@ -25,14 +25,14 @@ function show(r, me) {
       <li>${face('radar')}<b>Radar</b><span class="w">Finds people who have the problem you solve.</span></li>
       <li>${face('mingle')}<b>Mingle</b><span class="w">Finds conversations about it and writes what you could say.</span></li></ul>
       <button class="btn" id="ck-go">Put them to work, free</button><p>You make an account once. They start by themselves and look again every week. Nothing goes out in your name without your yes, and you can stop them any time.</p></section>
-    ${r.price ? `<section class="done4" aria-labelledby="d4"><div><h2 class="s" id="d4">Or have it done for you: ${rupees(r.price)}</h2><p>Every repair on this list, made on your site, then checked again in front of you.</p><p>It is ₹3,500 for up to four repairs, ₹4,000 for five to seven, and ₹5,000 for more, or when the pages have to be built again so they can be read.</p><p>You pay nothing here. You get a message first.</p></div>
+    ${fix ? `<section class="done4" aria-labelledby="d4"><div><h2 class="s" id="d4">Or have it done for you.</h2><p>Every repair on this list, made on your site, then checked again in front of you.</p><p>Leave your name and Somesh writes to you. Asking costs nothing.</p></div>
       <form id="d4-f" novalidate><label><span>Your name</span><input name="name" maxlength="80" autocomplete="name"></label><label><span>Email or phone</span><input name="contact" maxlength="120"></label><label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><p class="err" role="alert"></p><button class="btn dark">Ask for it</button></form></section>` : ''}`;
   $('#ck-x').innerHTML = `<b>What this cannot tell you.</b> It sees your site from outside, so it does not know how many people visit or where you stand in Google. <a href="https://www.google.com/search?q=${encodeURIComponent('site:' + r.host)}" target="_blank" rel="noopener">See which of your pages Google has</a>. Repairs stop you losing people. They do not bring a crowd by themselves, and nobody can promise you one.`;
   bots(box); $('#ck-b').onclick = () => back(); $('#ck-t').focus({ preventScroll: true }); scrollTo(0, 0);
   $('#ck-go').onclick = () => { try { localStorage.setItem('acw.site', r.url); } catch { /* the app asks for it again */ } location.href = '/orbit/#site'; };
   const f = $('#d4-f'); if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const b = $('button', f), err = $('.err', f), v = Object.fromEntries(new FormData(f)); err.textContent = ''; b.disabled = true;
-    try { await api('/api/hire/request', { ...v, from: 'site', budget: rupees(r.price), job: `Repair ${r.url}:\n${r.problems.filter((p) => p.who === 'patch').map((p) => '- ' + p.title).join('\n')}`.slice(0, 1500) }); f.outerHTML = `<div role="status" tabindex="-1" id="d4-s"><h2 class="s">Sent.</h2><p>Somesh has your list and will write to ${esc(v.contact)}.</p></div>`; $('#d4-s').focus(); } catch (x) { err.textContent = x.message; b.disabled = false; }
+    try { await api('/api/hire/request', { ...v, from: 'site', job: `Repair ${r.url}:\n${r.problems.filter((p) => p.who === 'patch').map((p) => '- ' + p.title).join('\n')}`.slice(0, 1500) }); f.outerHTML = `<div role="status" tabindex="-1" id="d4-s"><h2 class="s">Sent.</h2><p>Somesh has your list and will write to ${esc(v.contact)}.</p></div>`; $('#d4-s').focus(); } catch (x) { err.textContent = x.message; b.disabled = false; }
   };
   const ask = () => api('/api/site/read', { url: r.url }).catch(() => ({ busy: true }));
   ask().then(async (d) => { if (d.slow && me === turn) { const w = $('#ck-m p'); if (w) w.textContent = 'Still reading. The AI is slow right now.'; await wait(20000); if (me === turn) d = await ask(); } if (me === turn) more(d); });

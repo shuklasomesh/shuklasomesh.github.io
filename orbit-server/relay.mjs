@@ -20,6 +20,7 @@ export const JOBS = {
   answers: { name: 'Answers questions', does: 'Replies from your notes, day and night. What it does not know comes to you.' },
   leads: { name: 'Takes enquiries', does: 'Answers, then collects the name, the need and the contact, and sends it to you.' },
   community: { name: 'Helps your community', does: 'Welcomes new people and answers in the channels you choose.' },
+  check: { name: 'Checks websites', does: 'Made for groups. Someone sends a website, everybody sees what keeps its visitors away. Needs no notes.' },
   me: { name: 'My own assistant', does: 'Only for you: send links, ideas and voice notes from your chat app, and ask what you saved.' },
 };
 
@@ -46,7 +47,7 @@ export function cleanBot(b = {}, was = {}) {
   const x = { ...was }; if ('name' in b) x.name = line(b.name, 32); if ('job' in b && Object.hasOwn(JOBS, b.job)) x.job = b.job; if ('about' in b) x.about = line(b.about, 200); if ('facts' in b) x.facts = text(b.facts, MAX_FACTS);
   if ('ask' in b) x.ask = [...new Set([].concat(b.ask || []).map((f) => line(f, 40)).filter(Boolean))].slice(0, 6); if ('on' in b) x.on = b.on !== false;
   if ('qa' in b) x.qa = [].concat(b.qa || []).map((f) => ({ q: line(f.q, 300), a: text(f.a, 1200) })).filter((f) => f.q && f.a).slice(-MAX_QA);
-  if (!x.name) throw fail(400, 'Give the bot a name.'); if (!x.job) throw fail(400, 'Choose what the bot should do.'); if (x.job !== 'me' && !x.about) throw fail(400, 'Say in one line who the bot works for.');
+  if (!x.name) throw fail(400, 'Give the bot a name.'); if (!x.job) throw fail(400, 'Choose what the bot should do.'); if (x.job === 'check') x.about ||= 'people who want to know what keeps visitors off their website'; if (x.job !== 'me' && !x.about) throw fail(400, 'Say in one line who the bot works for.');
   if (x.job === 'leads' && !x.ask?.length) x.ask = ['Name', 'What they need', 'Phone or email']; return x;
 }
 
@@ -83,11 +84,11 @@ async function spend(repo, uid, owner) { const day = new Date().toISOString().sl
 
 /* m: { place, ext, chat, who, text, group, listening, to }   to = where a later answer from a person goes */
 export async function converse(ctx, uid, bot, m, now = new Date()) {
-  const { repo } = ctx; const said = text(m.text, 2000); if (!bot?.on || !said) return null; const key = chatKey(bot, m);
+  const { repo } = ctx; const said = text(m.text, 2000); if (!bot?.on || !said) return null; const key = chatKey(bot, m); const site = bot.job === 'check' ? await import('./relay-check.mjs') : null; if (site && m.listening && !site.linkIn(said)) return null; // in a chosen channel it speaks only when there is a website
   if (await tooMany(ctx, 'bot:' + key, 15, 10 * 60e3)) return (await tooMany(ctx, 'bot2:' + key, 1, 10 * 60e3)) ? null : { text: 'That was a lot of messages at once. Please try again in ten minutes.' };
   const c = (await repo.getSetting(uid, key, null)) || { bot: bot.id, place: m.place, ext: m.ext, chat: m.chat, turns: [], first: now.toISOString() }; const isNew = !c.turns.length;
   let out = null, kind = '', details = [];
-  if (/^\/(start|help)\b/i.test(said)) out = HELLO(bot);
+  if (site) out = await site.checkReply(ctx, bot, said); else if (/^\/(start|help)\b/i.test(said)) out = HELLO(bot);
   const known = !out && bot.qa?.find((x) => plain(x.q) === plain(said)); if (known) out = known.a;
   if (!out) {
     const cc = await withBrain(ctx, uid);
@@ -103,7 +104,7 @@ export async function converse(ctx, uid, bot, m, now = new Date()) {
     }
     if (!out) out = 'I cannot answer this one right now. I have passed it on, and a person will get back to you here.';
   }
-  if (isNew && !m.group && !/^\/(start|help)\b/i.test(said)) out += `\n\n(I am an automated helper. Say "person" if you want one.)`;
+  if (isNew && !m.group && !site && !/^\/(start|help)\b/i.test(said)) out += `\n\n(I am an automated helper. Say "person" if you want one.)`;
   c.turns = [...c.turns, { t: said, at: now.toISOString() }, { me: true, t: out, at: now.toISOString() }].slice(-16); c.who = line(m.who, 60) || c.who || 'Someone'; c.at = now.toISOString(); c.to = m.to || null; await repo.setSetting(uid, key, c);
   if (kind) await askOwner(ctx, uid, bot, c, kind, said, now);
   return { text: out.slice(0, SIZE[m.place]) };
@@ -166,11 +167,11 @@ export async function relayRoute(ctx, { p, M, uid, json, origin }) {
     m = /^\/api\/bots\/finish\/(discord|slack)$/.exec(p); if (m && M === 'POST') return ok(await at.finish(ctx, uid, m[1], await json(), origin));
     m = /^\/api\/bots\/asks\/([0-9a-f]{12})$/.exec(p); if (m && M === 'POST') return ok({ ask: await answerAsk(ctx, uid, m[1], await json()) });
     m = /^\/api\/bots\/([0-9a-f]{12})(?:\/(try|connect|chats|place))?$/.exec(p); if (!m) throw fail(404, 'not found'); const bot = await botOf(repo, uid, m[1]); if (!bot) throw fail(404, 'That bot is gone.');
-    if (!m[2] && M === 'PUT') { const x = cleanBot(await json(), bot); await repo.setSetting(uid, 'bot:' + bot.id, x); if (x.name !== bot.name) await at.renamed(ctx, uid, x); return ok({ bot: view(x, await placesOf(repo, uid, bot.id)) }); }
+    if (!m[2] && M === 'PUT') { const x = cleanBot(await json(), bot); await repo.setSetting(uid, 'bot:' + bot.id, x); if (x.name !== bot.name || x.job !== bot.job) await at.renamed(ctx, uid, x); return ok({ bot: view(x, await placesOf(repo, uid, bot.id)) }); }
     if (!m[2] && M === 'DELETE') { for (const x of await placesOf(repo, uid, bot.id)) await at.leave(ctx, uid, x); for (const pre of [`botc:${bot.id}:`]) for (const r of await repo.settingsLike(uid, pre)) await repo.delSetting(uid, r.key); for (const a of await asksOf(repo, uid)) if (a.bot === bot.id) await repo.delSetting(uid, 'botask:' + a.id); await repo.delSetting(uid, 'bot:' + bot.id); return ok({ ok: true }); }
     if (m[2] === 'chats' && M === 'GET') return ok({ chats: (await repo.settingsLike(uid, `botc:${bot.id}:`)).map((x) => x.value).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20).map((c) => ({ who: c.who, place: c.place, at: c.at, turns: c.turns })) });
     if (m[2] === 'try' && M === 'POST') { // the same brain, before anyone else can reach it. Nothing is kept
-      const b = await json(); const cc = await withBrain(ctx, uid); if (!hasAI(cc.cfg)) throw fail(501, 'This needs the AI switched on.'); if (await tooMany(ctx, 'bottry:' + uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); if (bot.job === 'me') throw fail(409, 'This bot works in your chat app. Connect it there.');
+      const b = await json(); if (bot.job === 'check') { if (await tooMany(ctx, 'bottry:' + uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); return ok({ text: await (await import('./relay-check.mjs')).checkReply(ctx, bot, text(b.text, 1000)), knows: true }); } const cc = await withBrain(ctx, uid); if (!hasAI(cc.cfg)) throw fail(501, 'This needs the AI switched on.'); if (await tooMany(ctx, 'bottry:' + uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); if (bot.job === 'me') throw fail(409, 'This bot works in your chat app. Connect it there.');
       const t = { ...bot, on: true }, q = text(b.text, 1000); if (!q) throw fail(400, 'Write a question.'); const known = bot.qa?.find((x) => plain(x.q) === plain(q)); if (known) return ok({ text: known.a, knows: true });
       try { const a = await claudeJSON(cc.cfg, { tier: 'fast', effort: 'low', schema: ANSWER, system: rules(t, { place: 'web' }), content: `${[].concat(b.past || []).slice(-8).map((x) => `${x.me ? bot.name : 'They'}: ${text(x.t, 500)}`).join('\n')}\n\nTheir message now:\n${q}` }); return ok({ text: safeLinks(text(a.answer, 1900).replace(/\s*—\s*/g, ', '), t), knows: a.knows && !a.person }); } catch (e) { const x = explainAIError(e); throw fail(x.status, x.error); }
     }

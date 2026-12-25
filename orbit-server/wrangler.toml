@@ -25,6 +25,7 @@ ORBIT_API_ORIGIN = "https://api.aicoworkerr.si"  # sign-in pages send people bac
 # ORBIT_MAIL_DOMAIN = "in.aicoworkerr.si"  # once Email Routing sends todo@in.aicoworkerr.si to this Worker (subaddressing on)
 # ORBIT_GOOGLE_CHECKED = "1"              # once Google has verified the app: hides the note about its warning
 # ORBIT_GOOGLE_READ = "1"                 # only after Google allowed reading mail for everybody (yearly security check)
+ORBIT_OWN_SITE = "on"          # aicoworkerr.si is its own first customer: checked weekly, one article a week from topics.mjs
 ORBIT_PAGES_LIVE = "1"         # <name>.aicoworkerr.si is routed to this Worker (Cloudflare DNS, 2026-12-12)
 ORBIT_PAGE_PROXY = "somesh=https://aicoworkerr.si/somesh/"  # owner's hand-made portfolio
 

@@ -32,7 +32,7 @@ export function buildPage(cfg) {
 <form id="req" novalidate aria-labelledby="req-t"><h2 id="req-t">What do you need?</h2>
 <label><span>The work, in your own words</span><textarea name="job" maxlength="1500" required placeholder="We get 60 enquiries a day on WhatsApp and answer each one by hand…"></textarea></label>
 <label><span>What it must connect to (optional)</span><input name="note" maxlength="600" placeholder="Google Sheets, Tally, Shopify"></label>
-<div class="two"><label><span>Budget</span><select name="budget"><option value="Not sure yet">Not sure yet</option><option>Under ₹25,000 ($300)</option><option>₹25,000 to ₹1 lakh ($300 to $1,200)</option><option>₹1 lakh to ₹5 lakh ($1,200 to $6,000)</option><option>More than ₹5 lakh ($6,000)</option></select></label>
+<div class="two"><label><span>Budget (optional)</span><input name="budget" maxlength="60" placeholder="If you have one in mind"></label>
 <label><span>When</span><select name="when"><option>No hurry</option><option>This month</option><option>This week</option></select></label></div>
 <div class="two"><label><span>Your name</span><input name="name" maxlength="80" autocomplete="name" required></label><label><span>Email or phone</span><input name="contact" maxlength="120" autocomplete="email" required></label></div>
 <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>

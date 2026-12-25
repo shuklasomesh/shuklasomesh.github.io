@@ -39,6 +39,7 @@ import { relayDoor } from './relay-places.mjs';
 import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
+import { ideaRoute } from './idea.mjs';
 import { freeRoute, tapped } from './free.mjs';
 import { toolClient } from './tools.mjs';
 import { webFile } from './relay-web.mjs';
@@ -90,7 +91,7 @@ export function createOrbit(opts = {}) {
     telegramBase: opts.telegramBase ?? env('TELEGRAM_BASE_URL', ''),
     redditId: opts.redditId ?? env('REDDIT_CLIENT_ID', ''),
     redditSecret: opts.redditSecret ?? env('REDDIT_CLIENT_SECRET', ''),
-    portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'), connectOpen: opts.connectOpen ?? env('ORBIT_CONNECT_OPEN', ''), connectFetch: opts.connectFetch, socialWait: opts.socialWait, museBase: opts.museBase ?? env('MUSE_BASE_URL', ''),
+    ownSite: opts.ownSite ?? env('ORBIT_OWN_SITE', '') === 'on', portfolioUrl: opts.portfolioUrl ?? env('ORBIT_PORTFOLIO_URL', 'https://aicoworkerr.si'), connectOpen: opts.connectOpen ?? env('ORBIT_CONNECT_OPEN', ''), connectFetch: opts.connectFetch, socialWait: opts.socialWait, museBase: opts.museBase ?? env('MUSE_BASE_URL', ''),
     jobBoards: opts.jobBoards ?? env('ORBIT_JOB_BOARDS', ''),
     pagePrice: Math.round(Number(opts.pagePrice ?? env('ORBIT_PAGE_PRICE', '100')) * 100), razorpayKeyId: opts.razorpayKeyId ?? env('RAZORPAY_KEY_ID', ''), razorpaySecret: opts.razorpaySecret ?? env('RAZORPAY_KEY_SECRET', ''),
     googleId: opts.googleId ?? env('GOOGLE_CLIENT_ID', ''), googleSecret: opts.googleSecret ?? env('GOOGLE_CLIENT_SECRET', ''), googleChecked: truthy(opts.googleChecked ?? env('ORBIT_GOOGLE_CHECKED')), googleRead: truthy(opts.googleRead ?? env('ORBIT_GOOGLE_READ')), mailDomain: opts.mailDomain ?? env('ORBIT_MAIL_DOMAIN', ''),
@@ -190,7 +191,7 @@ export function createOrbit(opts = {}) {
     try {
       const pm = /^\/p\/([a-z0-9-]{1,40})\/?$/.exec(p);
       if (pm && M === 'GET') { const r = await servePage(agent, pm[1], { via: url.searchParams.get('via') || '', ua: req.headers['user-agent'] || '' }); res.writeHead(r.status, { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex' }); return res.end(r.html); }
-      if (p.startsWith('/v/') && M === 'GET') { const v = await serveVersion(agent, p); if (v) { res.writeHead(v.status, VERSION_HEADERS); return res.end(v.html); } }
+      if (p.startsWith('/v/') && M === 'GET') { const v = await serveVersion(agent, p, { ua: req.headers['user-agent'], own: /[?&]me\b/.test(req.url) }); if (v) { res.writeHead(v.status, VERSION_HEADERS); return res.end(v.html); } }
       if (M === 'GET' && p.startsWith('/b/')) { const f = await webFile(agent, p, (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787')); if (f) { res.writeHead(f.status, f.headers); return res.end(f.body); } }
       if (!p.startsWith('/api/')) {
         if (p === '/' || p.startsWith('/desk')) { res.writeHead(302, { Location: '/orbit/' + url.search }); return res.end(); }
@@ -278,6 +279,8 @@ export function createOrbit(opts = {}) {
       if (pt) return send(res, pt.status, pt.body);
       const st = await siteRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
       if (st) return send(res, st.status, st.body);
+      const id = await ideaRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 32 * 1024) });
+      if (id) return send(res, id.status, id.body);
       const fr = await freeRoute(own, { p, M, uid, json: () => readJson(req, 8 * 1024) });
       if (fr) return send(res, fr.status, fr.body);
       const sr = await studioRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });

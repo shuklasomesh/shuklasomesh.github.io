@@ -11,7 +11,10 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 <li>What you hand over: links, notes, voice notes as text, chats you share, your resume, and what your coworkers write for you.</li>
 <li>If you connect an account: its name, and the key that company gives us. The key is encrypted.</li>
 <li>If you forward an email to your private address: who wrote it, the subject, the date, and the first 4,000 characters. Attachments are not kept.</li>
-<li>If you check a website, with or without an account: we open its public pages the way any visitor can, and send the text of the front page to our AI to understand what it offers. That answer is kept for up to a day, longer only when nobody checks another website after it. We count how many websites are checked, not by whom. If you hand a website to your coworkers, its address and what they find stay in your account until you take it away.</li></ul>
+<li>If you check a website, with or without an account: we open its public pages the way any visitor can, and send the text of the front page to our AI to understand what it offers. That answer is kept for up to a day, longer only when nobody checks another website after it. We count how many websites are checked, not by whom. If you hand a website to your coworkers, its address and what they find stay in your account until you take it away.</li>
+<li>If you write an idea: the idea, what each coworker made of it, and public posts and channels they found for it. Of a creator that is the public name, links, follower and view counts, and the address they put on their own page. It goes when you take the idea away.</li>
+<li>The first version of an idea gets a link that cannot be guessed. Whoever has the link can open it, and you can close it in Builder. We count how often it is opened, not by whom.</li>
+<li>If you save a public post: its likes, comments and views as anyone can see them, counted once a day for the first month.</li></ul>
 <p>There are no ads and no tracking scripts. Your browser remembers that you are signed in, and keeps a copy of your list so the app opens quickly.</p>
 
 <h2 id="google">Your Google account</h2>
@@ -37,7 +40,7 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 
 <h2>Questions</h2>
 <p>${CONTACT} to ask what is stored about you, to correct it, or to complain.</p>
-<p>In force since 24 December 2026.</p>`);
+<p>In force since 25 December 2026.</p>`);
 
 export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · aicoworkerr', h: 'The deal', lede: 'What you can expect from aicoworkerr, and what it expects from you. By making an account you agree to this page.', description: 'The terms for using aicoworkerr: what the service does, what you may not do with it, payments, and ending your account.' }, `
 <h2>What you get</h2>

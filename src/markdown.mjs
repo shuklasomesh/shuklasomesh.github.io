@@ -66,6 +66,16 @@ function inlineText(s) {
   return t;
 }
 
+/* ---------- blocks for articles: ```bars (label | percent | said), ```tick (one line each), ```copy, ```check ---------- */
+const BLOCKS = {
+  bars: (rows) => '<ul class="b-bars">' + rows.map((r) => { const [label, n, said] = r.split('|').map((x) => x.trim()); const v = Math.max(0, Math.min(100, Number(n) || 0)); return '<li><span class="l">' + esc(label) + '</span><span class="n">' + esc(said || v + '%') + '</span><span class="t" aria-hidden="true"><i style="width:' + v + '%"></i></span></li>'; }).join('') + '</ul>',
+  tick: (rows) => '<ul class="b-tick">' + rows.map((r) => '<li><label><input type="checkbox"><span>' + inline(r.trim()) + '</span></label></li>').join('') + '</ul>',
+  copy: (_, code) => '<div class="b-copy"><pre><code>' + esc(code) + '</code></pre><button type="button" class="b-cp">Copy</button></div>',
+  check: (rows) => '<form class="b-check" action="/check/" method="get"><label><span>' + esc(rows[0] || 'Your website') + '</span><input name="u" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="example.com" maxlength="300" required></label><button class="btn dark" type="submit">Look at it</button></form>'
+};
+/* the same blocks as plain Markdown, for readers that are not browsers */
+export const plainBlocks = (src) => String(src).replace(/^```(bars|tick|copy|check)\n([\s\S]*?)\n```$/gm, (_, k, body) => k === 'check' ? 'Check a website: https://aicoworkerr.si/check/' : k === 'copy' ? '```text\n' + body + '\n```' : body.split('\n').filter((l) => l.trim()).map((l) => { if (k === 'tick') return '- [ ] ' + l.trim(); const [a, n, said] = l.split('|').map((x) => x.trim()); return `- ${a}: ${said || n + '%'}${said && !said.includes('%') ? ` (${n}%)` : ''}`; }).join('\n'));
+
 /* ---------- blocks ---------- */
 export function md(source) {
   const lines = String(source).replace(/\r\n?/g, '\n').split('\n');
@@ -96,6 +106,7 @@ export function md(source) {
       while (i < lines.length && !isFence(lines[i])) buf.push(lines[i++]);
       i++;
       const code = buf.join('\n');
+      if (BLOCKS[lang]) { words += code.split(/\s+/).filter(Boolean).length; push(BLOCKS[lang](buf.filter((l) => l.trim()), code)); continue; }
       words += code.split(/\s+/).filter(Boolean).length / 3;
       push('<pre class="code" data-lang="' + esc(lang || 'text') + '"><code>' + highlight(code, lang) + '</code></pre>');
       continue;

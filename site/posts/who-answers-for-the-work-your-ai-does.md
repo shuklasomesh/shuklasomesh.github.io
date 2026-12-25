@@ -1,11 +1,12 @@
 ---
 title: Who answers for the work your AI does?
 description: Most small firms stall on AI agents over one question: who is accountable. Here is a four-part test you can run on any AI tool this week.
-date: 2026-12-23
+date: 2026-12-25
 series: product
 for: aicoworkerr
 tags: ai agents, accountability, small business, approvals
-draft: true
+rank: 8
+draft: false
 ---
 
 If you cannot say who checked it, what it read, and how you would stop it, do not hand real work to an AI yet. Those three answers matter more than which model it runs on.

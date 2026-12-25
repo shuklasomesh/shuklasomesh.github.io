@@ -99,3 +99,9 @@ test('shared from LinkedIn or Instagram: the same link twice is one thing, and t
   assert.equal(ig.length, 1); assert.equal(ig[0].title, 'Instagram reel');
   assert.equal(extractUrls('https://youtu.be/abc?si=1 https://youtu.be/xyz?si=1').length, 2, 'two different videos stay two');
 });
+
+test('the idea box: a wish starts work, a reminder or a post goes to the drawer', async () => {
+  const { isIdea } = await import('../site/static/orbit/idea.js');
+  for (const t of ["An app where a tiffin owner counts tomorrow's boxes. Get me users", 'Find creators for my website, mysite.com', 'Mujhe backend developer ki job chahiye', 'i want to find creators for the fitness genre', 'Ek website banani hai jo Friday tak live ho', 'Something that helps farmers see mandi prices']) assert.equal(isIdea(t), true, t);
+  for (const t of ['Call Ravi tomorrow 5pm', 'remind me to pay rent on Friday', 'Pay the website hosting tomorrow', 'submit form by friday', 'https://www.linkedin.com/posts/abc-1', 'nice reel for my app https://www.instagram.com/reel/abc/', 'https://example.com', 'milk']) assert.equal(isIdea(t), false, t);
+});

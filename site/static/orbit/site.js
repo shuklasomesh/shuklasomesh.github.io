@@ -70,5 +70,5 @@ export function makeSite(k) {
   const wireCard = (root) => { load(); $$('[data-site-open]', root).forEach((b) => (b.onclick = () => k.select('site'))); };
   /* an article goes onto their own website as a change they approve */
   async function place(i, markdown) { try { const r = await send('/api/sites/article', { item: i.id, markdown }); k.patch().open(r.job); k.patch().load(true); k.select('patch'); return true; } catch (x) { if (/^Connect GitHub/.test(x.message)) { $('#blog').close(); k.connect().sheet(); } toast(x.message); return false; } }
-  return { view, wire, card, wireCard, adopt, place, load, warm: (w) => { d ||= w; } };
+  return { view, wire, card, wireCard, adopt, place, load, any: () => sites().length > 0, warm: (w) => { d ||= w; } };
 }

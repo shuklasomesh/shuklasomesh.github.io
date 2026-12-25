@@ -198,8 +198,8 @@ export async function buildBrief(ctx, uid, now = new Date()) {
 /* ---------------- blog posts: draft, edit, publish to the portfolio ---------------- */
 /* the address a reader can reach this person at */
 const connectUrl = async (ctx, uid) => (await (await import('./studio.mjs')).doorsFor(ctx, uid)).find((d) => d.id === 'page')?.url || '';
-export async function writeBlog(ctx, uid, item, { instructions } = {}) {
-  const d = await draftBlog({ cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, connect: await connectUrl(ctx, uid), choose: !item.site && (await isOwner(ctx.repo, uid)), instructions, product: item.site });
+export async function writeBlog(ctx, uid, item, { instructions, own } = {}) {
+  const d = await draftBlog({ cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, connect: await connectUrl(ctx, uid), choose: !own && !item.site && (await isOwner(ctx.repo, uid)), instructions, product: item.site, own }); if (own) d.markdown = own.tidy(d.markdown);
   const title = (d.markdown.match(/^title:\s*(.+)$/m) || [])[1] || item.title;
   const prev = item.blog || {};
   const blog = { status: 'draft', slug: prev.path ? prev.slug : d.slug, title, markdown: d.markdown, at: new Date().toISOString(), ...(prev.path ? { path: prev.path, url: prev.url, published_at: prev.published_at } : {}) };
@@ -270,7 +270,7 @@ export async function publishPost(ctx, uid, id, { markdown } = {}) {
   await repo.patchServer(uid, id, { blog });
   return { url, blog };
 }
-const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && !i.blog && i.enrich?.radar?.ask !== 'build')
+export const bestPain = (items) => items.filter((i) => i.kind === 'pain' && open(i) && !i.blog && i.enrich?.radar?.ask !== 'build')
   .sort((a, b) => (a.priority || 3) - (b.priority || 3) || (b.enrich?.radar?.comments || 0) - (a.enrich?.radar?.comments || 0))[0];
 
 /* ---------------- the clock: called every few minutes; does at most one heavy job per call ---------------- */
@@ -340,7 +340,7 @@ export async function agentTick(ctx, now = new Date()) {
       const d = await userTick(ctx, uid, now);
       await logActivity(ctx.repo, uid, d.filter((x) => !x.startsWith('jobs:')), now).catch(() => {});
       out.push(...d.map((x) => uid + ':' + x));
-      if (d.some((x) => /^(radar|crew|blog|patch|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
+      if (d.some((x) => /^(radar|crew|blog|idea|patch|gmail|selfcheck|repair|jobs:[1-9]|followups:[1-9])/.test(x))) break;
     } catch (e) { ctx.log?.(`agent ${uid}: ${e.message}`); }
   }
   return out;
@@ -373,6 +373,7 @@ async function userTick(ctx, uid, now) {
   { const f = await freeTick(ctx, uid, now).catch((e) => { ctx.log?.('hands: ' + e.message); return ''; }); if (f) return [f]; } // what may go out without a yes
   await import('./relay.mjs').then((m) => m.relayTidy(ctx, uid, now)).catch((e) => ctx.log?.('relay: ' + e.message)); await import('./penny.mjs').then((m) => m.pennyTidy(ctx, uid, now)).catch((e) => ctx.log?.('penny: ' + e.message));
   { const { patchTick } = await import('./patch.mjs'); if (await patchTick(ctx, uid, now, notify).catch((e) => { ctx.log?.('patch: ' + e.message); return 0; })) return ['patch']; } // a job goes on when its page is closed
+  { const { ideaTick } = await import('./idea.mjs'); const w = await ideaTick(ctx, uid, now).catch((e) => { ctx.log?.('idea: ' + e.message); return ''; }); if (w) return [w]; } // ideas they wrote down: the next coworker takes its turn
   { const { siteTick } = await import('./site.mjs'); const w = await siteTick(ctx, uid, now, notify).catch((e) => { ctx.log?.('site: ' + e.message); return ''; }); if (w) return [w]; } // their website: what was handed over goes on, and it is looked at again each week
   // the coworkers they made themselves, each on its own schedule
   if (hasAI(cfg)) { const c = await crewTick(ctx, uid, { now, day, hm }, notify); if (c) return [c]; }
@@ -421,7 +422,7 @@ async function userTick(ctx, uid, now) {
       if (r.added.length) return ['clients:' + r.clients.length];
     } catch (e) { ctx.log?.('clients: ' + e.message); }
   }
-  if (s.blog_auto && hm >= '10:00' && hm <= '22:00' && ago('blog_at') >= 7 * DAY) {
+  if (s.blog_auto && hm >= '10:00' && hm <= '22:00' && ago('blog_at') >= 7 * DAY && !(await (await import('./site.mjs')).homeOn(ctx, uid))) { // our own website has Writer already: one article a week, not two
     const pick = bestPain(await repo.list(uid));
     await mark('blog_at', now.toISOString());
     if (!pick) return ['blog:none'];

@@ -14,6 +14,7 @@
 //
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { md, esc, slugify } from './src/markdown.mjs';
@@ -22,11 +23,14 @@ import * as B from './src/brand.mjs';
 import { buildPage } from './src/build-page.mjs';
 import { checkPage } from './src/check-page.mjs';
 import { privacyPage, termsPage } from './src/legal.mjs';
+import { pageLlms, postLlms, productLlms } from './src/llms.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const read = (f) => JSON.parse(fs.readFileSync(path.join(root, 'site', f), 'utf8'));
 const today = new Date().toISOString().slice(0, 10);
+// when a page last really changed: the last commit of what it is made from. A date that moves on every build tells search engines nothing
+const changed = (...files) => { try { return execFileSync('git', ['log', '-1', '--format=%cs', '--', ...files], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || today; } catch { return today; } };
 
 /* ---------- `new` command ---------- */
 if (args[0] === 'new') {
@@ -107,7 +111,7 @@ function parsePost(file) {
   const body = md(m[2]);
   return {
     slug: fm.slug || path.basename(file, '.md'), title: fm.title, description: fm.description, date: fm.date, updated: fm.updated || '',
-    series: fm.series, site: fm.for || 'somesh', tags: (fm.tags || '').split(',').map(t => t.trim()).filter(Boolean), draft: /^true$/i.test(fm.draft || ''),
+    series: fm.series, site: fm.for || 'somesh', tags: (fm.tags || '').split(',').map(t => t.trim()).filter(Boolean), draft: /^true$/i.test(fm.draft || ''), rank: Number(fm.rank) || 50, // rank: which comes first among posts of one day
     html: body.html, toc: body.toc, faq: body.faq, words: body.words, minutes: Math.max(1, Math.round(body.words / 200)), markdown: m[2].trim()
   };
 }
@@ -115,7 +119,7 @@ const postsDir = path.join(root, 'site/posts');
 const allPosts = fs.existsSync(postsDir)
   ? fs.readdirSync(postsDir).filter(f => f.endsWith('.md') && !f.startsWith('_')).map(f => parsePost(path.join(postsDir, f)))
   : [];
-const posts = allPosts.filter(p => withDrafts || !p.draft).sort((a, b) => (a.date < b.date ? 1 : -1));
+const posts = allPosts.filter(p => withDrafts || !p.draft).sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.rank - b.rank || a.slug.localeCompare(b.slug)));
 const published = posts.filter(p => !p.draft);
 const mine = posts.filter(p => p.site !== 'aicoworkerr'), brand = posts.filter(p => p.site !== 'somesh'); // portfolio list, product list
 const slugs = new Set(); for (const p of posts) { if (slugs.has(p.slug)) throw new Error('Duplicate post slug: ' + p.slug); slugs.add(p.slug); }
@@ -211,7 +215,7 @@ write('privacy/index.html', privacyPage(cfg)); write('terms/index.html', termsPa
 
 /* ---------- blog ---------- */
 for (const p of posts) {
-  if (p.site === 'aicoworkerr') { write(`blog/${p.slug}/index.html`, B.brandPost(cfg, p)); continue; }
+  if (p.site === 'aicoworkerr') { write(`blog/${p.slug}/index.html`, B.brandPost(cfg, p, brand)); continue; }
   const related = mine.filter(x => x.series === p.series && x.slug !== p.slug && !x.draft).slice(0, 3);
   write(`blog/${p.slug}/index.html`, T.postPage(cfg, p, { related }));
 }
@@ -234,7 +238,7 @@ ${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.sl
 </rss>
 `);
 
-const urls = [{ loc: U + '/', lastmod: today, priority: '1.0' }, { loc: U + '/hire/', lastmod: today, priority: '0.9' }, { loc: U + '/build/', lastmod: today, priority: '0.9' }, { loc: U + '/check/', lastmod: today, priority: '0.9' }, { loc: U + '/somesh/', lastmod: today, priority: '0.9' }, { loc: U + '/privacy/', lastmod: '2026-12-24', priority: '0.3' }, { loc: U + '/terms/', lastmod: '2026-12-24', priority: '0.3' }];
+const urls = [{ loc: U + '/', lastmod: changed('src/landing.template.html'), priority: '1.0' }, { loc: U + '/hire/', lastmod: changed('src/brand.mjs'), priority: '0.9' }, { loc: U + '/build/', lastmod: changed('src/build-page.mjs'), priority: '0.9' }, { loc: U + '/check/', lastmod: changed('src/check-page.mjs'), priority: '0.9' }, { loc: U + '/somesh/', lastmod: changed('src/index.template.html', 'site/facts.json', 'site/roles.json'), priority: '0.9' }, { loc: U + '/privacy/', lastmod: changed('src/legal.mjs'), priority: '0.3' }, { loc: U + '/terms/', lastmod: changed('src/legal.mjs'), priority: '0.3' }];
 for (const [loc, list] of [['/blog/', brand], ['/somesh/writing/', mine]]) { const l = list.filter(p => !p.draft)[0]; if (l) urls.push({ loc: U + loc, lastmod: l.updated || l.date, priority: '0.8' }); }
 for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -255,23 +259,30 @@ ${bots.map(b => `User-agent: ${b}\nAllow: /\nDisallow: /desk/\nDisallow: /orbit/
 Sitemap: ${U}/sitemap.xml
 `);
 
-/* ---------- llms.txt and llms-full.txt ---------- */
+/* ---------- llms.txt: the product at the root, Somesh under /somesh/, and one beside every page ---------- */
 const postLine = (p) => `- [${p.title}](${U}/blog/${p.slug}/): ${p.description}`;
 const profLine = (p) => `- [${p.name}](${p.url}): ${p.note}`;
 const projLine = (p) => `- [${p.name}](${p.url}): ${p.summary}`;
 
-write('llms.txt', `# ${cfg.name}
+write('llms.txt', productLlms(cfg, brand.filter(p => !p.draft)));
+write('llms-full.txt', [productLlms(cfg, brand.filter(p => !p.draft)), ...brand.filter(p => !p.draft).map(p => postLlms(cfg, p))].join('\n\n---\n\n'));
+for (const u of urls.map(x => x.loc.slice(U.length))) {
+  const p = published.find(x => `/blog/${x.slug}/` === u); if (u === '/somesh/') continue;
+  write(u === '/' ? 'home/llms.txt' : u.slice(1) + 'llms.txt', p ? postLlms(cfg, p) : pageLlms(cfg, u, fs.readFileSync(path.join(out, u.slice(1), 'index.html'), 'utf8')));
+}
+
+write('somesh/llms.txt', `# ${cfg.name}
 
 > ${cfg.summary}
 
 ${facts.availability}
 
 ## Start here
-- [aicoworkerr](${U}/): the product he builds and runs. AI coworkers that each do one job: Orbit (finds roles, checks them against your resume and prepares each application; you submit), Radar (people who need your skill or product), Builder (turns an idea into a first version you can open, and reads the websites a reel talks about), Writer (posts in your voice) and Inbox (reminders, a morning brief, Gmail). They draft and ask; you approve. Free during early access; putting a portfolio page live costs ₹100, once.
+- [aicoworkerr](${U}/): the product he builds and runs. Write an idea in one line and coworkers start on it; you approve what leaves. Details: ${U}/llms.txt
 - [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try.
-- [Get something built](${U}/build/): Somesh builds AI agents, automations and web apps to order; describe the work and get a written plan with a price first.
+- [Get something built](${U}/build/): Somesh builds AI agents, automations and web apps to order; describe the work and get a written plan first.
 - [Portfolio](${U}/somesh/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
-- [Full profile for LLMs](${U}/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
+- [Full profile for LLMs](${U}/somesh/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
 - [Contact](${U}/somesh/#contact): a short request builder, or email ${cfg.email}.
 
 ## Roles
@@ -310,7 +321,7 @@ full.push(`## Experience\n\n${facts.experience.map(e => `- **${e.title}**, ${e.o
 full.push(`## Frequently asked questions\n\n${facts.faq.map(f => `**${f.q}**\n${f.a}`).join('\n\n')}`);
 full.push(`## Find me online\n\n${liveProfiles.map(profLine).join('\n')}`);
 if (published.length) full.push(`## Articles\n\n` + published.map(p => `### ${p.title}\n\nURL: ${U}/blog/${p.slug}/\nPublished: ${p.date}${p.updated ? ' (updated ' + p.updated + ')' : ''}\nSeries: ${cfg.seriesLabels[p.series].title}\n\n${p.markdown}`).join('\n\n---\n\n'));
-write('llms-full.txt', full.join('\n\n') + '\n');
+write('somesh/llms-full.txt', full.join('\n\n') + '\n');
 
 /* ---------- static files ---------- */
 copyDir(path.join(root, 'site/static'), out);
@@ -321,5 +332,5 @@ copyDir(path.join(root, 'site/static'), out);
 
 console.log(`Built ${path.relative(root, out) || '.'}/`);
 console.log(`  home, /hire/, portfolio (/somesh/), two blog lists, 404, ${posts.length} post page${posts.length === 1 ? '' : 's'}${withDrafts ? ' (drafts included)' : ''}`);
-console.log(`  rss.xml, sitemap.xml (${urls.length} urls), robots.txt, llms.txt, llms-full.txt`);
+console.log(`  rss.xml, sitemap.xml (${urls.length} urls), robots.txt, llms.txt for the site and for ${urls.length} pages`);
 console.log(`  profiles live: ${liveProfiles.map(p => p.name).join(', ')}; coming: ${profiles.length - liveProfiles.length}`);

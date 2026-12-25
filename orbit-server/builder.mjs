@@ -82,10 +82,11 @@ export async function shareVersion(ctx, uid, id, open) {
   await repo.patchServer(uid, id, { build }); return build;
 }
 /* GET /v/<who>/<item>/<key>: only while its owner has sharing switched on */
-export async function serveVersion(ctx, p) {
+export async function serveVersion(ctx, p, { ua = '', own = false } = {}) {
   const m = /^\/v\/([0-9a-z]{1,14})\/([\w-]{8,64})\/([0-9a-f]{16})\/?$/.exec(p); if (!m) return null;
   const uid = dec(m[1]); const b = uid ? await ctx.repo.getSetting(uid, 'build:' + m[2], null).catch(() => null) : null;
   if (!b || !b.open || b.key !== m[3]) return { status: 404, html: '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not shared</title></head><body style="font:18px/1.5 system-ui;padding:48px 20px;max-width:32em;margin:auto">This page is not shared any more. Ask the person who sent it for a new link.</body></html>' };
+  if (!own && !/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slack|telegram|discord|curl/i.test(ua || 'bot')) await ctx.repo.getSetting(uid, 'seen:' + m[2], 0).then((n) => ctx.repo.setSetting(uid, 'seen:' + m[2], n + 1)).catch(() => {}); // how many times people opened it: a count, nothing about them
   return { status: 200, html: b.html.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => FOOT + '</body>') };
 }
 

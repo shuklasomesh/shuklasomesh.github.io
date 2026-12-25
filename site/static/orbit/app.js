@@ -13,6 +13,7 @@ import { makeRelay } from './relay.js';
 import { makePenny } from './penny.js';
 import { makePatch } from './patch.js';
 import { makeSite } from './site.js';
+import { makeIdea } from './idea.js';
 import { makeFree } from './free.js';
 
 /* ================= helpers ================= */
@@ -214,7 +215,7 @@ async function capture(raw, o = {}) {
   if (made.some((m) => m.remind_at)) askNotify();
   if (useApi() && made.some((m) => m.url)) watch();
 }
-$('#capture').onsubmit = (e) => { e.preventDefault(); const v = $('#cap-text').value; if (!v.trim()) return; $('#cap-text').value = ''; $('#cap-hint').textContent = ''; closeCapture(); capture(v); };
+$('#capture').onsubmit = (e) => { e.preventDefault(); const v = $('#cap-text').value; if (!v.trim()) return; $('#cap-text').value = ''; $('#cap-hint').textContent = ''; closeCapture(); if (!capIntent && ['team', 'idea'].includes(current) && idea.wants(v)) return idea.start(v); capture(v); };
 $('#cap-text').addEventListener('input', (e) => { const v = e.target.value.trim(); $('#cap-hint').textContent = v.length > 5 && useApi() ? rooms.route(v, triage(v)) : ''; });
 $('#cap-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#capture').requestSubmit(); } });
 
@@ -311,7 +312,7 @@ const FILTERS = {
   outreach: (i) => i.kind === 'outreach' && !!i.outreach && i.status !== 'archived',
   all: () => true,
 };
-const viewFrom = (h) => { const k = { learn: 'library', builder: 'ideas', orbit: 'jobs', outreach: 'radar' }[h] || h; return FILTERS[k] || ['team', 'writer', 'mingle', 'relay', 'penny', 'patch', 'site', 'hire'].includes(k) || /^c_/.test(k) || CHIEF_VIEW.test(k) ? k : 'team'; };
+const viewFrom = (h) => { const k = { learn: 'library', builder: 'ideas', orbit: 'jobs', outreach: 'radar' }[h] || h; return FILTERS[k] || ['team', 'writer', 'mingle', 'relay', 'penny', 'patch', 'site', 'idea', 'hire'].includes(k) || /^c_/.test(k) || CHIEF_VIEW.test(k) ? k : 'team'; };
 let current = viewFrom(location.hash.slice(1));
 if (current === 'builder') current = 'ideas';
 /* Radar has two modes: problems your skills can solve, and people your product can help (Outreach) */
@@ -322,14 +323,18 @@ function radarModes() {
   return `<div class="rmodes" role="tablist" aria-label="Radar mode"><button role="tab" aria-selected="${radarMode === 'skills'}" data-rmode="skills">For my skills<em>work I could do, posts to write</em></button><button role="tab" aria-selected="${radarMode === 'product'}" data-rmode="product">For my product<em>people my product can help</em></button></div>`;
 }
 function wireRadarModes() { $$('[data-rmode]').forEach((b) => (b.onclick = () => { radarMode = b.dataset.rmode; try { localStorage.setItem('desk.radarMode', radarMode); } catch { /* private mode */ } render(); })); }
-if (!FILTERS[current] && !CHIEF_VIEW.test(current) && !/^(team|writer|mingle|relay|penny|patch|site|hire|c_[0-9a-f]+)$/.test(current)) current = 'team';
+if (!FILTERS[current] && !CHIEF_VIEW.test(current) && !/^(team|writer|mingle|relay|penny|patch|site|idea|hire|c_[0-9a-f]+)$/.test(current)) current = 'team';
 let query = '', serverHits = null;
 
 const ICON = {"team":"<circle cx=\"9\" cy=\"8.5\" r=\"3.2\"/><path d=\"M3.5 19c.3-3.3 2.6-5 5.5-5s5.200 1.700 5.500 5\"/><path d=\"M15.500 5.700a3 3 0 0 1 0 5.700M17 14.300c2 .5 3.300 2.100 3.500 4.700\"/>","today":"<path d=\"M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>","inbox":"<path d=\"M4 13l2.5-7h11L20 13v5H4z\"/><path d=\"M4 13h4.5l1 2h5l1-2H20\"/>","jobs":"<rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/>","library":"<path d=\"M5 5h4v14H5zM10 5h4v14h-4z\"/><path d=\"M15.5 5.5l3.4-.8 2.6 13.6-3.4.8z\"/>","radar":"<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M12 12l5.5-5.5\"/>","outreach":"<path d=\"M20.5 3.5L10 14\"/><path d=\"M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z\"/>","more":"<circle cx=\"6\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"18\" cy=\"12\" r=\"1.3\"/>"};
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
+/* only the rooms somebody uses stand in the bar; the others wait in the menu */
+let tabsFor = '';
+const ROOM_OF = { mingle: () => mingle.ready(), relay: () => relay.ready(), penny: () => penny.ready(), patch: () => patch.ready(), inbox: () => items.length > 0 };
+const inUse = () => TABS.slice(1).map(([k]) => k).filter((k) => !ROOM_OF[k] || k === roomOf(current) || ROOM_OF[k]());
 function buildTabs() {
   const nav = $('#tabs'); $$('button', nav).forEach((b) => b.remove());
-  [TABS[0], ...(server?.owner ? [['chief', 'Chief', 'chief', 'chief']] : []), ...TABS.slice(1), ['more', 'More']].forEach(([k, label, view, face]) => { // Chief is the owner's until it is opened to everyone
+  tabsFor = inUse().join(); [TABS[0], ...(server?.owner ? [['chief', 'Chief', 'chief', 'chief']] : []), ...TABS.slice(1).filter(([k]) => inUse().includes(k)), ['more', 'More']].forEach(([k, label, view, face]) => { // Chief is the owner's until it is opened to everyone
     const b = document.createElement('button');
     b.role = 'tab'; b.dataset.k = k; b.setAttribute('aria-selected', String(k === roomOf(current)));
     b.innerHTML = `<i class="ti">${face ? `<span class="bot">${bot(face)}</span>` : svg(k)}</i><span class="tl">${label}</span><span class="n"></span>`;
@@ -342,13 +347,15 @@ function buildTabs() {
 function openMore() {
   const acct = useApi() && server ? [['phone', 'Share from any app'], ['num', 'Count views and likes'], ['hands', 'Hands-free'], ['auto', 'When they work'], ['conn', 'Your accounts'], ['page', 'My page'], ...(server.owner ? [['users', 'Users']] : [])] : [];
   const n = (k) => rooms.countFor(k) || '';
-  openSheet(`${isPhone() ? `<div class="sheet-list">${server?.owner ? `<button data-go="chief"><span>Chief</span><b>${n('chief')}</b></button><button data-go="lab"><span>Ideas panel</span><b></b></button><button data-go="wa"><span>WhatsApp to many</span><b></b></button>` : ''}<button data-go="mingle"><span>Mingle</span><b>${n('mingle')}</b></button><button data-go="penny"><span>Penny, money in your chats</span><b>${n('penny')}</b></button><button data-go="patch"><span>Patch, your tech work</span><b>${n('patch')}</b></button><button data-go="relay"><span>Relay, your chat bots</span><b>${n('relay')}</b></button><button data-go="today"><span>Inbox</span><b>${n('inbox')}</b></button>${rooms.crew().map((c) => `<button data-go="${esc(c.id)}"><span>${esc(c.name)}</span><b></b></button>`).join('')}<button data-go="hire"><span>Hire someone new</span></button></div>` : ''}
+  const off = isPhone() ? ['mingle', 'penny', 'patch', 'relay', 'inbox'] : Object.keys(ROOM_OF).filter((x) => !inUse().includes(x)), say = { mingle: 'Mingle, comments and answers', penny: 'Penny, money in your chats', patch: 'Patch, your tech work', relay: 'Relay, your chat bots', inbox: 'Inbox' };
+  openSheet(`<div class="sheet-list">${isPhone() && server?.owner ? `<button data-go="chief"><span>Chief</span><b>${n('chief')}</b></button><button data-go="lab"><span>Ideas panel</span><b></b></button><button data-go="wa"><span>WhatsApp to many</span><b></b></button>` : ''}${off.map((x) => `<button data-go="${x === 'inbox' ? 'today' : x}"><span>${say[x]}</span><b>${n(x)}</b></button>`).join('')}${isPhone() ? rooms.crew().map((c) => `<button data-go="${esc(c.id)}"><span>${esc(c.name)}</span><b></b></button>`).join('') : ''}<button data-go="hire"><span>Hire someone new</span></button></div>
     <div class="sheet-list sl2"><button data-go="all"><span>Everything you saved</span><b>${items.length || ''}</b></button><button data-m="resume"><span>Your resume</span></button>${acct.map(([k, l]) => `<button data-m="${k}"><span>${l}</span></button>`).join('')}<button data-m="settings"><span>Settings</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`, (body) => {
     $$('[data-go]', body).forEach((b) => (b.onclick = () => { closeSheet(); select(b.dataset.go); }));
     $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ resume: () => (location.href = '/orbit/resume.html'), page: openMyPage, conn: openConnections, phone: () => setTimeout(share.sheet, 0), num: () => setTimeout(reach.numbersSheet, 0), auto: openAutopilot, hands: free.sheet, users: openUsers, settings: openSettings, lock: signOut })[b.dataset.m](); }));
   });
 }
 function badges() {
+  if (tabsFor && inUse().join() !== tabsFor) { buildTabs(); moveInk(); }
   $$('#tabs button').forEach((b) => { const k = b.dataset.k; b.querySelector('.n').textContent = (k === 'team' ? rooms.countFor('crew') : k === 'more' ? 0 : rooms.countFor(k)) || ''; });
 }
 function moveInk() {
@@ -1788,7 +1795,7 @@ async function openMyPage() {
   const pay = d.pay || { paid: true };
   const workRows = (w = {}) => `<div class="pg-w"><input class="o-in" data-w="title" value="${esc(w.title || '')}" placeholder="Title, e.g. Shop app" maxlength="80" aria-label="Work title"><input class="o-in" data-w="url" value="${esc(w.url || '')}" placeholder="Link (optional)" aria-label="Work link"><input class="o-in" data-w="text" value="${esc(w.text || '')}" placeholder="One line about it" maxlength="240" aria-label="One line about it"><input class="o-in" data-w="image" value="${esc(w.image || '')}" placeholder="Picture link, https (optional)" aria-label="Picture link"></div>`;
   openSheet(`<h3 class="sheet-title">My page</h3>
-    <p class="sheet-note">A portfolio page made from your resume, at your own address. Phone numbers never show, and your email only if you say so.${pay.paid ? '' : ` <b>₹${pay.price} once</b> to put it live; edit it any time after.`}</p>
+    <p class="sheet-note">A portfolio page made from your resume, at your own address. Phone numbers never show, and your email only if you say so.${pay.paid ? '' : ` Putting it live is paid for once; you see the amount before you pay.`}</p>
     ${pg.published ? `<p class="pg-stat">${d.views_30d || 0} visit${d.views_30d === 1 ? '' : 's'} in the last 30 days</p>` : ''}
     ${d.resume ? '' : '<p class="sheet-note o-why">Add your resume first (Resume → Import). The page is built from it.</p>'}
     <label class="rs-l" for="pg-h">Your address</label>
@@ -1806,9 +1813,9 @@ async function openMyPage() {
     ${tick('pg-show', 'Show my email', pg.show_email)}
     <input id="pg-mail" class="o-in" type="email" value="${esc(pg.email)}" placeholder="email people can write to" aria-label="Email to show"${pg.show_email ? '' : ' hidden'}>
     ${tick('pg-ink', 'Dark page', pg.theme === 'ink')}
-    ${tick('pg-pub', 'Published', pg.published, pay.paid ? 'Anyone with the address can see it.' : `Publishing takes ₹${pay.price}, once.`)}
+    ${tick('pg-pub', 'Published', pg.published, pay.paid ? 'Anyone with the address can see it.' : 'Use the button below to put it live.')}
     <p class="sheet-note" id="pg-at">${pg.handle && pg.published ? `Live at <a href="${esc(link(pg.handle))}" target="_blank" rel="noopener">${esc(pg.handle)}.${esc(d.domain)}</a>` : ''}</p>
-    <div class="row"><button class="btn ${pay.paid ? 'do' : 'ghost'}" id="pg-save">Save</button>${pay.paid ? '' : `<button class="btn do" id="pg-buy">Publish for ₹${pay.price}</button>`}</div>`, (b) => {
+    <div class="row"><button class="btn ${pay.paid ? 'do' : 'ghost'}" id="pg-save">Save</button>${pay.paid ? '' : `<button class="btn do" id="pg-buy">Put it live</button>`}</div>`, (b) => {
     $('#pg-h', b).oninput = (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); };
     $('#pg-show', b).onchange = (e) => { $('#pg-mail', b).hidden = !e.target.checked; if (e.target.checked) $('#pg-mail', b).focus(); };
     $('#pg-add-w', b).onclick = () => { if ($$('.pg-w', b).length >= 6) return toast('Six is the most a page shows.'); $('#pg-work', b).insertAdjacentHTML('beforeend', workRows()); $$('.pg-w', b).at(-1).querySelector('input').focus(); };
@@ -1831,7 +1838,7 @@ async function openMyPage() {
     };
     if ($('#pg-buy', b)) $('#pg-buy', b).onclick = async () => {
       const x = $('#pg-buy', b); x.disabled = true; x.innerHTML = '<span class="thinking">Opening payment</span>';
-      const done = () => { x.disabled = false; x.textContent = `Publish for ₹${pay.price}`; };
+      const done = () => { x.disabled = false; x.textContent = 'Put it live'; };
       try {
         if (!(await save(false))) return done(); // keep their changes, and the name, before paying
         const o = await api('/api/page/order', { method: 'POST' });
@@ -1947,7 +1954,8 @@ const reach = makeReach({ connect: () => connect, mingle: () => mingle, soon: re
   radarSetup: openRadarSetup, openDesk: (i) => desk.open(i), writeBlog: (i) => writeBlogNow(i).then(render), async reload() { items = await store.list(); render(); },
 });
 const site = makeSite({ $, $$, esc, api, toast, ago: (x) => ago(x), clock: (x) => clock(x), select, soon: renderSoon, render: () => render(), keep: (k, v) => warm.set(k, v), current: () => current, remote: () => useApi() && !!server, connect: () => connect, patch: () => patch, people: () => { radarMode = 'product'; select('radar'); }, changed: async () => { items = await store.list(); mingle.load(true); patch.load(true); renderSoon(); } });
-const rooms = makeRooms({ reach, mingle, relay, penny, patch, site, free, share, soon: renderSoon, keep: (k, v) => warm.set(k, v), waitLine, canPush, enablePush, put: (i) => store.put(i),
+const idea = makeIdea({ $, $$, esc, api, toast, ago: (x) => ago(x), clock: (x) => clock(x), select, soon: renderSoon, render: () => render(), keep: (k, v) => warm.set(k, v), current: () => current, remote: () => useApi() && !!server, ai: aiOn, base: () => cfg.api || location.origin, capture: (t) => capture(t), route: (t) => rooms.route(t, triage(t)), changed: async () => { items = await store.list(); renderSoon(); } });
+const rooms = makeRooms({ reach, mingle, relay, penny, patch, site, idea, free, share, soon: renderSoon, keep: (k, v) => warm.set(k, v), waitLine, canPush, enablePush, put: (i) => store.put(i),
   $, $$, esc, api, toast, ago, copy, openSheet, closeSheet, render, badges, byId, isJob, fuReady, jump, select, openBlog, working, refreshCard,
   isOpen: open, items: () => items, current: () => current, server: () => server, ai: aiOn, remote: () => useApi() && !!server, base: () => cfg.api || location.origin,
   dueNow: (i) => FILTERS.today(i) || FILTERS.inbox(i), openDesk: (i) => desk.open(i), radarSetup: openRadarSetup, focusCapture: () => (isPhone() ? openCapture() : $('#cap-text').focus()),

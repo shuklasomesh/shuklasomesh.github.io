@@ -1,5 +1,5 @@
 /* Orbit service worker: makes the app installable (Android share target) and opens offline with the last shell. */
-const CACHE = 'orbit-v25';
+const CACHE = 'orbit-v26';
 const SHELL = ['/orbit/', '/orbit/app.js', '/orbit/orbit.css', '/orbit/triage.js', '/orbit/share.js', '/orbit/rooms.js', '/orbit/chief.js', '/orbit/grow.js', '/orbit/people.js', '/orbit/talk.js', '/orbit/recipes.js', '/orbit/squad.js', '/orbit/desk.js', '/orbit/reach.js', '/orbit/site.js', '/orbit/idea.js', '/orbit/idea.css', '/orbit/sitecard.js', '/orbit/site.css', '/orbit/connect.js', '/orbit/mingle.js', '/orbit/relay.js', '/orbit/penny.js', '/orbit/patch.js', '/orbit/free.js', '/orbit/chatfile.js', '/orbit/hire.js', '/orbit/bots.js', '/orbit/rooms.css', '/orbit/chief.css', '/orbit/reach.css', '/orbit/mingle.css', '/orbit/relay.css', '/orbit/penny.css', '/orbit/patch.css', '/orbit/free.css', '/orbit/hire.css', '/orbit/bots.css', '/orbit/resume.html', '/orbit/starter-resume.json', '/orbit/manifest.webmanifest', '/orbit/icon.svg', '/orbit/apple-touch-icon.png'];
 const SHARED = 'orbit-shared'; // WhatsApp chats another app just handed over; Penny takes them out as soon as it opens
 const DATA = 'orbit-data'; // what the app remembers for the person signed in (app.js); a new version must not delete it

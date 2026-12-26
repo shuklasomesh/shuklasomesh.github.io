@@ -1,6 +1,6 @@
 // People worth writing to: found, written, checked, sent only after a yes, reminded once, answered. Stand-ins for the AI, Gmail and every website.
 import { test, before, after, beforeEach } from 'node:test'; import assert from 'node:assert/strict';
-import { add, act, all, answer, approve, asked, bring, cleanSettings, mailroomRoute, connectTick, faults, findEmployers, lookAtNext, mailsIn, siteMail, ROLES, TESTS_AI, whole, write } from '../mailroom.mjs';
+import { add, act, all, answer, approve, asked, bring, deskOf, fromDesk, normUrl, postOnly, cleanSettings, mailroomRoute, connectTick, faults, findEmployers, lookAtNext, mailsIn, siteMail, ROLES, TESTS_AI, whole, write } from '../mailroom.mjs';
 
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } }); const realFetch = globalThis.fetch;
 const FIT = ROLES.fde.page; const B64 = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
@@ -95,3 +95,16 @@ test('a pasted post is mailed at once only when that switch is on', async () => 
   mem.set('mailroom', { on: false }); await add(ctx, uid, { text: POST }); await connectTick(ctx, uid, NOW); assert.equal(net.sent.length, 0);
   mem.set('mailroom', { on: false, pasted: true }); await connectTick(ctx, uid, plus(30)); assert.equal(net.sent.length, 1); assert.equal(cleanSettings({ pasted: 'yes' }).pasted, false);
 });
+test('two posts on Hacker News are two posts', () => { assert.notEqual(normUrl('https://news.ycombinator.com/item?id=1'), normUrl('https://news.ycombinator.com/item?id=2')); });
+test('of a LinkedIn page only the post counts, never the addresses in the comments', () => {
+  const t = postOnly('Asha\u2019s Post Asha 2d Report this post I need an AI agent engineer. Message me. 279 69 Comments Like Comment Share Copy LinkedIn Ravi 1d Report this comment Interested: ravi@example.org'); assert.equal(t, 'I need an AI agent engineer. Message me.'); assert.deepEqual(mailsIn(t), []); assert.equal(postOnly('Join LinkedIn now, it is free'), '');
+});
+test('Chief takes over what Orbit kept, and shows what no app may send', async () => {
+  const at = new Date(+NOW - 864e5).toISOString(); const li = 'Asha 2d Report this post We look for an AI agent engineer who builds agents for shops, remote. Please message me. 5 2 Comments Like Comment Share Ravi ravi@shop.dev';
+  const rad = (id, where, more = {}) => ({ id, url: 'https://f.dev/' + id, title: 'Need a bot ' + id, kind: 'pain', created_at: at, enrich: { radar: { ask: 'build', where, posted: at, helpful_reply: 'Start with the form.', how_i_would_solve: 'Check the form first.' } }, ...more });
+  ctx.repo.list = async () => [{ id: 'a', url: 'https://lnkd.in/p/x', title: 'Agent engineer', kind: 'lead', created_at: at, enrich: { page_text: li } }, rad('b', 'n8n Help'), rad('c', 'Hacker News'), rad('d', 'n8n Help', { replied_at: at }), { id: 'e', url: 'https://jobs.dev/1', title: 'Engineer', kind: 'job', created_at: at }, { id: 'f', url: 'https://jobs.dev/2', title: 'Old', kind: 'job', status: 'archived', created_at: at }];
+  assert.equal(await fromDesk(ctx, uid, NOW), 1); const x = await only(); assert.equal(x.from, 'Orbit'); assert.equal(x.email, ''); assert.equal(await fromDesk(ctx, uid, NOW), 0);
+  const d = await deskOf(ctx, uid, await all(ctx.repo, uid), NOW); assert.deepEqual(d.map((y) => y.id).sort(), ['b', 'c', 'e']); assert.equal(d.find((y) => y.id === 'c').words, ''); assert.match(d.find((y) => y.id === 'b').words, /form/);
+  const r = await mailroomRoute(ctx, { p: '/api/people/desk', M: 'POST', uid, json: async () => ({ id: 'b' }) }); assert.equal(r.status, 200); assert.ok(!r.body.desk.some((y) => y.id === 'b'));
+});
+test('a comment with a link is held back', () => { assert.ok(faults({ subject: 's', body: 'word '.repeat(60) + FIT, reminder: '', comment: 'See aicoworkerr.si' }, { group: 'employer', role: 'fde', url: '', says: '' }).some((f) => /comment/.test(f))); });

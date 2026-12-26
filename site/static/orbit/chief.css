@@ -93,3 +93,6 @@
 @media (max-width: 560px) { .pp-top { padding-inline: 16px; } .pp-board thead th { font-size: .86rem; } .pp-board tbody td { font-size: 1.4rem; } }
 .pp .pp-day input[type=number]:not([type=checkbox]) { width: 74px; min-height: 44px; display: inline-block; margin: 0 6px; padding: 6px 10px; }
 .pp-bar .segs { width: auto; margin: 0; flex: 0 1 auto; }
+.pp-now { margin: 0 0 30px; } .pp-now ol { list-style: none; counter-reset: n; margin: 12px 0 0; padding: 0; } .pp-now li { counter-increment: n; border-bottom: 1px solid var(--line); }
+.pp-now button { all: unset; box-sizing: border-box; width: 100%; min-height: 44px; cursor: pointer; display: grid; grid-template-columns: 36px 1fr; padding: 14px 4px; } .pp-now button::before { content: counter(n); grid-row: 1 / 3; font-size: 1.3rem; font-variant-numeric: tabular-nums; color: var(--accent); } .pp-now b { font-size: 1.08rem; } .pp-now span { grid-column: 2; color: var(--ink-2); }
+.pp-now button:hover b { text-decoration: underline; } .pp-now button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

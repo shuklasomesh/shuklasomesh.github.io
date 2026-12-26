@@ -272,15 +272,17 @@ async function readReplies(ctx, uid, now) {
 
 /* ---------------- the clock: one thing at a time ---------------- */
 const work = (now) => +daytime(now, 330, true) === +now; // Monday to Friday, 8:30 to 18:00
+const MAX_RUSH = 40; // Gmail allows far more, but a private address that writes to many strangers at once looks like spam
 export async function connectTick(ctx, uid, now = new Date()) {
   const { repo, cfg } = ctx; const s = await repo.getSetting(uid, 'mailroom', null); if (!s || !(await mayWork(ctx, uid))) return ''; const set = await settingsOf(repo, uid), st = await stateOf(repo, uid), ago = (k) => now - Date.parse(st[k] || 0), today = dayOf(now);
   if (ago('tick') < 4 * MIN) return ''; await mark(repo, uid, { tick: now.toISOString() });
   if (ago('replies') >= 10 * MIN) { await mark(repo, uid, { replies: now.toISOString() }); if (await readReplies(ctx, uid, now)) return 'connect:reply'; }
   const xs = await all(repo, uid);
-  if (work(now) && ago('out') >= 25 * MIN && (await canSend(ctx, uid))) {
+  const rush = Date.parse(st.rush || 0) > +now; // the owner said "now": what has their yes goes out one by one, at any hour. Nothing else does
+  if ((work(now) && ago('out') >= 25 * MIN || rush) && (await canSend(ctx, uid))) {
     const out = (await sentToday(repo, uid)).length; const go = async (f, x) => { await mark(repo, uid, { out: now.toISOString() }); const r = await f(ctx, uid, x, now).catch((e) => { ctx.log?.('connect mail: ' + e.message); return ''; }); return r && 'connect:' + r; };
-    const due = xs.find((x) => x.state === 'sent' && !x.reminded && x.mail?.reminder && x.thread && now - Date.parse(x.sent) >= set.remind_days * DAY && now - Date.parse(x.sent) < (set.remind_days + 10) * DAY && x.checked && now - Date.parse(x.checked) < DAY); if (due) return go(sendReminder, due); // only when we could see that nobody answered
-    if (out < set.per_day) { const next = xs.filter((x) => x.email && (x.state === 'approved' || (x.state === 'ready' && quiet(x) && ((set.on && set.alone) || (set.pasted && x.mine))))).sort((a, b) => (b.state === 'approved') - (a.state === 'approved') || b.score - a.score)[0]; if (next) return go(send, next); }
+    const due = work(now) && xs.find((x) => x.state === 'sent' && !x.reminded && x.mail?.reminder && x.thread && now - Date.parse(x.sent) >= set.remind_days * DAY && now - Date.parse(x.sent) < (set.remind_days + 10) * DAY && x.checked && now - Date.parse(x.checked) < DAY); if (due) return go(sendReminder, due); // only when we could see that nobody answered
+    if (out < (rush ? MAX_RUSH : set.per_day)) { const next = xs.filter((x) => x.email && (x.state === 'approved' || (!rush && x.state === 'ready' && quiet(x) && ((set.on && set.alone) || (set.pasted && x.mine))))).sort((a, b) => (b.state === 'approved') - (a.state === 'approved') || b.score - a.score)[0]; if (next) return go(send, next); }
   }
   if (!set.on || !hasAI(cfg)) return ''; const wait = xs.filter((x) => ['found', 'ready'].includes(x.state)).length;
   const bare = xs.filter((x) => x.state === 'found' && !(x.tries >= 2)).sort((a, b) => !!b.email - !!a.email || b.score - a.score)[0]; if (bare) { try { await write(ctx, uid, bare); return 'connect:words'; } catch (e) { bare.tries = (bare.tries || 0) + 1; bare.error = line(e.message, 200); await save(repo, uid, bare); return ''; } }
@@ -336,7 +338,7 @@ const LOOK = { found: 0, hand: 0, ready: 1, approved: 2, sending: 2, sent: 3, re
 export async function whole(ctx, uid) {
   const { repo } = ctx; const [settings, xs, qs, st, can, reads, out, sites] = await Promise.all([settingsOf(repo, uid), all(repo, uid), questions(repo, uid), stateOf(repo, uid), canSend(ctx, uid), googleReads(ctx, uid), sentToday(repo, uid), repo.getSetting(uid, 'mailroom_sites', [])]);
   const count = (g) => { const p = xs.filter((x) => x.group === g), was = (k) => p.filter(k).length; return { found: p.length, sent: was((x) => x.sent), replied: was((x) => x.reply), won: was((x) => x.state === 'won') }; };
-  return { desk: await deskOf(ctx, uid, xs), settings, gmail: { can, reads }, today: { sent: out.length, of: settings.per_day }, numbers: { employer: count('employer'), client: count('client') }, last: st.employers || null, sites: sites.length, roles: ROLES, people: xs.sort((a, b) => LOOK[b.state] - LOOK[a.state] || b.score - a.score).slice(0, 150), questions: qs.slice(0, 20).map((q) => ({ ...q, who: q.who.length })) };
+  return { rush: Date.parse(st.rush || 0) > Date.now(), desk: await deskOf(ctx, uid, xs), settings, gmail: { can, reads }, today: { sent: out.length, of: settings.per_day }, numbers: { employer: count('employer'), client: count('client') }, last: st.employers || null, sites: sites.length, roles: ROLES, people: xs.sort((a, b) => LOOK[b.state] - LOOK[a.state] || b.score - a.score).slice(0, 150), questions: qs.slice(0, 20).map((q) => ({ ...q, who: q.who.length })) };
 }
 export async function mailroomRoute(ctx, { p, M, uid, json }) {
   if (p !== '/api/people' && !p.startsWith('/api/people/')) return null; const { repo } = ctx; const ok = (body) => ({ status: 200, body }); const limited = async () => { if (ctx.aiLimited && (await ctx.aiLimited(uid))) throw fail(429, 'AI limit reached for this hour'); };
@@ -344,6 +346,7 @@ export async function mailroomRoute(ctx, { p, M, uid, json }) {
     if (!(await mayWork(ctx, uid))) throw fail(403, 'Connect is not open to everyone yet.'); if (p === '/api/people' && M === 'GET') return ok(await whole(ctx, uid)); if (p === '/api/people' && M === 'PUT') { await repo.setSetting(uid, 'mailroom', cleanSettings(await json(), await settingsOf(repo, uid))); return ok(await whole(ctx, uid)); }
     if (M !== 'POST') return null; const b = await json();
     if (p === '/api/people/find') { await limited(); if (repo.limited && (await repo.limited('connect-find:' + uid, 6, 60 * MIN))) throw fail(429, 'Six searches an hour is the most. Try again later.'); let made = 0; if (b.group === 'client') { if (!(await repo.getSetting(uid, 'mailroom_sites', [])).length) await lineUpSites(ctx, uid, new Date()); if (await lookAtNext(ctx, uid)) made = 1; } else made = (await fromDesk(ctx, uid)) + (await findEmployers(ctx, uid)); return ok({ ...(await whole(ctx, uid)), made }); }
+    if (p === '/api/people/rush') { if (!(await canSend(ctx, uid))) throw fail(409, 'Connect Gmail first.'); await mark(repo, uid, { rush: b.on === false ? '' : new Date(Date.now() + 6 * 3600e3).toISOString() }); return ok(await whole(ctx, uid)); }
     if (p === '/api/people/desk') { const id = line(b.id, 60); if (id) await repo.setSetting(uid, 'mailroom_desk', [...new Set([...(await repo.getSetting(uid, 'mailroom_desk', [])), id])].slice(-1000)); return ok(await whole(ctx, uid)); }
     if (p === '/api/people/bring') { const r = await bring(ctx, uid, b.list); return ok({ ...(await whole(ctx, uid)), brought: r.n, left: r.left }); }
     if (p === '/api/people/add') { await limited(); const x = await add(ctx, uid, b); return ok({ ...(await whole(ctx, uid)), id: x.id }); }

@@ -122,3 +122,11 @@ test('a reference the post asks for must be in the mail', () => {
   const m = { subject: 'Engineer', body: 'word '.repeat(60) + FIT, reminder: '' }, x = { group: 'employer', role: 'fde', email: 'a@b.dev', url: '', says: 'send your CV to a@b.dev, quoting A01-IN. Thanks' };
   assert.ok(faults(m, x).some((f) => /A01-IN/.test(f))); assert.ok(!faults({ ...m, subject: 'Engineer, A01-IN' }, x).some((f) => /A01-IN/.test(f)));
 });
+test('"Send them now" lets only what has a yes go, at any hour, and ends', async () => {
+  const night = new Date('2026-12-27T20:00:00Z'), later = (m) => new Date(+night + m * 60_000); mem.set('mailroom', cleanSettings({ on: true, alone: true })); mem.set('mailroom_seen', []);
+  const list = ['a', 'b', 'c'].map((n) => ({ group: 'client', company: n + '.dev', email: `hi@${n}.dev`, url: `https://${n}.dev`, subject: 'www does not open', body: 'word '.repeat(50), reminder: 'r' })); await bring(ctx, uid, list);
+  const xs = await all(ctx.repo, uid); await approve(ctx, uid, xs.slice(0, 2).map((x) => ({ id: x.id, at: x.mail.at }))); const st = () => mem.get('mailroom_state') || {}; mem.set('mailroom_state', { ...st(), day_e: '2026-12-28', day_c: '2026-12-28', got_c: 9, day_t: '2026-12-28' });
+  await connectTick(ctx, uid, night); assert.equal(net.sent.length, 0, 'not at night by itself'); mem.set('mailroom_state', { ...st(), rush: later(360).toISOString() });
+  for (const m of [5, 10, 15, 20]) await connectTick(ctx, uid, later(m)); assert.equal(net.sent.length, 2, 'the third has no yes'); assert.equal(new Set(net.sent.map((m) => /To: (.*)/.exec(m.raw)[1])).size, 2);
+  const r = await mailroomRoute(ctx, { p: '/api/people/rush', M: 'POST', uid, json: async () => ({}) }); assert.equal(r.body.rush, true); assert.equal((await mailroomRoute(ctx, { p: '/api/people/rush', M: 'POST', uid, json: async () => ({ on: false }) })).body.rush, false);
+});

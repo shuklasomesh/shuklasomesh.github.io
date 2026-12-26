@@ -1,5 +1,5 @@
 // Chief's "Grow" page: the goal, today's post for every place, and the people worth talking to with the words ready.
-// LinkedIn, X and Reddit are pressed by the person. Nothing here follows, connects or comments by itself.
+// With the autopilot on, the post goes out by itself where an account is connected. Nothing here follows, connects or comments by itself.
 import { makeTalk } from './talk.js';
 const NAME = { linkedin: 'LinkedIn', x: 'X', reddit: 'Reddit', medium: 'Medium', web: 'the web' };
 const KIND = { hiring: 'Is hiring', project: 'Needs something built', builder: 'Runs real agents', founder: 'Founder' };
@@ -21,7 +21,7 @@ export function makeGrow(k, { plural }) {
     return `<form class="gr-set" id="gr-set"><h3>${s.on ? 'Your goal' : 'Set the goal once'}</h3><div class="gr-3"><p><label for="gr-now">Followers on LinkedIn today</label><input id="gr-now" inputmode="numeric" value="${d.pace ? d.pace.now : ''}" ${s.on ? '' : 'required'} placeholder="1485"></p><p><label for="gr-goal">I want</label><input id="gr-goal" inputmode="numeric" value="${s.goal}"></p><p><label for="gr-by">By</label><input id="gr-by" type="date" value="${by}"></p></div>
       <label for="gr-look">I want to be found by people who need</label><input id="gr-look" value="${esc(s.looking.join(', '))}">
       <label for="gr-about">Who you are, in two lines</label><textarea id="gr-about" rows="2" maxlength="800" placeholder="Software engineer in Indore. I build AI agents and the software around them.">${esc(s.about)}</textarea>
-      <label for="gr-facts">True things it may write about</label><textarea id="gr-facts" rows="5" maxlength="4000" placeholder="One per line: what you built, what broke, a number you measured.">${esc(s.facts)}</textarea><p class="sheet-note">It writes only from these and from your products. It never makes up a story.</p>
+      <label for="gr-facts">True things it may write about</label><textarea id="gr-facts" rows="5" maxlength="4000" placeholder="One per line: what you built, what broke, a number you measured.">${esc(s.facts)}</textarea><p class="sheet-note">It writes from public AI news, open opportunities and these lines. It never makes up a story about you.</p>
       <div class="row">${btn('set', s.on ? 'Save' : 'Start: a post every morning, and new people', 'Saving')}${s.on ? `<button type="button" class="btn line" data-g="off">Stop the mornings</button><button type="button" class="btn line" data-g="shut">Close</button>` : ''}</div></form>`;
   }
   function goal() {
@@ -31,13 +31,32 @@ export function makeGrow(k, { plural }) {
   }
   const doing = () => { const t = d.posts.find((p) => p.day === d.today); const posted = Object.values(t?.used || {}).filter(Boolean).length; return `<ul class="gr-day" aria-label="Today">${[[posted ? 'Posted' : 'Post once', posted, 1], ['Comments', d.did.commented, DAILY.commented], ['Requests', d.did.connected, DAILY.connected]].map(([l, x, of]) => `<li class="${x >= of ? 'ok' : ''}"><b>${x}<i>/${of}</i></b>${l}</li>`).join('')}</ul>`; };
 
+  /* ---------- the autopilot ---------- */
+  const PLACES = { linkedin: 'LinkedIn', threads: 'Threads', bluesky: 'Bluesky', mastodon: 'Mastodon' }; const names = (xs) => xs.map((x) => PLACES[x] || x).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  function pilotSays(s, a) {
+    if (!s.auto) return 'Chief finds the news, writes, checks and posts every day. You do nothing.';
+    if (!d.places.length) return 'It is on, but no account is connected yet, so nothing can go out.';
+    if (a?.state === 'waiting') return `Today's post goes out ${a.go === '00:00' ? 'within five minutes' : 'at ' + a.go} on ${names(a.places)}.`;
+    if (a?.state === 'sent') return `Today's post is out on ${names(a.places)}.`;
+    if (a?.state === 'stopped') return 'You stopped the post of today.';
+    if (a?.state === 'held') return `Held back for you: ${a.why}`;
+    if (a?.state === 'failed') return `It did not go out. ${a.why}`;
+    return `The next post goes out by itself on ${names(d.places)}, not before ${s.at}.`;
+  }
+  function pilot() {
+    const s = d.settings, a = d.posts.find((p) => p.day === d.today)?.auto; const act = (what, label) => `<button class="btn small line" data-hold="${what}">${label}</button>`;
+    const press = a?.state === 'waiting' ? act('stop', 'Stop this post') : ['stopped', 'held', 'failed'].includes(a?.state) && d.places.length ? act('go', 'Send it anyway') : '';
+    return `<section class="gr-auto"><div><h3 id="gr-al">Post by itself every day</h3><p>${esc(pilotSays(s, a))}</p></div><label class="cw-sw"><input type="checkbox" role="switch" data-g="auto" aria-labelledby="gr-al" ${s.auto ? 'checked' : ''} ${busy ? 'disabled' : ''}><span></span></label>
+      ${s.auto ? `<div class="row"><label for="gr-at">Not before</label><input id="gr-at" type="time" min="08:00" max="20:59" value="${esc(s.at)}">${press}${d.places.includes('linkedin') ? '' : '<button class="btn small accent" data-g="connect">Connect LinkedIn</button>'}</div>` : ''}</section>`;
+  }
+
   /* ---------- today's post ---------- */
   const link = (p, t) => ({ linkedin: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(t)}`, x: `https://x.com/intent/post?text=${encodeURIComponent(t)}`, reddit: `https://www.reddit.com/${p.reddit_place}/submit?type=TEXT&title=${encodeURIComponent(p.reddit_title)}`, medium: 'https://medium.com/new-story' }[place]);
-  const wordsOf = (p) => typed.get(p.day + place) ?? (place === 'medium' ? (p.medium ? `# ${p.medium.title}\n\n${p.medium.body}` : '') : p[place]);
+  const wordsOf = (p) => typed.get(p.day + place) ?? (place === 'medium' ? (p.medium ? `# ${p.medium.title}\n\n${p.medium.body}` : '') : place === 'x' && p.x_link && !p.x.includes(p.x_link) ? `${p.x}\n\n${p.x_link}` : p[place]);
   function today() {
     const p = d.posts.find((x) => x.day === d.today); if (!p) return `<section class="gr-post"><h3>Today: ${esc(d.theme)}</h3><p>Tell it what happened, or let it choose.</p>${tell('')}</section>`;
     const t = wordsOf(p), used = p.used?.[place]; const max = { linkedin: 3000, x: 280 }[place];
-    return `<section class="gr-post"><h3>Today: ${esc(p.theme)}</h3><div class="segs" role="tablist" aria-label="Where">${Object.keys(NAME).filter((x) => x !== 'web').map((x) => `<button role="tab" aria-selected="${x === place}" data-place="${x}">${NAME[x]}${p.used?.[x] ? ' ✓' : ''}</button>`).join('')}</div>
+    return `<section class="gr-post"><h3>Today: ${esc(p.theme)}</h3>${p.sources?.length ? `<p class="gr-src">From ${p.sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>`).join(', ')}</p>` : ''}<div class="segs" role="tablist" aria-label="Where">${Object.keys(NAME).filter((x) => x !== 'web').map((x) => `<button role="tab" aria-selected="${x === place}" data-place="${x}">${NAME[x]}${p.used?.[x] ? ' ✓' : ''}</button>`).join('')}</div>
       ${place === 'medium' && !p.medium ? `<p>A longer article from the same thought, 500 to 900 words. Once or twice a week is enough.</p>${btn('medium', 'Write the article', 'Writing, about a minute', 'btn accent', 'data-g="medium"')}` : `${place === 'reddit' ? `<p class="gr-r"><b>${esc(p.reddit_title)}</b> <span>for ${esc(p.reddit_place)}. Read the rules there first.</span></p>` : ''}
       <label class="sr" for="gr-t">Text for ${NAME[place]}</label><textarea id="gr-t" rows="${Math.min(20, Math.max(5, Math.ceil(t.length / 74) + t.split('\n').length))}">${esc(t)}</textarea>${max ? `<p class="gr-l" ${t.length > max * 0.8 ? '' : 'hidden'}>${t.length} of ${max}</p>` : ''}
       <div class="row">${used ? `<span class="gr-ok">On ${NAME[place]} ${esc(ago(used.at))}${used.url ? `, <a href="${esc(used.url)}" target="_blank" rel="noopener noreferrer">see it</a>` : ''}</span><button class="btn small line" data-g="undo">Not posted after all</button>` : place === 'linkedin' && d.linkedin ? btn('send', 'Post it on LinkedIn', 'Posting', 'btn accent', 'data-g="send"') : `<button class="btn accent" data-g="copy">Copy and open ${NAME[place]}</button>`}${used ? '' : '<button class="btn line" data-g="used">I posted it</button>'}<button class="btn line" data-g="read">Read it to me</button></div>`}
@@ -64,7 +83,7 @@ export function makeGrow(k, { plural }) {
 
   function view() {
     if (shut) return `<p class="ms-none">${esc(shut)}</p>`; if (!d) return '<p class="ms-none"><span class="thinking">Opening</span></p>';
-    if (!d.settings.on || set) return setup(); return `${goal()}${doing()}${today()}${people()}`;
+    if (!d.settings.on || set) return setup(); return `${goal()}${doing()}${pilot()}${today()}${people()}`;
   }
   function wire(root) {
     load(); wireMic(root); const val = (s) => $(s, root)?.value.trim() || ''; const p = d?.posts.find((x) => x.day === d.today);
@@ -75,8 +94,10 @@ export function makeGrow(k, { plural }) {
     $('#gr-paste', root) && ($('#gr-paste', root).onsubmit = (e) => { e.preventDefault(); const t = val('#gr-pt'); if (t.length < 60) return $('#gr-pt', root).focus(); go('paste', () => put('/paste', { text: t }), (r) => { typed.delete('paste'); show = 'new'; toast(r.made ? `${plural(r.made, 'person', 'people')} added` : 'Nobody in there fits'); }); });
     $$('[data-place]', root).forEach((b) => (b.onclick = () => { place = b.dataset.place; k.render(); })); $$('[data-show]', root).forEach((b) => (b.onclick = () => { show = b.dataset.show; k.render(); })); $$('[data-open]', root).forEach((b) => (b.onclick = () => { open = open === b.dataset.open ? '' : b.dataset.open; k.render(); $(`[data-open="${b.dataset.open}"]`)?.focus(); }));
     const words = () => $('#gr-t', root)?.value || ''; const mark = (extra) => go('use', () => put('/post/' + p.day, { place, text: place === 'medium' ? '' : words(), ...extra }), () => typed.delete(p.day + place));
-    const G = { set: () => { set = true; k.render(); }, shut: () => { set = false; k.render(); }, off: () => go('set', () => put('', { on: false }, 'PUT'), () => { set = false; }), people: () => go('people', () => put('/people'), (r) => { show = 'new'; if (!r.last?.made) toast('Nobody new this time. Try a search below.'); }), medium: () => go('medium', () => put(`/post/${p.day}/medium`)), send: () => go('send', () => put('/post/' + p.day, { place, text: words(), send: true }), () => toast('It is on LinkedIn')), copy: () => { const t = words(); copy(t); window.open(link(p, t), '_blank', 'noopener'); }, used: () => mark(), undo: () => mark({ undo: true }), read: () => aloud(words()) };
-    $$('[data-g]', root).forEach((b) => (b.onclick = () => G[b.dataset.g]()));
+    $$('[data-hold]', root).forEach((b) => (b.onclick = () => go('hold', () => put('/hold/' + d.today, { act: b.dataset.hold }))));
+    $('#gr-at', root) && ($('#gr-at', root).onchange = (e) => { if (e.target.value) go('at', () => put('', { at: e.target.value }, 'PUT')); });
+    const G = { auto: () => go('auto', () => put('', { auto: !d.settings.auto }, 'PUT')), connect: (b) => k.accounts(b), set: () => { set = true; k.render(); }, shut: () => { set = false; k.render(); }, off: () => go('set', () => put('', { on: false }, 'PUT'), () => { set = false; }), people: () => go('people', () => put('/people'), (r) => { show = 'new'; if (!r.last?.made) toast('Nobody new this time. Try a search below.'); }), medium: () => go('medium', () => put(`/post/${p.day}/medium`)), send: () => go('send', () => put('/post/' + p.day, { place, text: words(), send: true }), () => toast('It is on LinkedIn')), copy: () => { const t = words(); copy(t); window.open(link(p, t), '_blank', 'noopener'); }, used: () => mark(), undo: () => mark({ undo: true }), read: () => aloud(words()) };
+    $$('[data-g]', root).forEach((b) => (b.onclick = () => G[b.dataset.g](b)));
     $$('[data-act]', root).forEach((b) => (b.onclick = () => go('p', () => put('/p/' + b.dataset.id, { act: b.dataset.act }))));
     $$('[data-do]', root).forEach((b) => (b.onclick = () => { const x = d.people.find((y) => y.id === b.dataset.id), c = b.dataset.do === 'commented'; copy($(`#${c ? 'gc' : 'gn'}-${x.id}`, root).value); const find = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(x.name + ' ' + x.role.split(/[|,@·]/)[0].slice(0, 40))}`; const to = c ? x.url : x.place === 'x' ? `https://x.com/search?q=${encodeURIComponent(x.name)}&f=user` : x.place === 'reddit' ? x.url : find; if (to) window.open(to, '_blank', 'noopener'); go('p', () => put('/p/' + x.id, { act: b.dataset.do })); }));
   }

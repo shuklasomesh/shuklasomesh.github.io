@@ -1,7 +1,7 @@
 // Hands-free: what the team may finish without asking. Off until the person turns it on, line by line. What is built in:
 //   - only things that land on the person's own places (their site, their profiles, their code), or go to someone they already wrote to.
 //   - whatever other people will see waits a while first, with a Stop button on the phone, and never goes out at night.
-//   - nothing here writes to strangers, spends money, deletes data or posts on LinkedIn. Those keep their yes.
+//   - nothing here writes to strangers, spends money or deletes data. Those keep their yes. The daily post in Grow has its own switch.
 //   - everything done alone is written down, with the way back.
 import { claudeJSON, hasAI } from './ai.mjs';
 import { isConnected } from './connect.mjs';
@@ -100,6 +100,7 @@ export async function tapToken(ctx, uid, x) { const p = b64u(enc.encode(JSON.str
 export async function tapped(ctx, t) {
   const [p, sig] = String(t || '').split('.'); if (!p || !sig || sig !== (await ctx.sign('tap:' + p))) throw fail(403, 'This button does not work any more. Open the app.'); const x = JSON.parse(un64(p)); if (!(x.exp > Date.now())) throw fail(410, 'That was too long ago. Open the app.'); const uid = x.tap;
   if (x.kind === 'hf') { await act(ctx, uid, x.id, x.act); return 'Stopped. It will not go out.'; }
+  if (x.kind === 'gp') { await (await import('./grow.mjs')).hold(ctx, uid, x.id, 'stop'); return 'Stopped. It will not go out.'; }
   if (x.kind === 'pt') { const pt = await import('./patch.mjs'); const j = await ctx.repo.getSetting(uid, 'pt:' + x.id, null); if (j?.state !== 'asks' || j.steps.length !== x.n) throw fail(409, 'That was answered already.'); const r = await pt.reply(ctx, uid, x.id, { yes: x.act === 'yes' }); return x.act !== 'yes' ? 'Left as it is.' : r.steps.at(-1)?.ok ? 'Done. Patch goes on.' : 'It did not work. Open Patch to see why.'; } throw fail(404, 'not found');
 }
 async function act(ctx, uid, id, what) {

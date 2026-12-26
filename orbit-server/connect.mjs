@@ -28,7 +28,7 @@ export const said = (r) => clip(r.j.error_description || r.j.error_message || r.
 export const ACCOUNTS = {
   google: { name: 'Gmail', gives: 'Sends the emails you say yes to, from your own address.' },
   github: { name: 'GitHub', gives: 'Patch works on your code. Your articles are published there.' },
-  linkedin: { name: 'LinkedIn', gives: 'Puts a post you approved on your profile.', portal: 'https://www.linkedin.com/developers/apps/new',
+  linkedin: { name: 'LinkedIn', gives: 'Puts your posts on your profile: those you approve, and the daily one if you switch it on.', portal: 'https://www.linkedin.com/developers/apps/new',
     steps: ['Create an app. It asks for a LinkedIn company page: use your own, or make one there.', 'Under Products, add "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect". Both are given at once.', 'Under Auth, add this address to the redirect URLs, then copy the Client ID and the secret.'] },
   instagram: { name: 'Instagram', gives: 'Brings comments on your posts here, with an answer ready.', needs: 'It must be a creator or business account. Switching is free in Instagram.', portal: 'https://developers.facebook.com/apps/creation/',
     steps: ['Create an app and choose "Manage messaging and content on Instagram".', 'Under "API setup with Instagram login", add your Instagram account. Your own account works without a review by Meta.', 'Under "Set up Instagram business login", paste this address, then copy the Instagram app ID and secret.'] },

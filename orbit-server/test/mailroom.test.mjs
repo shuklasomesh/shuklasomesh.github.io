@@ -108,3 +108,17 @@ test('Chief takes over what Orbit kept, and shows what no app may send', async (
   const r = await mailroomRoute(ctx, { p: '/api/people/desk', M: 'POST', uid, json: async () => ({ id: 'b' }) }); assert.equal(r.status, 200); assert.ok(!r.body.desk.some((y) => y.id === 'b'));
 });
 test('a comment with a link is held back', () => { assert.ok(faults({ subject: 's', body: 'word '.repeat(60) + FIT, reminder: '', comment: 'See aicoworkerr.si' }, { group: 'employer', role: 'fde', url: '', says: '' }).some((f) => /comment/.test(f))); });
+test('brought words take the place of Chief\'s own, also for someone on LinkedIn without an address', async () => {
+  const at = new Date(+NOW - 864e5).toISOString(); ctx.repo.list = async () => [{ id: 'z9', url: 'https://lnkd.in/p/zz9', title: 'Agent engineer', kind: 'lead', created_at: at, enrich: { page_text: 'Zed 2d Report this post We look for an AI agent engineer who builds agents for shops, remote. Please message me. 5 2 Comments Like Comment Share' } }];
+  await fromDesk(ctx, uid, NOW); const was = (await all(ctx.repo, uid)).find((x) => /zz9/.test(x.url)); assert.ok(was);
+  const r = await bring(ctx, uid, [{ company: 'Zed Shops', url: 'https://lnkd.in/p/zz9', message: 'Hello Zed, a question.', comment: 'Which shop first?' }]); assert.equal(r.n, 1);
+  const now = (await all(ctx.repo, uid)).filter((x) => /zz9/.test(x.url)); assert.equal(now.length, 1); assert.equal(now[0].state, 'ready'); assert.equal(now[0].mail.message, 'Hello Zed, a question.'); assert.equal(now[0].company, 'Zed Shops');
+});
+test('a LinkedIn message can be brought in once, without an address', async () => {
+  const one = { company: 'Asha K', url: 'https://www.linkedin.com/posts/asha-1', message: 'Hello Asha.' }; assert.equal((await bring(ctx, uid, [one])).n, 1); const x = (await all(ctx.repo, uid)).find((y) => y.company === 'Asha K'); assert.equal(x.place, 'LinkedIn'); assert.equal(x.email, '');
+  await bring(ctx, uid, [one]); assert.equal((await all(ctx.repo, uid)).filter((y) => y.company === 'Asha K').length, 1); assert.equal((await bring(ctx, uid, [{ company: 'Nobody', message: 'Hi' }])).n, 0);
+});
+test('a reference the post asks for must be in the mail', () => {
+  const m = { subject: 'Engineer', body: 'word '.repeat(60) + FIT, reminder: '' }, x = { group: 'employer', role: 'fde', email: 'a@b.dev', url: '', says: 'send your CV to a@b.dev, quoting A01-IN. Thanks' };
+  assert.ok(faults(m, x).some((f) => /A01-IN/.test(f))); assert.ok(!faults({ ...m, subject: 'Engineer, A01-IN' }, x).some((f) => /A01-IN/.test(f)));
+});

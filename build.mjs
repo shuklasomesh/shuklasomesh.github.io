@@ -170,7 +170,7 @@ function renderProfiles() {
 
 /* The owner's photo: put somesh.jpg (square), somesh-tall.jpg (4:5) and somesh-share.jpg (1200x630) into site/static/img and it shows; take them away and every trace of it goes. */
 const PHOTO = ['somesh.jpg', 'somesh-tall.jpg', 'somesh-share.jpg'].every((f) => fs.existsSync(path.join(root, 'site/static/img', f)));
-const withPhoto = (html) => PHOTO ? html : html.replace(/[ \t]*<img [^>]*src="\/img\/somesh(-tall)?\.jpg"[^>]*>\n?/g, '').replace(/[ \t]*<meta property="og:image" content="[^"]*somesh-share\.jpg">.*\n/, '');
+const withPhoto = (html) => PHOTO ? html : html.replace(/[ \t]*<img [^>]*src="\/img\/somesh(-tall)?\.jpg"[^>]*>\n?/g, '').replace(/[ \t]*<meta property="og:image" content="[^"]*somesh-share\.jpg">[^\n]*\n/, '');
 
 function homeJsonLd() {
   return JSON.stringify({

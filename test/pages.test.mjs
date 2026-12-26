@@ -31,3 +31,10 @@ test('a page as text: hidden and drawn things are left out, links keep their add
 test('only new and changed pages are told', () => {
   const x = (o) => Object.entries(o).map(([u, d]) => `<url><loc>${u}</loc><lastmod>${d}</lastmod></url>`).join(''); assert.deepEqual(news(x({ a: '1', b: '1' }), x({ a: '1', b: '2', c: '1' })), ['b', 'c']);
 });
+test('a page for each kind of work: the addresses the mails carry exist, and nothing on them boasts', async () => {
+  const { ROLES } = await import('../orbit-server/mailroom.mjs'); const map = fs.readFileSync('_site/sitemap.xml', 'utf8'), home = fs.readFileSync('_site/somesh/index.html', 'utf8');
+  for (const r of Object.values(ROLES)) { const p = new URL(r.page).pathname; const h = fs.readFileSync(path.join('_site', p, 'index.html'), 'utf8'); assert.equal((h.match(/<h1/g) || []).length, 1); assert.ok(map.includes(p) && home.includes(`href="${p}"`), p); assert.doesNotMatch(pageText(h, 'https://aicoworkerr.si' + p), /\b(expert|passionate|world-class|best-in-class|guarantee|rockstar|ninja)\b|—/i); }
+});
+test('every article ends with what there is for its reader', () => {
+  for (const d of fs.readdirSync('_site/blog', { withFileTypes: true }).filter((x) => x.isDirectory())) { const h = fs.readFileSync(`_site/blog/${d.name}/index.html`, 'utf8'); assert.match(h, /class="endc"|href="\/hire\/">Or hire an AI coworker/, d.name); }
+});

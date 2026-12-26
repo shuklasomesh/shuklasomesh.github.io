@@ -21,6 +21,7 @@ import { md, esc, slugify } from './src/markdown.mjs';
 import * as T from './src/templates.mjs';
 import * as B from './src/brand.mjs';
 import { buildPage } from './src/build-page.mjs';
+import { FIT, fitPage } from './src/fit-pages.mjs';
 import { checkPage } from './src/check-page.mjs';
 import { privacyPage, termsPage } from './src/legal.mjs';
 import { pageLlms, postLlms, productLlms } from './src/llms.mjs';
@@ -198,7 +199,7 @@ function renderRoles() {
     </div>`;
   };
   return `<section class="section" id="roles" aria-label="Problems I solve">
-    <div class="wrap">${['backend', 'ai', 'product'].map(block).join('')}</div>
+    <div class="wrap">${['backend', 'ai', 'product'].map(block).join('')}<p class="industries"><span class="hand">hiring for:</span> ${FIT.map((f) => `<a href="/fit/${f.slug}/">${esc(f.name)}</a>`).join(' · ')}</p></div>
   </section>`;
 }
 
@@ -215,6 +216,7 @@ const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'u
 write('index.html', landing);
 write('hire/index.html', B.hirePage(cfg));
 write('build/index.html', withPhoto(buildPage(cfg)));
+for (const f of FIT) write(`fit/${f.slug}/index.html`, withPhoto(fitPage(cfg, f)));
 write('check/index.html', checkPage(cfg));
 write('privacy/index.html', privacyPage(cfg)); write('terms/index.html', termsPage(cfg));
 
@@ -245,6 +247,7 @@ ${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.sl
 
 const urls = [{ loc: U + '/', lastmod: changed('src/landing.template.html'), priority: '1.0' }, { loc: U + '/hire/', lastmod: changed('src/brand.mjs'), priority: '0.9' }, { loc: U + '/build/', lastmod: changed('src/build-page.mjs'), priority: '0.9' }, { loc: U + '/check/', lastmod: changed('src/check-page.mjs'), priority: '0.9' }, { loc: U + '/somesh/', lastmod: changed('src/index.template.html', 'site/facts.json', 'site/roles.json'), priority: '0.9' }, { loc: U + '/privacy/', lastmod: changed('src/legal.mjs'), priority: '0.3' }, { loc: U + '/terms/', lastmod: changed('src/legal.mjs'), priority: '0.3' }];
 for (const [loc, list] of [['/blog/', brand], ['/somesh/writing/', mine]]) { const l = list.filter(p => !p.draft)[0]; if (l) urls.push({ loc: U + loc, lastmod: l.updated || l.date, priority: '0.8' }); }
+for (const f of FIT) urls.push({ loc: `${U}/fit/${f.slug}/`, lastmod: changed('src/fit-pages.mjs'), priority: '0.8' });
 for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -287,6 +290,7 @@ ${facts.availability}
 - [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try.
 - [Get something built](${U}/build/): Somesh builds AI agents, automations and web apps to order; describe the work and get a written plan first.
 - [Portfolio](${U}/somesh/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
+${FIT.map((f) => `- [${f.name}](${U}/fit/${f.slug}/): what Somesh has built that fits this role, with links to open.`).join('\n')}
 - [Full profile for LLMs](${U}/somesh/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
 - [Contact](${U}/somesh/#contact): a short request builder, or email ${cfg.email}.
 

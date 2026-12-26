@@ -371,6 +371,7 @@ async function userTick(ctx, uid, now) {
   // comments that were approved go out one by one; what people said under your posts comes in
   { const { mingleTick } = await import('./mingle.mjs'); const m = await mingleTick(ctx, uid, { now, day, hm, on: s.mingle_on }, notify).catch((e) => { ctx.log?.('mingle: ' + e.message); return ''; }); if (m) return [m]; }
   { const { growTick } = await import('./grow.mjs'); const g = await growTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('grow: ' + e.message); return ''; }); if (g) return [g]; } // the post of the day, and people worth talking to
+  { const { connectTick } = await import('./mailroom.mjs'); const c = await connectTick({ ...ctx, notify }, uid, now).catch((e) => { ctx.log?.('connect: ' + e.message); return ''; }); if (c) return [c]; } // people worth writing to: found, written, sent after a yes, answered
   { const f = await freeTick(ctx, uid, now).catch((e) => { ctx.log?.('hands: ' + e.message); return ''; }); if (f) return [f]; } // what may go out without a yes
   await import('./relay.mjs').then((m) => m.relayTidy(ctx, uid, now)).catch((e) => ctx.log?.('relay: ' + e.message)); await import('./penny.mjs').then((m) => m.pennyTidy(ctx, uid, now)).catch((e) => ctx.log?.('penny: ' + e.message));
   { const { patchTick } = await import('./patch.mjs'); if (await patchTick(ctx, uid, now, notify).catch((e) => { ctx.log?.('patch: ' + e.message); return 0; })) return ['patch']; } // a job goes on when its page is closed

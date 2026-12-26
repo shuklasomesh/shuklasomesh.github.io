@@ -55,6 +55,7 @@ import { workRoute, workTurn } from './work.mjs';
 import { labRoute } from './lab.mjs';
 import { squadRoute } from './squad.mjs';
 import { growRoute } from './grow.mjs';
+import { mailroomRoute } from './mailroom.mjs';
 import { waRoute, waHook, sendBatch } from './broadcast.mjs';
 import { pageRoute, servePage, PAGE_HEADERS } from './pages.mjs';
 
@@ -301,7 +302,7 @@ export function createOrbit(opts = {}) {
       const cr = await crewRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (cr) return send(res, cr.status, cr.body);
       const wctx = { ...own, aiLimited: () => aiLimited() };
-      const wr = (await growRoute(wctx, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await workRoute(wctx, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(wctx, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
+      const wr = (await growRoute(wctx, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await mailroomRoute(wctx, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await workRoute(wctx, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(wctx, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
       if (wr) return send(res, wr.status, wr.body);
       const ar = await agentRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(res, ar.status, ar.body);

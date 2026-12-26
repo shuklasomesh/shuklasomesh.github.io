@@ -117,7 +117,7 @@ export function md(source) {
       const text = inline(m[2]); const plain = stripTags(text); const id = uid(slugify(plain));
       if (level === 2) { inFaq = /^faq\b|frequently asked/i.test(plain); cur = null; toc.push({ id, text: plain }); }
       if (level === 3 && inFaq) { cur = { q: plain, a: [] }; faq.push(cur); }
-      push('<h' + level + ' id="' + id + '"><a class="anchor" href="#' + id + '" aria-label="Link to this section">#</a>' + text + '</h' + level + '>');
+      push('<h' + level + ' id="' + id + '"><a class="anchor" href="#' + id + '" aria-label="Link to this section"></a>' + text + '</h' + level + '>');
       words += plain.split(/\s+/).length; i++; continue;
     }
 

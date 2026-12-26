@@ -48,7 +48,7 @@ export async function wpFinish(ctx, uid, b, t) {
 }
 /* always a draft: the person reads it in WordPress and presses Publish there */
 export async function wpDraft(ctx, uid, { title, description, body, url, was }) {
-  const c = await readConn(ctx, uid, 'wordpress'); if (!c || c.broken) throw fail(409, 'Connect WordPress first.'); const own = url && new URL(url).hostname.replace(/^www\./, '') === new URL(c.at_site).hostname.replace(/^www\./, ''); const html = md(body).html.replace(/<a class="anchor"[^>]*>#<\/a>/g, '');
+  const c = await readConn(ctx, uid, 'wordpress'); if (!c || c.broken) throw fail(409, 'Connect WordPress first.'); const own = url && new URL(url).hostname.replace(/^www\./, '') === new URL(c.at_site).hostname.replace(/^www\./, ''); const html = md(body).html.replace(/<a class="anchor"[^>]*>[^<]*<\/a>/g, '');
   const o = { title, excerpt: description || '', content: html + (url && !own ? `\n<p><em>First published at <a href="${url.replace(/[&"<>]/g, (x) => `&#${x.charCodeAt(0)};`)}">${new URL(url).hostname}</a>.</em></p>` : '') }; let r = was ? await wp(ctx, c.at_site, '/posts/' + was, basic(c.secret), o) : null; if (!r?.ok) r = await wp(ctx, c.at_site, '/posts', basic(c.secret), { ...o, status: 'draft' });
   if (!r.ok) throw fail(502, 'WordPress said: ' + said(r)); return { id: r.j.id, go: `${c.at_site}/wp-admin/post.php?post=${Number(r.j.id)}&action=edit` };
 }

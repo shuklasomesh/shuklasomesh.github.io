@@ -2,9 +2,10 @@
 // The owner's own workspace. The server decides who may use it; this file only draws what it answers.
 import { RECIPES, recipeOf } from './recipes.js';
 import { makeGrow } from './grow.js';
+import { makePeople } from './people.js';
 import { SQUAD, ROUNDS, roundOf, mateOf } from './squad.js';
 
-export const CHIEF_VIEW = /^(chief|grow|lab|wa|run_[0-9a-f]{12})$/;
+export const CHIEF_VIEW = /^(chief|people|grow|lab|wa|run_[0-9a-f]{12})$/;
 const TOOL = { web_search: 'Searched the web', web_fetch: 'Read pages', code_execution: 'On its computer', my_mail: 'Looked in your Gmail', past_jobs: 'Looked at earlier jobs', helpers: 'Sent researchers', search_web: 'Searched', read_page: 'Read', find_posts: 'Looked for posts', creator_numbers: 'Measured', my_ads: 'Read your ads', my_saved: 'Looked in what you saved', make_page: 'Made a page', hand_over: 'Handed over', draft: 'Drafted', app: 'Prepared', remember: 'Noted', ask: 'Asked you', finish: 'Handed in' };
 const KIND = { comment: 'Comment', dm: 'Direct message', email: 'Email', whatsapp: 'WhatsApp', post: 'Post', other: 'Text', app: 'Action' };
 const STATE = { queued: 'Starting', working: 'Working', asking: 'Has a question', done: 'Done', stopped: 'Stopped', failed: 'Could not finish' };
@@ -44,7 +45,8 @@ export function makeChief(k, { face, plural, openVersion, inMarketing, toMarketi
   }
   document.addEventListener('visibilitychange', () => { const v = k.current(); if (document.hidden || !CHIEF_VIEW.test(v)) return; if (v.startsWith('run_')) openRun(v.slice(4), true).then(watch); else if (v === 'chief') load(true); else watch(); }); // back on this page: look now, not in four seconds
   const grow = makeGrow(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
-  const segs = (v) => `<div class="segs" role="tablist" aria-label="Chief">${[['chief', 'Jobs'], ['grow', 'Grow'], ['lab', 'Ideas'], ['wa', 'WhatsApp']].map(([x, l]) => `<button role="tab" aria-selected="${x === v}" data-seg="${x}">${l}</button>`).join('')}</div>`;
+  const folk = makePeople(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
+  const segs = (v) => `<div class="segs" role="tablist" aria-label="Chief">${[['chief', 'Tasks'], ['people', 'People'], ['grow', 'Grow'], ['lab', 'Ideas'], ['wa', 'WhatsApp']].map(([x, l]) => `<button role="tab" aria-selected="${x === v}" data-seg="${x}">${l}</button>`).join('')}</div>`;
   const head = (v, p) => `<header class="room rm-chief">${face('chief')}<div class="rm-t"><h2>Chief</h2><p>${p}</p>${['chief', 'grow'].includes(v) ? grow.talkBtn() : ''}</div>${segs(v)}</header>`;
 
   /* ---------- jobs ---------- */
@@ -280,7 +282,7 @@ export function makeChief(k, { face, plural, openVersion, inMarketing, toMarketi
     load, from, ask, marketing, wireMarketing, ideaBox, wireBox,
     card() { const rs = (d?.runs || []).filter((r) => !r.who); const on = rs.filter(live).length, w = rs.reduce((n, r) => n + r.waiting, 0); return `<article class="mate r-chief"><button class="mate-in" data-mate="chief"><span class="mate-b">${face('chief')}</span><span class="mate-t"><b>Chief</b><em>Finishes whole jobs</em></span><span class="mate-l">${on ? `Working on ${plural(on, 'job')} now.` : 'Finds creators, wins clients, runs a marketing round. Searches, makes and drafts until it is done.'}</span><span class="mate-go">${w ? plural(w, 'draft') + ' for you' : 'Give it a job'}</span></button></article>`; },
     waiting: () => { const q = (d?.runs || []).filter((r) => r.who && r.waiting && r.state !== 'asking'), n = q.reduce((s, r) => s + r.waiting, 0); return [...(n ? [{ bot: 'mkt', who: 'Marketing', text: `${plural(n, 'draft')} from ${and([...new Set(q.map((r) => mateOf(r.who)?.name))])}`, go: toMarketing, n }] : []), ...(d?.runs || []).filter((r) => r.state === 'asking' || (r.waiting && !r.who)).map((r) => ({ bot: r.who || 'chief', who: mateOf(r.who)?.name || 'Chief', text: r.state === 'asking' ? `Has a question: ${r.title}` : `${plural(r.waiting, 'draft')}: ${r.title}`, go: () => k.select('run_' + r.id), n: 1 }))]; },
-    view: (v) => (v === 'chief' ? jobsView() : v === 'grow' ? head('grow', 'One goal, one post a day, and the right people. It writes; you press.') + `<div class="gr">${grow.view()}</div>` : v === 'lab' ? labView() : v === 'wa' ? waView() : runView(v.slice(4))),
-    wire(v, root) { $$('[data-seg]', root).forEach((b) => (b.onclick = () => k.select(b.dataset.seg))); grow.wireTalk(root); if (v === 'chief') { wireJobs(root); watch(); } else if (v === 'grow') grow.wire($('.gr', root)); else if (v === 'lab') wireLab(root); else if (v === 'wa') wireWa(root); else wireRun(root, v.slice(4)); },
+    view: (v) => (v === 'chief' ? jobsView() : v === 'grow' ? head('grow', 'One goal, one post a day, and the right people. It writes; you press.') + `<div class="gr">${grow.view()}</div>` : v === 'people' ? head('people', 'Finds the people, writes the mails, keeps count. You say yes.') + `<div class="pp">${folk.view()}</div>` : v === 'lab' ? labView() : v === 'wa' ? waView() : runView(v.slice(4))),
+    wire(v, root) { $$('[data-seg]', root).forEach((b) => (b.onclick = () => k.select(b.dataset.seg))); grow.wireTalk(root); if (v === 'chief') { wireJobs(root); watch(); } else if (v === 'grow') grow.wire($('.gr', root)); else if (v === 'people') folk.wire($('.pp', root)); else if (v === 'lab') wireLab(root); else if (v === 'wa') wireWa(root); else wireRun(root, v.slice(4)); },
   };
 }

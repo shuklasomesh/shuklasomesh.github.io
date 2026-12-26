@@ -2,6 +2,7 @@
 // What Writer answers next on the blog, one a week. Each is one question people type, and each is something the app can do today.
 // `page` is the one page of ours that fits; `not` is what another article already covers.
 export const TOPICS = [
+  { ask: 'website works without www but not with www', title: 'Your website opens without www but not with it? The five-minute fix', page: '/check/', not: 'why a website has no visitors in general' },
   { ask: 'whatsapp link preview not showing image', title: 'Your link shows no picture on WhatsApp? Find the cause and fix it', page: '/check/', not: 'why a website has no visitors in general' },
   { ask: 'how to know if my idea is worth building', title: 'Is your idea worth building? Find out from five people before you build', page: '/orbit/', not: 'how to choose between many ideas' },
   { ask: 'message to influencer for collaboration sample', title: 'What to write to a creator you want to work with, with samples', page: '/orbit/', not: 'how to find creators' },

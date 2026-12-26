@@ -17,7 +17,7 @@ const clip = (s, n) => String(s ?? '').slice(0, n);
 const nowIso = () => new Date().toISOString();
 const newId = () => 'o' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const EMAIL_RE = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
-const OPT_OUT_RE = /\b(not interested|unsubscribe|stop (emailing|messaging|contacting)|don'?t (email|message|contact)|remove me|no thanks|leave me alone)\b/i;
+export const OPT_OUT_RE = /\b(not interested|unsubscribe|stop (emailing|messaging|contacting)|don'?t (email|message|contact)|remove me|no thanks|leave me alone)\b/i;
 export const STAGES = ['found', 'contacted', 'replied', 'recommended', 'won', 'closed'];
 export const CHANNELS = ['comment', 'dm', 'email'];
 export const STEPS = ['open', 'recommend', 'followup'];
@@ -63,12 +63,12 @@ export async function outProfileFromSite(ctx, uid, website) {
 /* ---------------- do-not-contact ---------------- */
 const keyOf = (s) => String(s || '').trim().toLowerCase().replace(/\/+$/, '').replace(/^@/, '');
 const personKeys = (person = {}) => [person.email, person.handle, person.url].map(keyOf).filter(Boolean);
-async function dncSet(repo, uid) { return new Set(await repo.getSetting(uid, 'outreach_dnc', [])); }
-async function addDnc(repo, uid, person) {
+export async function dncSet(repo, uid) { return new Set(await repo.getSetting(uid, 'outreach_dnc', [])); }
+export async function addDnc(repo, uid, person) {
   const set = await dncSet(repo, uid); for (const k of personKeys(person)) set.add(k);
   await repo.setSetting(uid, 'outreach_dnc', [...set].slice(-3000));
 }
-const isBlocked = (set, person) => personKeys(person).some((k) => set.has(k));
+export const isBlocked = (set, person) => personKeys(person).some((k) => set.has(k));
 
 /* ---------------- judging fit ---------------- */
 const FIT_SCHEMA = {
@@ -108,7 +108,7 @@ const cleanPerson = (x = {}) => {
   let url = clip(String(x.url || '').trim(), 300); try { if (url && !/^https?:$/.test(new URL(url).protocol)) url = ''; } catch { url = ''; }
   return { name: clip(String(x.name || '').trim(), 100), handle: clip(String(x.handle || '').trim(), 80), url, email: EMAIL_RE.test(email) ? email : '' };
 };
-const publicEmail = (text) => (String(text || '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).find((e) => !/no-?reply|example\.(com|org)|@sentry|\.png$|\.jpg$/i.test(e)) || '';
+export const publicEmail = (text) => (String(text || '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).find((e) => !/no-?reply|example\.(com|org)|@sentry|\.png$|\.jpg$/i.test(e)) || '';
 
 /* ---------------- finding people ---------------- */
 export async function findPeople(ctx, uid) {
@@ -282,7 +282,7 @@ export async function setPerson(ctx, uid, id, b = {}) {
 }
 
 /* ---------------- email through Gmail: a draft, or sent when the owner presses Send ---------------- */
-async function sentToday(repo, uid, now = Date.now()) { return (await repo.getSetting(uid, 'outreach_sent_log', [])).filter((t) => now - Date.parse(t) < DAY); }
+export async function sentToday(repo, uid, now = Date.now()) { return (await repo.getSetting(uid, 'outreach_sent_log', [])).filter((t) => now - Date.parse(t) < DAY); }
 export async function emailLead(ctx, uid, id, { step = 'open', mode = 'draft', to, subject, body } = {}) {
   const { repo } = ctx;
   if (!STEPS.includes(step)) throw fail(400, 'step is open, recommend or followup');

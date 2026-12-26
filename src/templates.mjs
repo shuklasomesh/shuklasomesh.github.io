@@ -47,7 +47,7 @@ h1.title{font-family:var(--f-display);font-weight:800;letter-spacing:-.04em;line
 .prose ul,.prose ol{padding-left:1.3em}.prose li{margin:.35em 0}
 .prose h2,.prose h3,.prose h4{font-family:var(--f-display);letter-spacing:-.025em;line-height:1.15;position:relative;text-wrap:balance}
 .prose h2{font-size:1.9rem;margin:2.1em 0 .6em;font-weight:800}.prose h3{font-size:1.35rem;margin:1.7em 0 .5em;font-weight:700}.prose h4{font-size:1.1rem;margin:1.4em 0 .4em;font-weight:700}
-.anchor{position:absolute;left:-1.1em;color:var(--muted);text-decoration:none;font:400 .8em var(--f-mono);opacity:0;transition:opacity .2s}
+.anchor{position:absolute;left:-1.1em;color:var(--muted);text-decoration:none;font:400 .8em var(--f-mono);opacity:0;transition:opacity .2s}.anchor::before{content:'#'}
 .prose h2:hover .anchor,.prose h3:hover .anchor,.anchor:focus{opacity:1}
 .prose a{color:var(--accent);text-underline-offset:3px}
 .prose strong{font-weight:600;color:var(--ink)}
@@ -147,7 +147,7 @@ export function postPage(cfg, p, ctx) {
 <div class="meta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time>${p.updated ? `<span>Updated <time datetime="${p.updated}">${fmtDate(p.updated)}</time></span>` : ''}<span>${p.minutes} min read</span>${p.tags.length ? `<span>${p.tags.map(esc).join(' · ')}</span>` : ''}</div>
 ${toc}
 <div class="prose">${p.html}</div>
-<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/#match">Match my job description →</a><a class="btn b" href="/build/">Tell me what you need</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
+<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/#match">Match my job description →</a><a class="btn b" href="/build/">Tell me what you need</a><a class="btn b" href="/hire/">Or hire an AI coworker for it</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
 ${related}
 </div></article></main>`;
   const url = cfg.url + '/blog/' + p.slug + '/';

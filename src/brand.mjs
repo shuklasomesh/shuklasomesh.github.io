@@ -78,6 +78,9 @@ f.onsubmit = async (e) => {
 const next3 = (p, all) => all.filter((x) => !x.draft && x.slug !== p.slug).map((x) => [x.tags.filter((t) => p.tags.includes(t)).length + (p.markdown.includes(`/blog/${x.slug}/`) ? 3 : 0), x]).sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]);
 /* ticks stay ticked on this device; Copy copies */
 const POST_JS = `const k='acw.tick:'+location.pathname,t=[...document.querySelectorAll('.b-tick input')];try{const s=JSON.parse(localStorage.getItem(k)||'[]');t.forEach((c,i)=>{c.checked=!!s[i]})}catch{}t.forEach(c=>c.onchange=()=>{try{localStorage.setItem(k,JSON.stringify(t.map(x=>x.checked)))}catch{}});document.querySelectorAll('.b-cp').forEach(b=>b.onclick=async()=>{const c=b.previousElementSibling;try{await navigator.clipboard.writeText(c.innerText);b.textContent='Copied'}catch{const r=document.createRange();r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected, now copy it'}setTimeout(()=>{b.textContent='Copy'},2500)});`;
+/* what aicoworkerr has for the reader of this article: the page the article itself points to, and somebody who builds it for them */
+const OFFER = [['/check/', 'See it on your own site', 'Paste your link. In about ten seconds you know what keeps people out. Free, no account.', 'Look at my site'], ['/hire/', 'Give this work to a coworker', 'Say what the work is. It prepares it, and waits for your yes.', 'Hire a coworker'], ['/orbit/', 'Let a coworker do this with you', 'Hand it over in one line. The work comes back ready, and you decide what goes out.', 'Hand it over']];
+export function endOf(p) { const [url, h, t, b] = OFFER.find(([u]) => p.html.includes(`href="${u}`)) || OFFER[2]; return `<aside class="endc"><h2>${h}</h2><p>${t}</p><a class="btn dark" href="${url}">${b}</a><p class="endb">Need something of your own instead? <a href="/build/">Tell Somesh what to build</a>.</p></aside>`; }
 export function brandPost(cfg, p, all = []) {
   const url = `${cfg.url}/blog/${p.slug}/`; const me = { '@type': 'Person', '@id': cfg.url + '/somesh/#person', name: cfg.name, url: cfg.url + '/somesh/' }; const more = next3(p, all);
   const ld = [{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.description, image: cfg.url + '/brand/icon-512.png', datePublished: p.date, dateModified: p.updated || p.date, inLanguage: 'en', url, mainEntityOfPage: url, author: me, publisher: { '@type': 'Organization', name: 'aicoworkerr', url: cfg.url + '/', logo: { '@type': 'ImageObject', url: cfg.url + '/brand/icon-512.png' } }, keywords: p.tags.join(', '), wordCount: p.words },
@@ -88,7 +91,7 @@ export function brandPost(cfg, p, all = []) {
 <h1>${esc(p.title)}</h1><p class="pmeta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.updated || p.date}">${p.updated ? 'Updated ' : ''}${fmtDate(p.updated || p.date)}</time><span>${p.minutes} min read</span></p>
 <div class="prose">${toc && p.html.includes('<h2') ? p.html.replace('<h2', () => toc + '\n<h2') : p.html}</div>
 ${more.length ? `<nav class="pnext" aria-label="Read next"><h2>Read next</h2><ul class="blist">${more.map((x) => `<li><a href="/blog/${x.slug}/"><h3>${esc(x.title)}</h3></a></li>`).join('')}</ul></nav>` : ''}
-<aside class="endc"><h2>Have an idea waiting?</h2><p>Write it in one line. The coworkers start on it.</p><a class="btn dark" href="/orbit/">Write it down</a></aside></article>`;
+${endOf(p)}</article>`;
   return brandPage(cfg, { title: p.title.length > 48 ? p.title : p.title + ' · aicoworkerr', ogTitle: p.title, description: p.description, path: `/blog/${p.slug}/`, body, ld, noindex: p.draft, ogType: 'article', script: POST_JS });
 }
 

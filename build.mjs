@@ -168,6 +168,10 @@ function renderProfiles() {
   return `<div class="pgroups">${blocks}${next}</div>`;
 }
 
+/* The owner's photo: put somesh.jpg (square), somesh-tall.jpg (4:5) and somesh-share.jpg (1200x630) into site/static/img and it shows; take them away and every trace of it goes. */
+const PHOTO = ['somesh.jpg', 'somesh-tall.jpg', 'somesh-share.jpg'].every((f) => fs.existsSync(path.join(root, 'site/static/img', f)));
+const withPhoto = (html) => PHOTO ? html : html.replace(/[ \t]*<img [^>]*src="\/img\/somesh(-tall)?\.jpg"[^>]*>\n?/g, '').replace(/[ \t]*<meta property="og:image" content="[^"]*somesh-share\.jpg">.*\n/, '');
+
 function homeJsonLd() {
   return JSON.stringify({
     '@context': 'https://schema.org',
@@ -176,7 +180,7 @@ function homeJsonLd() {
       { '@type': 'Person', '@id': U + '/somesh/#person', name: cfg.name, jobTitle: cfg.jobTitle, url: U + '/somesh/', email: 'mailto:' + cfg.email, description: cfg.summary,
         address: { '@type': 'PostalAddress', addressLocality: 'Indore', addressCountry: 'IN' },
         alumniOf: { '@type': 'CollegeOrUniversity', name: 'Acropolis Institute of Technology and Research' },
-        worksFor: { '@type': 'Organization', name: 'Walkover' }, image: U + '/img/somesh.jpg',
+        worksFor: { '@type': 'Organization', name: 'Walkover' }, ...(PHOTO ? { image: U + '/img/somesh.jpg' } : {}),
         knowsAbout: ['Java', 'Spring Boot', 'Spring Data JPA', 'Spring AI', 'Microservices', 'Redis', 'Kubernetes', 'PostgreSQL', 'AWS', 'LangChain', 'LangGraph', 'Retrieval-augmented generation', 'AI agents', 'Workflow automation', 'n8n', 'viaSocket', 'Deployment', 'Product ownership', 'SEO', 'Go-to-market'],
         sameAs: liveProfiles.map(p => p.url) },
       { '@type': 'FAQPage', '@id': U + '/somesh/#questions', mainEntity: facts.asked.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }
@@ -204,13 +208,13 @@ const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8')
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
 home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('<!--ASKED-->', () => facts.asked.map((f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ')).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
-write('somesh/index.html', home);
+write('somesh/index.html', withPhoto(home));
 
 /* ---------- Orbit: the product home at / ---------- */
 const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));
 write('index.html', landing);
 write('hire/index.html', B.hirePage(cfg));
-write('build/index.html', buildPage(cfg));
+write('build/index.html', withPhoto(buildPage(cfg)));
 write('check/index.html', checkPage(cfg));
 write('privacy/index.html', privacyPage(cfg)); write('terms/index.html', termsPage(cfg));
 

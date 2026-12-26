@@ -1,5 +1,9 @@
 // How a checked website is shown: on /check/ for anyone, and in the app. The same words in both places.
 const LEVEL = { stop: 'Keeps people out', hurts: 'Costs you people', small: 'Small, but easy' };
+/* seven places we look, always in the same order, so two looks can be laid side by side. Green means we found nothing wrong there, not that it is perfect */
+const PLACES = [['Opens', ['parked', 'http', 'empty', 'www']], ['Google', ['noindex', 'robots', 'canonical', 'sitemap', 'twins']], ['Words', ['title', 'description', 'h1']], ['Links', ['dead', 'act']], ['Phone', ['phone', 'slow']], ['Shared', ['image']], ['Pages', ['one']]], WORST = ['stop', 'hurts', 'small'], DOT = { stop: '🟥', hurts: '🟧', small: '🟨', ok: '🟩' };
+export const marks = (r) => PLACES.map(([name, ids]) => { const l = r.problems.filter((p) => ids.includes(p.id)).map((p) => p.level); return { name, level: WORST.find((w) => l.includes(w)) || 'ok' }; });
+export const dots = (ms) => ms.map((m) => DOT[m.level]).join('');
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s);
 export const headline = (r) => { const n = r.problems.length, s = r.problems.filter((p) => p.level === 'stop').length; return !n ? 'Nothing is in the way. People do not know it is there.' : s ? (s === 1 ? 'One thing keeps people out.' : `${s} things keep people out.`) : n === 1 ? 'The door is open. One thing is in the way.' : `The door is open. ${n} things are in the way.`; };
 /* what a stranger meets before they ever open the site */

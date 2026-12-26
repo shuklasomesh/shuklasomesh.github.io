@@ -1,6 +1,6 @@
 // /check/ : look at a website, show what is in the way, and hand it on.
 import { wakeBots, mountBots } from '/orbit/bots.js';
-import { headline, previews, problems } from '/orbit/sitecard.js';
+import { dots, headline, marks, previews, problems } from '/orbit/sitecard.js';
 const $ = (s, r = document) => r.querySelector(s); const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const safe = (u) => (/^https?:\/\//.test(u) ? esc(u) : '#');
 let base = null, turn = 0; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(path, body) {
@@ -15,9 +15,31 @@ async function look(raw) {
   box.innerHTML = `<div class="ck-wait">${face('patch')}<h2 class="s">${esc(raw.replace(/^https?:\/\//, '').slice(0, 60))}</h2><p id="ck-w" role="status">${LINES[0]}</p></div>`; bots(box); let n = 0; const t = setInterval(() => { const w = $('#ck-w'); if (w && n < LINES.length - 1) w.textContent = LINES[++n]; }, 1500);
   let r; try { [{ report: r }] = await Promise.all([api('/api/site/check', { url: raw }), wait(900)]); } catch (e) { clearInterval(t); if (me === turn) back(e.message); return; } clearInterval(t); if (me !== turn) return; show(r, me);
 }
+/* what this browser saw the last time, so a repair can be shown as before and now. It stays in the browser */
+function lastLook(r, ms) {
+  try { const all = JSON.parse(localStorage.getItem('acw.looks') || '{}'), now = ms.map((m) => m.level), had = all[r.host], same = had && had.now.join() === now.join(); const was = same ? had.was : had?.now; all[r.host] = { was, now }; localStorage.setItem('acw.looks', JSON.stringify(Object.fromEntries(Object.entries(all).slice(-30))));
+    const good = (l) => l.filter((x) => x === 'ok').length; return was?.length === ms.length && good(was) < good(now) ? ms.map((m, i) => ({ name: m.name, level: was[i] })) : null; } catch { return null; }
+}
+const PAINT = { stop: '#C8321F', hurts: '#E8801A', small: '#F2C230', ok: '#1E8E5A' }, SAYS = { stop: 'keeps people out', hurts: 'costs you people', small: 'small thing to repair', ok: 'nothing wrong found' };
+const row = (ms, t) => `<div class="mk-l">${t ? `<b>${t}</b>` : ''}<ul>${ms.map((m) => `<li><i style="background:${PAINT[m.level]}"></i>${m.name}<span class="vh">: ${SAYS[m.level]}</span></li>`).join('')}</ul></div>`;
+const linkOf = (r) => 'https://aicoworkerr.si/check/?u=' + encodeURIComponent(r.host);
+const saying = (r, ms, was) => `${r.host}\n${was ? `Before ${dots(was)}\nNow    ${dots(ms)}` : dots(ms)}\n${was ? 'Repaired.' : headline(r)} What does yours look like?\n${linkOf(r)}`;
+async function picture(r, ms, was) {
+  const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 630 }), g = c.getContext('2d'); await document.fonts?.ready; const css = getComputedStyle(document.documentElement), serif = css.getPropertyValue('--serif') || 'serif', sans = css.getPropertyValue('--sans') || 'sans-serif';
+  g.fillStyle = '#F4F2EE'; g.fillRect(0, 0, 1200, 630); g.fillStyle = '#14161B'; let px = 84; do g.font = `400 ${px}px ${serif}`; while (g.measureText(r.host).width > 1060 && (px -= 4) > 30); g.fillText(r.host, 70, 134);
+  g.font = `400 34px ${sans}`; g.fillStyle = '#4A4E59'; g.fillText(was ? 'Before and after the repair' : headline(r), 70, 192);
+  const line = (list, y, h, label) => { if (label) { g.font = `600 28px ${sans}`; g.fillStyle = '#14161B'; g.fillText(label, 70, y - 14); } list.forEach((m, i) => { const x = 70 + i * 152; g.fillStyle = PAINT[m.level]; g.beginPath(); g.roundRect ? g.roundRect(x, y, 138, h, 18) : g.rect(x, y, 138, h); g.fill(); }); };
+  if (was) { line(was, 262, 84, 'Before'); line(ms, 412, 84, 'Now'); } else line(ms, 252, 190); g.font = `500 25px ${sans}`; g.fillStyle = '#14161B'; ms.forEach((m, i) => g.fillText(m.name, 74 + i * 152, was ? 532 : 482));
+  g.font = `500 28px ${sans}`; g.fillStyle = '#4A4E59'; g.fillText('See yours at aicoworkerr.si/check', 70, 592); return new File([await new Promise((ok) => c.toBlob(ok, 'image/png'))], 'website-check.png', { type: 'image/png' });
+}
+function shareable(r, ms, was) {
+  const said = $('#mk-s'), text = saying(r, ms, was);
+  $('#mk-c').onclick = async () => { try { await navigator.clipboard.writeText(text); said.textContent = 'Copied. Paste it in WhatsApp, LinkedIn or a mail.'; } catch { said.textContent = 'Copying did not work here. The address of this page shows the same report.'; } };
+  $('#mk-p').onclick = async () => { try { const file = await picture(r, ms, was); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text }).catch(() => {}); return; } const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); said.textContent = 'The picture is saved in your downloads.'; } catch { said.textContent = 'The picture did not work here. Copy the text instead.'; } };
+}
 function show(r, me) {
-  history.replaceState(null, '', '?u=' + encodeURIComponent(r.url.replace(/^https:\/\//, '').replace(/\/$/, ''))); const box = $('#ck-r'), fix = r.problems.filter((p) => p.who === 'patch').length;
-  box.innerHTML = `<section class="cr"><p class="cr-h"><span>${esc(r.host)}, ${r.looked === 1 ? 'one page' : r.looked + ' pages'} looked at just now</span><button class="ln" id="ck-b">Look at another one</button></p><h2 class="s t" id="ck-t" tabindex="-1">${headline(r)}</h2><div class="cr-2${r.problems.length ? '' : ' none'}">${problems(r, esc)}${previews(r, esc)}</div></section>
+  history.replaceState(null, '', '?u=' + encodeURIComponent(r.url.replace(/^https:\/\//, '').replace(/\/$/, ''))); const ms = marks(r), was = lastLook(r, ms), box = $('#ck-r'), fix = r.problems.filter((p) => p.who === 'patch').length;
+  box.innerHTML = `<section class="cr"><p class="cr-h"><span>${esc(r.host)}, ${r.looked === 1 ? 'one page' : r.looked + ' pages'} looked at just now</span><button class="ln" id="ck-b">Look at another one</button></p><h2 class="s t" id="ck-t" tabindex="-1">${headline(r)}</h2><div class="mk">${was ? row(was, 'Before') : ''}${row(ms, was ? 'Now' : '')}<p><button class="btn" id="mk-p">Share as a picture</button><button class="ln" id="mk-c">Copy as text</button><span id="mk-s" role="status"></span></p></div><div class="cr-2${r.problems.length ? '' : ' none'}">${problems(r, esc)}${previews(r, esc)}</div></section>
     <div id="ck-m"><section class="cr-s"><h2 class="s">What your customers search</h2><p role="status">Reading what you offer. This part takes up to a minute.</p></section></div>
     <section class="crew4" aria-labelledby="c4"><h2 class="s" id="c4">Four coworkers can take it from here.</h2><ul>
       <li>${face('patch')}<b>Patch</b><span class="w">${fix && !r.hands ? 'Says what to do for each thing above, looks again every week, and tells you what is repaired.' : fix ? `Repairs ${fix === 1 ? 'this' : `the ${fix} things above`}. You see each change first.` : 'Keeps an eye on it, and tells you when something breaks.'}</span></li>
@@ -28,7 +50,7 @@ function show(r, me) {
     ${fix ? `<section class="done4" aria-labelledby="d4"><div><h2 class="s" id="d4">Or have it done for you.</h2><p>Every repair on this list, made on your site, then checked again in front of you.</p><p>Leave your name and Somesh writes to you. Asking costs nothing.</p></div>
       <form id="d4-f" novalidate><label><span>Your name</span><input name="name" maxlength="80" autocomplete="name"></label><label><span>Email or phone</span><input name="contact" maxlength="120"></label><label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><p class="err" role="alert"></p><button class="btn dark">Ask for it</button></form></section>` : ''}`;
   $('#ck-x').innerHTML = `<b>What this cannot tell you.</b> It sees your site from outside, so it does not know how many people visit or where you stand in Google. <a href="https://www.google.com/search?q=${encodeURIComponent('site:' + r.host)}" target="_blank" rel="noopener">See which of your pages Google has</a>. Repairs stop you losing people. They do not bring a crowd by themselves, and nobody can promise you one.`;
-  bots(box); $('#ck-b').onclick = () => back(); $('#ck-t').focus({ preventScroll: true }); scrollTo(0, 0);
+  bots(box); shareable(r, ms, was); $('#ck-b').onclick = () => back(); $('#ck-t').focus({ preventScroll: true }); scrollTo(0, 0);
   $('#ck-go').onclick = () => { try { localStorage.setItem('acw.site', r.url); } catch { /* the app asks for it again */ } location.href = '/orbit/#site'; };
   const f = $('#d4-f'); if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const b = $('button', f), err = $('.err', f), v = Object.fromEntries(new FormData(f)); err.textContent = ''; b.disabled = true;

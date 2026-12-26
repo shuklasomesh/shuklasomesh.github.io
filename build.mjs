@@ -176,9 +176,10 @@ function homeJsonLd() {
       { '@type': 'Person', '@id': U + '/somesh/#person', name: cfg.name, jobTitle: cfg.jobTitle, url: U + '/somesh/', email: 'mailto:' + cfg.email, description: cfg.summary,
         address: { '@type': 'PostalAddress', addressLocality: 'Indore', addressCountry: 'IN' },
         alumniOf: { '@type': 'CollegeOrUniversity', name: 'Acropolis Institute of Technology and Research' },
-        worksFor: { '@type': 'Organization', name: 'Saffroot Technologies LLP' },
+        worksFor: { '@type': 'Organization', name: 'Walkover' }, image: U + '/img/somesh.jpg',
         knowsAbout: ['Java', 'Spring Boot', 'Spring Data JPA', 'Spring AI', 'Microservices', 'Redis', 'Kubernetes', 'PostgreSQL', 'AWS', 'LangChain', 'LangGraph', 'Retrieval-augmented generation', 'AI agents', 'Workflow automation', 'n8n', 'viaSocket', 'Deployment', 'Product ownership', 'SEO', 'Go-to-market'],
-        sameAs: liveProfiles.map(p => p.url) }
+        sameAs: liveProfiles.map(p => p.url) },
+      { '@type': 'FAQPage', '@id': U + '/somesh/#questions', mainEntity: facts.asked.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }
     ]
   }).replace(/</g, '\\u003c');
 }
@@ -202,7 +203,7 @@ let home = fs.readFileSync(path.join(root, 'src/index.template.html'), 'utf8');
 const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8').replace(/\/\*![\s\S]*?\*\//, '');
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
-home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
+home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('<!--ASKED-->', () => facts.asked.map((f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ')).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
 write('somesh/index.html', home);
 
 /* ---------- Orbit: the product home at / ---------- */

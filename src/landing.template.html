@@ -80,6 +80,7 @@ h1 .soft{display:block;color:var(--orbit);font-style:italic}
 .lede b{font-weight:600}
 .ctas{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .lede{margin:22px 0 26px;max-width:33em}
+.lookw{max-width:560px;margin:0 0 30px}.lookw label{display:block;font:600 17px var(--sans);margin:0 0 8px}.lookw div{display:flex;gap:10px}.lookw input{flex:1;min-width:0;min-height:54px;padding:0 15px;border:1px solid #8D897F;border-radius:14px;background:var(--card);color:var(--ink);font:400 17px var(--sans)}.lookw input:focus{outline:3px solid var(--orbit);outline-offset:1px}.lookw .btn{min-height:54px;white-space:nowrap}@media (max-width:560px){.lookw div{flex-direction:column}.lookw input{flex:none;width:100%}}
 .askw{max-width:560px}.askw label{display:block;font:600 17px var(--sans);margin:0 0 8px}.askw textarea{display:block;width:100%;min-height:80px;padding:13px 15px;border:1px solid #8D897F;border-radius:14px;background:var(--card);color:var(--ink);font:400 17px/1.5 var(--sans);resize:vertical}.askw textarea:focus{outline:3px solid var(--orbit);outline-offset:1px}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}.picks button{font:500 14px var(--sans);color:var(--ink2);background:transparent;border:1px solid var(--line2);border-radius:999px;min-height:40px;padding:0 14px;cursor:pointer}.picks button:hover{border-color:var(--ink);color:var(--ink)}
 /* the desk: the whole idea, to try with your own hand */
@@ -255,11 +256,11 @@ footer a{text-decoration:none;display:inline-block;padding:6px 0}footer a:hover{
  <div>
   <span class="pill"><i></i>Hire, not prompt · free in early access</span>
   <h1>It does the work. <span class="soft">You say yes.</span></h1>
-  <p class="lede">Hire an AI coworker for the work that eats your day. It reads, writes and gets it ready. <b>Nothing leaves until you say yes.</b></p>
-  <form class="askw" id="ask" action="/hire/"><label for="ask-t">What work do you want off your plate?</label><textarea id="ask-t" rows="2" maxlength="1200" placeholder="Reply to price enquiries for my mug shop"></textarea>
+  <p class="lede">For people who built something and now need people to use it. AI coworkers repair your site, write about it and find who needs it. <b>Nothing leaves until you say yes.</b></p>
+  <form class="lookw" action="/check/"><label for="lk-u">Built something and nobody came?</label><div><input id="lk-u" name="u" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="url" placeholder="yourwebsite.com" maxlength="300" required><button class="btn dark" type="submit">See what is in the way</button></div></form>
+  <form class="askw" id="ask" action="/hire/"><label for="ask-t">Or hire one for any other work</label><textarea id="ask-t" rows="2" maxlength="1200" placeholder="Reply to price enquiries for my mug shop"></textarea>
    <div class="picks" role="group" aria-label="Examples you can use"><button type="button" data-pick="Reply to price enquiries for my shop from my price list">Price enquiries</button><button type="button" data-pick="Remind people about unpaid bills, politely, in Hindi">Payment reminders</button><button type="button" data-pick="Turn my customers' questions into one post a week">Weekly post</button></div>
-   <button class="btn dark" type="submit">See who turns up</button></form>
-  <p style="margin:18px 0 0">Built something and nobody came? <a href="/check/" style="display:inline-block;padding:8px 0;font-weight:600;text-underline-offset:4px">See what is in the way</a></p>
+   <button class="btn" type="submit">See who turns up</button></form>
  </div>
  <div class="desk" role="region" aria-label="Try it: three pieces of work waiting for your yes">
   <div class="desk-h"><b>Your desk</b><span id="dk-n">3 waiting for you</span><span class="ex">Example</span></div>

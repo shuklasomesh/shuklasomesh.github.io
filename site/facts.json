@@ -18,7 +18,7 @@
     {
       "name": "AcuNexa",
       "url": "https://acunexa.com",
-      "role": "Software Engineer at Saffroot Technologies LLP (Aug 2026 to present, full-time, remote)",
+      "role": "Freelance developer for Saffroot Technologies LLP, remote",
       "status": "Live",
       "summary": "A three-sided training marketplace: institutions find vetted trainers and AcuNexa runs every deal in between. Also includes the certified-fresher hiring platform.",
       "details": [
@@ -249,10 +249,10 @@
   ],
   "experience": [
     {
-      "when": "May 2026 to present",
-      "title": "Software Engineer (intern, then full-time)",
-      "org": "Saffroot Technologies LLP (full-time, remote)",
-      "text": "Builds AcuNexa end to end, from architecture with the product manager to deploys on AWS, and redesigned saffroot.com."
+      "when": "Now",
+      "title": "Software Engineer",
+      "org": "Walkover",
+      "text": "Product engineering at a software company in Indore. As a freelancer: AcuNexa end to end and the saffroot.com redesign for Saffroot Technologies LLP."
     },
     {
       "when": "Live",
@@ -278,6 +278,32 @@
     "Oracle Cloud Infrastructure 2024 AI Foundations Associate",
     "Spring Boot (Udemy)",
     "AWS Cloud Computing and DevOps Workshop"
+  ],
+  "asked": [
+    {
+      "q": "Can you build an AI agent for my business?",
+      "a": "Yes, when the same piece of work comes back every day or every week. You describe the work, I ask what is missing, and you get a written plan with a price before anything starts. A good first agent does one job, keeps a log, and asks before anything leaves your company."
+    },
+    {
+      "q": "How do you keep an AI agent from doing something wrong?",
+      "a": "It gets only the tools it needs, everything that sends, pays or deletes waits for a person, and every action is safe to receive twice. In Teamvow one agent does nothing but check the others against real commits, tasks and meetings."
+    },
+    {
+      "q": "Can you connect WhatsApp, payments or a machine to my software?",
+      "a": "Yes. I have connected the WhatsApp Business API and a fingerprint attendance machine to a school platform, and Razorpay payments with webhooks to a training marketplace. Both are live."
+    },
+    {
+      "q": "Do you work with companies outside India?",
+      "a": "Yes, remotely from Indore (UTC+5:30). My day overlaps with Europe and the Middle East, and I keep evenings free for calls with the US."
+    },
+    {
+      "q": "Do you take small jobs?",
+      "a": "Yes. A small paid first step is the best way to judge my work: one automation between two tools, a payment that fails, a chat that answers from your own pages, or a website that Google does not show."
+    },
+    {
+      "q": "What do you do now?",
+      "a": "I am a software engineer at Walkover in Indore. As a freelancer I build AI agents, backends and whole products, and I run ShikshaSync, a school platform that a government school uses."
+    }
   ],
   "faq": [
     {

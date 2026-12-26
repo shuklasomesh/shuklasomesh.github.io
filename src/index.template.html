@@ -9,11 +9,12 @@
 <meta property="og:url" content="__SITE_URL__/somesh/">
 <meta name="theme-color" content="#0A0C11">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%230A0C11%22%2F%3E%3Ctext%20x%3D%2232%22%20y%3D%2241%22%20font-family%3D%22monospace%22%20font-size%3D%2224%22%20font-weight%3D%22700%22%20fill%3D%22%237088FF%22%20text-anchor%3D%22middle%22%3Ess_%3C%2Ftext%3E%3C%2Fsvg%3E">
-<title>Somesh Shukla</title>
+<title>Somesh Shukla: AI agent and full-stack developer in Indore, India</title>
 <meta name="description" content="Somesh Shukla: backend engineer, AI agent engineer and product owner. Spring Boot, microservices, Redis, Kubernetes, Spring AI, LangChain, LangGraph, RAG. Paste your job description to see the match.">
 <meta property="og:title" content="Somesh Shukla · Backend, AI agents, product">
 <meta property="og:description" content="Backends that hold up in production, AI agents that do real work, and products taken from idea to customers. Paste a job description to see the match.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="__SITE_URL__/img/somesh-share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Somesh Shukla. I build backends, AI agents and whole products.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">__JSONLD__</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,6 +141,7 @@ button { font: inherit; }
 @media (max-width: 1039px) {
   .hero canvas { -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0 60%, #000 80%); mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0 60%, #000 80%); }
 }
+.hero-id { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; } .hero-id .eyebrow { margin: 0; } .hero-id > div { min-width: 0; } .face-now { width: 104px; height: 104px; flex: none; border-radius: 26px; object-fit: cover; border: 1px solid var(--line-strong); } .me-tall { display: block; width: min(100%, 300px); height: auto; border-radius: 22px; margin-bottom: 26px; border: 1px solid var(--line-strong); } @media (max-width: 460px) { .face-now { width: 84px; height: 84px; border-radius: 22px; } }
 .hero .wrap { display: grid; gap: 44px; padding-block: 56px 56px; }
 @media (min-width: 1040px) { .hero .wrap { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); align-items: center; gap: 52px; padding-block: 48px 64px; } }
 .eyebrow { font-family: var(--f-mono); font-size: .78rem; color: var(--muted); letter-spacing: .02em; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
@@ -939,6 +941,15 @@ h1.display .sub .line > span { display: inline; }
 @media (max-width: 520px) { .month li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .hire-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
 
+.asked { max-width: 860px; border-top: 1px solid var(--line); }
+.asked details { border-bottom: 1px solid var(--line); }
+.asked summary { padding: 12px 0; box-sizing: border-box; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; align-items: center; min-height: 60px; font-weight: 600; font-size: 1.06rem; }
+.asked summary::-webkit-details-marker { display: none; }
+.asked summary::after { content: "+"; color: var(--accent); font-size: 1.5rem; font-weight: 400; flex: none; }
+.asked details[open] summary::after { content: "\2212"; }
+.asked summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.asked p { margin: 0 0 20px; max-width: 68ch; color: var(--ink-2); }
+
 /* problems I keep solving */
 .work-list { list-style: none; margin: 0; padding: 0; counter-reset: w; border-top: 1px solid var(--line); }
 .work-list li { counter-increment: w; display: grid; grid-template-columns: 2.6rem minmax(0, 15rem) minmax(0, 1fr); gap: 6px 22px; align-items: baseline; padding: 16px 0; border-bottom: 1px solid var(--line); }
@@ -1049,13 +1060,14 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
     <canvas id="net" aria-hidden="true"></canvas>
     <div class="wrap">
       <div>
+        <div class="hero-id"><img class="face-now" src="/img/somesh.jpg" alt="Somesh Shukla" width="640" height="640" fetchpriority="high"><div>
         <div class="boot" aria-hidden="true"><span class="pr">$</span><span id="boot-text">somesh --role=backend-engineer</span><span class="cur"></span></div>
         <div class="eyebrow">
           <span class="ok-code">200 OK</span><span class="sep" aria-hidden="true"></span>
           <span>Somesh Shukla</span><span class="sep" aria-hidden="true"></span>
           <span>Indore, India</span><span class="sep" aria-hidden="true"></span>
           <span data-clock>IST, UTC+5:30</span>
-        </div>
+        </div></div></div>
         <div class="lens-pick">
           <span class="lbl" id="lens-lbl">Hire me as</span>
           <div class="lens-seg" role="group" aria-labelledby="lens-lbl">
@@ -1070,13 +1082,14 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
           <span class="sub only-ai"><span class="line"><span>I put AI agents into products people actually use.</span></span></span>
           <span class="sub only-product"><span class="line"><span>I take a product from the first conversation to real users.</span></span></span>
         </h1>
-        <p class="lede only-backend">Most of my week is Java and Spring Boot on AcuNexa, a training marketplace at Saffroot, where a booking, a payment and a refund all have to agree with each other. I test it hard (671 backend tests) and deploy it myself on AWS.</p>
+        <p class="lede only-backend">My biggest backend is AcuNexa, a training marketplace I built as a freelancer for Saffroot in Java and Spring Boot, where a booking, a payment and a refund all have to agree with each other. I test it hard (671 backend tests) and deploy it myself on AWS.</p>
         <p class="lede only-ai">I have shipped LLM features into two live products: Teamvow, where five agents check daily work against real commits, and ShikshaSync, where Gemini helps students in Hindi and English. I also build n8n and Python automations that run on their own.</p>
         <p class="lede only-product">ShikshaSync is mine end to end. I picked the problem, built it, set up WhatsApp alerts for parents, and I still run it every day for a government school. It is a registered MSME.</p>
-        <div class="now"><span class="tag"><span class="dot" aria-hidden="true"></span>Now</span><span>Building AcuNexa at Saffroot Technologies and running ShikshaSync. Open to freelance and remote work. <span class="stamp">updated Dec 2026</span></span></div>
+        <div class="now"><span class="tag"><span class="dot" aria-hidden="true"></span>Now</span><span>Software Engineer at Walkover, and running ShikshaSync. Open to freelance and remote work. <span class="stamp">updated Dec 2026</span></span></div>
         <div class="ctas">
           <a class="btn btn-primary magnetic" href="#match">Match my job description <span class="arrow" aria-hidden="true">→</span></a>
           <a class="btn btn-ghost magnetic" href="#work">See the work</a>
+          <a class="btn btn-ghost magnetic" href="/build/">Get something built</a>
           <a class="spin" href="#contact" aria-label="Open for work. Go to contact" data-cursor="hire">
             <svg viewBox="0 0 120 120" aria-hidden="true"><defs><path id="spin-c" d="M60,60 m-45,0 a45,45 0 1,1 90,0 a45,45 0 1,1 -90,0"/></defs><text><textPath href="#spin-c" textLength="280" lengthAdjust="spacing">OPEN FOR WORK • LET'S BUILD • </textPath></text></svg>
             <span class="arr" aria-hidden="true">↗</span>
@@ -1313,7 +1326,7 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
             <div class="screen"><img src="/img/saffroot.jpg" alt="Saffroot Technologies home page: Great products start with great engineers" loading="lazy" width="1440" height="810"></div>
           </div>
           <div class="site-info">
-            <div class="top"><h3>Saffroot Technologies</h3><span class="role">Website redesign · 9 merged PRs</span></div>
+            <div class="top"><h3>Saffroot Technologies</h3><span class="role">Freelance website redesign · 9 merged PRs</span></div>
             <p>A new design system for the home page, header and footer, then every inner page rebuilt on it. Recruitment-first positioning, tighter copy, Magic UI components, and contact and careers forms wired to the AcuNexa backend. Plus an SEO and AI-crawlability audit.</p>
           </div>
         </article>
@@ -1361,7 +1374,7 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
             <div class="screen"><img src="/img/acunexa.jpg" alt="AcuNexa home page: One partner. Every training capability you need." loading="lazy" width="1440" height="810"></div>
           </div>
           <div class="site-info">
-            <div class="top"><h3>AcuNexa</h3><span class="role">Software Engineer · Saffroot Technologies</span></div>
+            <div class="top"><h3>AcuNexa</h3><span class="role">Freelance, for Saffroot Technologies</span></div>
             <p>The training marketplace: trainer matching, Razorpay payments, availability holds and three role-based dashboards, plus the certified-fresher hiring platform.</p>
             <span class="note">This site doesn't allow embedding, so this is a screenshot of the live page.</span>
           </div>
@@ -1549,7 +1562,7 @@ a.link-out:hover, .bio a:hover, .notes-list a:hover { background-size: 100% 1.5p
         <!-- AcuNexa -->
         <article class="case" style="--o-backend:1;--o-ai:4;--o-product:3">
           <div>
-            <div class="case-meta"><span class="path">/work/acunexa</span><span>Software Engineer · Saffroot Technologies</span><span class="live"><span class="dot" aria-hidden="true"></span>Live</span></div>
+            <div class="case-meta"><span class="path">/work/acunexa</span><span>Freelance, for Saffroot Technologies</span><span class="live"><span class="dot" aria-hidden="true"></span>Live</span></div>
             <h3>AcuNexa</h3>
             <p class="sub">A three-sided training marketplace: institutions find vetted trainers, and AcuNexa runs every deal in between.</p>
             <p class="why-lens only-backend"><span class="k">Backend</span><span>Payments, availability and permissions: the parts that must never be wrong.</span></p>
@@ -1852,7 +1865,8 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
       </div>
       <div class="about-grid">
         <div class="bio">
-          <p>I'm <strong>Somesh</strong>, a developer in Indore. I finished my B.Tech in Computer Science in 2026, and I have spent the last couple of years shipping real products: a training marketplace at Saffroot, a school platform I run myself, and a handful of client and side projects.</p>
+          <img class="me-tall" src="/img/somesh-tall.jpg" alt="Somesh Shukla in a grey blazer" width="720" height="900" loading="lazy">
+          <p>I'm <strong>Somesh</strong>, a developer in Indore. I finished my B.Tech in Computer Science in 2026, and I have spent the last couple of years shipping real products. Today I am a software engineer at Walkover. Beside that: a training marketplace for Saffroot, a school platform I run myself, and a handful of client and side projects.</p>
           <p>On AcuNexa I plan the architecture with the product manager, then build, test and ship it. On ShikshaSync I'm the founder: product, code, SEO and support.</p>
           <div>
             <p class="label">Strongest at</p>
@@ -1872,9 +1886,9 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
         </div>
         <div>
           <ol class="timeline">
-            <li class="tl current"><span class="node" aria-hidden="true"></span><div><span class="when">May 2026 – now</span><h4>Software Engineer <span>· Saffroot Technologies LLP</span></h4><p>I build AcuNexa end to end, from architecture with the product manager to deploys on AWS, and I redesigned and rebuilt saffroot.com.</p></div></li>
+            <li class="tl current"><span class="node" aria-hidden="true"></span><div><span class="when">Now</span><h4>Software Engineer <span>· Walkover</span></h4><p>Product engineering at a software company in Indore.</p></div></li>
             <li class="tl current"><span class="node" aria-hidden="true"></span><div><span class="when">Live</span><h4>Founder &amp; developer <span>· ShikshaSync.in</span></h4><p>Registered MSME. I built and run the platform a government school uses every day.</p></div></li>
-            <li class="tl"><span class="node" aria-hidden="true"></span><div><span class="when">Freelance</span><h4>Backend and AI developer <span>· client projects</span></h4><p>Dharmsetu's backend with 25% lower query latency, plus AI agents and automations for clients.</p></div></li>
+            <li class="tl"><span class="node" aria-hidden="true"></span><div><span class="when">Freelance</span><h4>Backend and AI developer <span>· client projects</span></h4><p>For Saffroot: AcuNexa end to end, from architecture with the product manager to deploys on AWS, and the new saffroot.com. Dharmsetu's backend with 25% lower query latency, plus AI agents and automations for clients.</p></div></li>
             <li class="tl"><span class="node" aria-hidden="true"></span><div><span class="when">Jun – Sep 2025</span><h4>Web Developer Intern <span>· ProtonsHub</span></h4><p>Web application features as part of a development team, including Task Flow Pro, a team task manager.</p></div></li>
             <li class="tl"><span class="node" aria-hidden="true"></span><div><span class="when">2022 – 2026</span><h4>B.Tech, Computer Science <span>· Acropolis Institute, Indore</span></h4><p>Acropolis Institute of Technology and Research.</p></div></li>
           </ol>
@@ -1923,6 +1937,14 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
         <a class="btn btn-ghost" href="#contact">Send me the role</a>
         <a class="btn btn-ghost" href="https://www.linkedin.com/in/somesh-shuklaa" target="_blank" rel="noopener">LinkedIn ↗</a>
       </div>
+    </div>
+  </section>
+
+  <!-- ================= QUESTIONS ================= -->
+  <section class="section" id="questions" aria-labelledby="questions-title" style="padding-top:20px">
+    <div class="wrap">
+      <div class="sec-head"><h2 id="questions-title">Questions people ask me</h2></div>
+      <div class="asked"><!--ASKED--></div>
     </div>
   </section>
 

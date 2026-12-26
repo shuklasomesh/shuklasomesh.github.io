@@ -39,6 +39,7 @@ ${FOR.map((x) => '- ' + x).join('\n')}
 - [Home](${U}/): what it does, with examples. Text: ${U}/home/llms.txt
 - [Open the app](${U}/orbit/): write an idea and the work starts. Needs an account.
 - [Check your website](${U}/check/): paste a link and see what keeps people and search engines out, with the fix for each. No account. Text: ${U}/check/llms.txt
+- Website check as a tool for AI assistants: a remote MCP server at https://api.aicoworkerr.si/api/mcp , no key. One read-only tool, check_website(url), returns each problem and its fix
 - [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try. Text: ${U}/hire/llms.txt
 - [Get something built](${U}/build/): describe a website, an app or an automation and get a written plan first. Text: ${U}/build/llms.txt
 - [Blog](${U}/blog/): one question answered in each article. Text: ${U}/blog/llms.txt

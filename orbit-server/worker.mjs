@@ -21,6 +21,7 @@ import { relayDoor } from './relay-places.mjs';
 import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
+import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
 import { freeRoute, tapped } from './free.mjs';
 import { toolClient } from './tools.mjs';
@@ -35,6 +36,7 @@ import { builderRoute, serveVersion, makeVersion, visitSites, wantsVisit, VERSIO
 import { workRoute, workTurn } from './work.mjs';
 import { labRoute } from './lab.mjs';
 import { squadRoute } from './squad.mjs';
+import { growRoute } from './grow.mjs';
 import { waRoute, waHook, sendBatch } from './broadcast.mjs';
 import { pageRoute, servePage, handleFromHost, pageDomain, RESERVED, PAGE_HEADERS } from './pages.mjs';
 
@@ -315,6 +317,7 @@ export default {
       /* anyone may draft a coworker, or ask for one to be built, before making an account */
       const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms), notify });
       if (hr) return send(hr.status, hr.body);
+      const mc = await mcpRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms) }); if (mc) return send(mc.status, mc.body); // another AI asks
       const so = await siteOpenRoute(agent, { p, M, json: () => readJson(req, 4 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms) }); // or have a website looked at
       if (so) return send(so.status, so.body);
 
@@ -356,7 +359,7 @@ export default {
       if (br) return send(br.status, br.body);
       const cr = await crewRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (cr) return send(cr.status, cr.body);
-      const wr = (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
+      const wr = (await growRoute(agent, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
       if (wr) return send(wr.status, wr.body);
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(ar.status, ar.body);

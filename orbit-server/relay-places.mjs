@@ -203,7 +203,10 @@ export async function webTalk(ctx, pub, M, b, ip) {
   const w = await webBot(ctx, pub); if (!w) return { status: 404, body: { error: 'This chat is closed.' } }; const chat = String(b.chat || ''); if (!/^[\w-]{20,60}$/.test(chat)) return { status: 400, body: { error: 'Reload the page.' } }; const box = `botweb:${w.bot.id}:${chat}`;
   if (M === 'GET') { const out = await ctx.repo.getSetting(w.uid, box, []); if (out.length) await ctx.repo.delSetting(w.uid, box); return { status: 200, body: { out } }; }
   if (!w.bot.on) return { status: 200, body: { text: `${w.bot.name} is switched off right now.` } }; if (await tooMany(ctx, 'botweb:' + ip, 40, 10 * 60e3)) return { status: 429, body: { error: 'Too many messages. Try again in ten minutes.' } };
-  const out = await converse(ctx, w.uid, w.bot, { place: 'web', ext: pub, chat, who: 'A visitor', text: b.text, to: { chat } }); return { status: 200, body: { text: out?.text || '' } };
+  let said = b.text, heard = ''; if (b.audio) { // spoken in the page: written down first, the recording is not kept
+    const mime = String(b.mime || '').split(';')[0]; if (!/^audio\/(webm|mp4|ogg|mpeg|wav)$/.test(mime) || typeof b.audio !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(b.audio)) return { status: 400, body: { error: 'That recording could not be read.' } };
+    try { heard = String((await transcribeVoice(ctx.cfg, { bytes: Buffer.from(b.audio, 'base64'), mime })).text || '').trim().slice(0, 2000); } catch (e) { ctx.log?.('web voice: ' + e.message); return { status: 503, body: { error: 'I cannot listen right now. Please type it.' } }; } if (!heard) return { status: 200, body: { text: 'Sorry, I did not catch that.' } }; said = heard; }
+  const out = await converse(ctx, w.uid, w.bot, { place: 'web', ext: pub, chat, who: 'A visitor', text: said, to: { chat } }); return { status: 200, body: { text: out?.text || '', ...(heard ? { heard } : {}) } };
 }
 
 /* ================= the same for every place ================= */

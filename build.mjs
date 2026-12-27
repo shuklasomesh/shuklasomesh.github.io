@@ -210,7 +210,7 @@ const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8')
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
 home = home.replace('__JSONLD__', () => JSON.stringify(homeGraph(true)).replace(/</g, '\\u003c')).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('<!--ASKED-->', () => facts.asked.map((f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ')).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
-write('somesh/details/index.html', withPhoto(home)); write('somesh/index.html', someshPage(cfg, [homeGraph(true)], { posts: published, profiles: liveProfiles, asked: [...facts.asked, ...facts.faq] }));
+write('somesh/details/index.html', withPhoto(home)); write('somesh/index.html', someshPage(cfg, withPhoto(home), { posts: published, asked: [...facts.asked, ...facts.faq] }));
 
 /* ---------- Orbit: the product home at / ---------- */
 const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));

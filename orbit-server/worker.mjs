@@ -95,10 +95,11 @@ const checkPassword = async (secret, pw, stored) => { const [kind, salt, h] = St
    anything else (images, blog, feeds) to the same path on that site. */
 async function proxyPage(base, path, search) {
   const b = new URL(base);
-  const target = path === '/' ? b.href : b.origin + path + (search || '');
-  const r = await fetch(target, { redirect: 'manual', cf: { cacheTtl: 300 } });
+  const target = path === '/' ? b.href : /^\/details\/?$/.test(path) ? b.href + 'details/' : b.origin + path + (search || '');
+  const r = await fetch(target, { redirect: 'manual', cf: { cacheTtl: 60 } });
   const h = new Headers();
   for (const k of ['content-type', 'cache-control', 'last-modified', 'etag']) { const v = r.headers.get(k); if (v) h.set(k, v); }
+  if (/html/.test(h.get('content-type') || '')) h.set('cache-control', 'public, max-age=60, must-revalidate'); // a new version of the page must show at once, not after hours
   const loc = r.headers.get('location');
   if (loc) { const l = new URL(loc, target); h.set('location', l.origin === b.origin ? l.pathname + l.search : l.href); }
   h.set('x-content-type-options', 'nosniff');

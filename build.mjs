@@ -210,7 +210,7 @@ const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8')
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
 home = home.replace('__JSONLD__', () => JSON.stringify(homeGraph(true)).replace(/</g, '\\u003c')).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('<!--ASKED-->', () => facts.asked.map((f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ')).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
-write('somesh/details/index.html', withPhoto(home)); write('somesh/index.html', someshPage(cfg, [homeGraph(false)]));
+write('somesh/details/index.html', withPhoto(home)); write('somesh/index.html', someshPage(cfg, [homeGraph(true)], { posts: published, profiles: liveProfiles, asked: [...facts.asked, ...facts.faq] }));
 
 /* ---------- Orbit: the product home at / ---------- */
 const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));
@@ -290,7 +290,7 @@ ${facts.availability}
 - [aicoworkerr](${U}/): the product he builds and runs. Write an idea in one line and coworkers start on it; you approve what leaves. Details: ${U}/llms.txt
 - [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try.
 - [Get something built](${U}/build/): Somesh builds AI agents, automations and web apps to order; describe the work and get a written plan first.
-- [Portfolio](${U}/somesh/): three live products, one story, what he can do and how to reach him.
+- [Portfolio](${U}/somesh/): how he builds, improves and sells AI products, with live work, articles and every profile.
 - [Every project in detail](${U}/somesh/details/): backend, AI and product views, a job-description matcher and a profile assistant.
 ${FIT.map((f) => `- [${f.name}](${U}/fit/${f.slug}/): what Somesh has built that fits this role, with links to open.`).join('\n')}
 - [Full profile for LLMs](${U}/somesh/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.

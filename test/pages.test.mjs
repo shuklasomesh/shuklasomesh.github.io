@@ -38,3 +38,8 @@ test('a page for each kind of work: the addresses the mails carry exist, and not
 test('every article ends with what there is for its reader', () => {
   for (const d of fs.readdirSync('_site/blog', { withFileTypes: true }).filter((x) => x.isDirectory())) { const h = fs.readFileSync(`_site/blog/${d.name}/index.html`, 'utf8'); assert.match(h, /class="endc"|href="\/hire\/">Or hire an AI coworker/, d.name); }
 });
+test('the portfolio: every live profile is there, every part can be read without scripts, and its links open', () => {
+  const h = fs.readFileSync('_site/somesh/index.html', 'utf8'), t = pageText(h, 'https://aicoworkerr.si/somesh/'); for (const p of JSON.parse(fs.readFileSync('site/profiles.json', 'utf8')).filter((x) => x.url)) assert.ok(h.includes(p.url.replace(/&/g, '&amp;')), p.name);
+  for (const w of ['Walkover', 'Teamvow', 'Automation Galaxy', 'AcuNexa', 'saffroot.com', 'Voice agents', '24 hours', 'Keep it with a person', 'Get found']) assert.ok(t.includes(w), w); assert.doesNotMatch(t, /—|₹|\b(expert|passionate|world-class|guarantee)\b/i); assert.ok(!/role="tabpanel"[^>]* hidden/.test(h));
+  for (const m of h.matchAll(/href="(\/[^"#?]*)/g)) if (!m[1].endsWith('.xml')) assert.ok(fs.existsSync(path.join('_site', m[1])), m[1]); for (const m of h.matchAll(/href="#([\w-]+)"/g)) assert.ok(h.includes(`id="${m[1]}"`), m[1]);
+});

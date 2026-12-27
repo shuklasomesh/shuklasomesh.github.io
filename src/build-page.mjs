@@ -54,6 +54,7 @@ export function buildPage(cfg) {
 </div></main><script type="module">
 for (const x of document.querySelectorAll('[data-start]')) x.onclick = () => { const t = document.querySelector('#req [name=job]'); if (!t) return; if (!t.value.trim() || [...document.querySelectorAll('[data-start]')].some((y) => y.dataset.start.trim() === t.value.trim())) t.value = x.dataset.start; t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); };
 const f = document.querySelector('#req'), err = f.querySelector('.err'), b = f.querySelector('button');
+try { const j = sessionStorage.getItem('job'); if (j && !f.elements.job.value) { f.elements.job.value = j.slice(0, 1500); sessionStorage.removeItem('job'); f.scrollIntoView({ block: 'start' }); f.elements.name.focus({ preventScroll: true }); } } catch {}
 f.onsubmit = async (e) => {
   e.preventDefault(); err.textContent = ''; const v = Object.fromEntries(new FormData(f)); const miss = !v.job.trim() ? 'job' : !v.name.trim() ? 'name' : !v.contact.trim() ? 'contact' : '';
   if (miss) { err.textContent = { job: 'Say what you need, even one line.', name: 'Add your name.', contact: 'Add an email or phone number, so I can answer.' }[miss]; return f.elements[miss].focus(); }

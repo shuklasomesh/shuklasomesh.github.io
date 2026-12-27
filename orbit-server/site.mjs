@@ -12,7 +12,7 @@ import { TOPICS, realLinks } from './topics.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const HOUR = 3600e3, DAY = 864e5, WEEK = 7 * DAY; export const MAX_SITES = 3, ORDER = ['read', 'patch', 'writer', 'radar', 'mingle'];
+const HOUR = 3600e3, DAY = 864e5, WEEK = 7 * DAY; const HOME_EVERY = 3 * DAY, MAX_UNREAD = 3; /* our own blog: an article every three days, never more than three unread */ export const MAX_SITES = 3, ORDER = ['read', 'patch', 'writer', 'radar', 'mingle'];
 const within = (ms, p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('too slow'), { status: 503 })), ms); })]).finally(() => clearTimeout(t)); };
 
 /* ---------------- what the website says to a stranger ---------------- */
@@ -97,7 +97,13 @@ async function startHome(ctx, uid, now) {
 async function writeHome(ctx, uid, s, now = new Date()) {
   const { repo, cfg } = ctx, used = s.wrote || [], base = homeUrl(cfg); const { bestPain, ready, writeBlog } = await import('./agent.mjs'); const { lineUpArticle, may } = await import('./free.mjs');
   const alone = async (item) => { if (!((await may(repo, uid, 'publish')) && (await ready(ctx, uid)))) return 'An article is ready. Read it and publish it. With Hands-free on, the next ones go out by themselves.'; const q = await lineUpArticle(ctx, uid, item, now); return q?.held ? `Not sent by itself: ${q.held}` : 'An article goes out by itself soon. You can still stop it.'; };
-  const last = used.at(-1) && (await repo.get(uid, used.at(-1).item)); if (last?.blog && last.blog.status !== 'published') return { state: 'done', n: used.length, held: true, note: await alone(last) }; // one at a time, and the switch may have been turned on since
+  const { queue } = await import('./free.mjs'), line_ = await queue(repo, uid), unread = [];
+  for (const u of used.slice(-8)) { const it = await repo.get(uid, u.item); if (it?.blog && it.blog.status !== 'published') unread.push(it); }
+  const last = unread.at(-1); if (last) { // the switch may have been turned on since. An article that is held or was stopped waits for its reader, and does not keep the next one from being written
+    const q = line_.find((x) => x.key === 'publish:' + last.id); if (q?.state === 'waiting') return { state: 'done', n: used.length, held: true, note: 'An article goes out by itself soon. You can still stop it.' };
+    const note = q ? 'An article waits for you.' : await alone(last); if (/goes out/.test(note)) return { state: 'done', n: used.length, held: true, note };
+    if (unread.length >= MAX_UNREAD || now - Date.parse(last.blog.drafted_at || last.created_at || 0) < HOME_EVERY) return { state: 'done', n: used.length, held: true, note };
+  }
   // what we may say about ourselves is what the site itself says, so an article can never claim more
   const r = await (cfg.fetchImpl || fetch)(base + '/llms.txt', { signal: AbortSignal.timeout(12_000) }); if (!r.ok) throw fail(502, 'Our own llms.txt did not open.'); const site = (await r.text()).slice(0, 14_000), known = [...site.matchAll(/https?:\/\/[^\s)]+\/blog\/[\w-]+\//g)].map((m) => m[0]);
   const t = [...(await repo.getSetting(uid, 'asked_topics', [])), ...TOPICS].find((x) => !used.some((u) => u.ask === x.ask)); // what people asked us twice comes first
@@ -169,6 +175,7 @@ export async function siteTick(ctx, uid, now, notify) {
       if (n.gone.length || n.fresh.length || s.trouble) { const t = s.trouble ? `${s.host} did not open` : n.fresh.length ? `${s.host}: ${n.fresh[0].title}` : `${s.host}: ${n.gone.length} ${n.gone.length === 1 ? 'thing is' : 'things are'} repaired`; await notify(ctx, uid, { title: t, body: s.trouble ? s.trouble.text : n.fresh.length ? n.fresh[0].saw : n.gone.map((x) => x.title).join('\n'), url: '/orbit/#site', tag: 'site' }).catch(() => {}); } return 'site:looked';
     }
     if (s.team.patch?.state === 'connect' && (await git(ctx, uid))) { s.team.patch = { state: 'waiting' }; await save(repo, uid, s); }
+    if (s.team.writer?.state === 'done' && now - Date.parse(s.team.writer.at || 0) >= HOME_EVERY && (await isHome(ctx, uid, s))) { s.team.writer = { n: s.team.writer.n, state: 'waiting' }; await save(repo, uid, s); }
     if (hasAI(ctx.cfg) && nextUp(s, now)) { await goOn(ctx, uid, s.id, now); return 'site:step'; }
   } return '';
 }

@@ -1,7 +1,10 @@
 // aicoworkerr is its own first customer: its website is looked after the way any other website here is.
-// What Writer answers next on the blog, one a week. Each is one question people type, and each is something the app can do today.
+// What Writer answers next on the blog, one every three days. Each is one question people type, and each is something the app can do today.
 // `page` is the one page of ours that fits; `not` is what another article already covers.
 export const TOPICS = [
+  { ask: 'where can i use ai in my small business', title: 'Where AI helps in a small business, and where a person should stay', page: '/build/', not: 'who is accountable for AI work, and approval steps' },
+  { ask: 'ai voice agent for small business what can it do', title: 'What a voice agent can take over in a small business, and what it should hand to you', page: '/build/', not: 'setting up a website chat with voice. Say plainly that our own chat with a voice works on websites and that we do not offer phone calls yet' },
+  { ask: 'automation or ai agent which one do i need', title: 'Automation or AI agent? A two-minute way to choose', page: '/build/', not: 'approval gates for agents' },
   { ask: 'website works without www but not with www', title: 'Your website opens without www but not with it? The five-minute fix', page: '/check/', not: 'why a website has no visitors in general' },
   { ask: 'whatsapp link preview not showing image', title: 'Your link shows no picture on WhatsApp? Find the cause and fix it', page: '/check/', not: 'why a website has no visitors in general' },
   { ask: 'how to know if my idea is worth building', title: 'Is your idea worth building? Find out from five people before you build', page: '/orbit/', not: 'how to choose between many ideas' },

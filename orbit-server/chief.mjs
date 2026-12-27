@@ -10,6 +10,7 @@ import { sentToday } from './outreach.mjs';
 import { isConnected } from './connect.mjs';
 import { forumAfter, forumBye, forumCheck, forumOf, forumReply, forumStart, forumsOn } from './forum.mjs';
 import { latest } from './news.mjs';
+import { gapAct, gapsOf, readGaps, shown } from './gaps.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status }); const MIN = 60_000, DAY = 864e5;
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -160,10 +161,10 @@ export async function today(ctx, uid, now = new Date()) {
   return { day, plan, works, queue: { left, press: press.length, own: of('own').length, yes: of('yes').length, done: of('done').length, closed: of('closed').length, mail: of('mail').length }, mail_limit: mail.per_day };
 }
 export async function whole(ctx, uid, now = new Date()) {
-  const { repo } = ctx; const [t, q, items, news, log, forums] = await Promise.all([today(ctx, uid, now), queueOf(repo, uid), repo.list(uid), repo.getSetting(uid, 'chief_news', null), orders(repo, uid), forumsOn(ctx, uid)]); const byId = new Map(items.map((i) => [i.id, i]));
+  const { repo } = ctx; const [t, q, items, news, log, forums, gaps] = await Promise.all([today(ctx, uid, now), queueOf(repo, uid), repo.list(uid), repo.getSetting(uid, 'chief_news', null), orders(repo, uid), forumsOn(ctx, uid), gapsOf(repo, uid)]); const byId = new Map(items.map((i) => [i.id, i]));
   const row = ([id, x]) => { const i = byId.get(id); if (!i) return null; const r = i.enrich?.radar || {}; return { id, s: x.s, why: x.why, title: line(i.title || i.text, 160), where: whereOf(i), url: x.url || i.url, money: line(r.budget, 60), words: x.words || '', think: x.s === 'own' ? line(r.how_i_would_solve, 500) : '', bad: x.bad || '', door: door(i), at: x.done_at || r.posted || x.at, answered: !!x.answered, build: r.ask === 'build' }; };
   const rows = Object.entries(q).map(row).filter(Boolean), pick = (...s) => rows.filter((x) => s.includes(x.s)).sort((a, b) => b.build - a.build || String(b.at).localeCompare(String(a.at)));
-  return { ...t, news, orders: log.slice(0, 25), finds: { press: pick('press', 'unsure', 'sending'), own: pick('own'), yes: pick('yes'), done: pick('done').slice(0, 40), closed: pick('closed').slice(0, 60) }, forums };
+  return { ...t, news, orders: log.slice(0, 25), finds: { press: pick('press', 'unsure', 'sending'), own: pick('own'), yes: pick('yes'), done: pick('done').slice(0, 40), closed: pick('closed').slice(0, 60) }, forums, gaps: shown(gaps) };
 }
 
 /* ---------------- the clock: one thing at a time ---------------- */
@@ -174,6 +175,7 @@ export async function chiefTick(ctx, uid, { now, day, hm }, notify) {
   if (now - Date.parse(st.sorted || 0) >= 9 * MIN) { await mark(repo, uid, { sorted: now.toISOString() }); const r = await sort(ctx, uid, now); if (r.did) return 'chief:sorted=' + r.did; }
   if (hm >= '08:00' && now - Date.parse(st.jobbed || 0) >= 30 * MIN) { await mark(repo, uid, { jobbed: now.toISOString() }); const r = await jobs(ctx, uid, now, day); if (r) return r; }
   if (now - Date.parse(st.listened || 0) >= 6 * 3600e3) { await mark(repo, uid, { listened: now.toISOString() }); const q = await queueOf(repo, uid); for (const [id, x] of Object.entries(q).filter(([, x]) => x.s === 'done' && x.n && !x.answered && now - Date.parse(x.done_at) < 21 * DAY).slice(0, 8)) if (await forumAfter(ctx, x.url, x.n).catch(() => false)) { await put(repo, uid, { [id]: { ...x, answered: now.toISOString() } }); await notify(ctx, uid, { title: `An answer on ${x.place}`, body: 'Somebody wrote after you.', url: '/orbit/#chief', tag: 'chief-' + id }); } }
+  const gap = hm < '20:00' && await once('gaps_day', '09:10', async () => { const n = await readGaps(ctx, uid); if (n) await order(repo, uid, 'You', `${n} new thing${n > 1 ? 's' : ''} to work on, so the next job or client is not lost`, '/orbit/#chief', now); return n ? 'chief:gaps' : ''; }); if (gap) return gap;
   return once('eve_day', '20:30', async () => { const t = await today(ctx, uid, now), n = (k) => t.plan.find((x) => x.key === k); await notify(ctx, uid, { title: 'What came of the day', body: `${n('mails').done} mails, ${n('comments').done} answers, ${n('post').done ? 'the post is out' : 'no post went out'}. ${t.queue.press ? `${t.queue.press} answers still wait for you.` : 'Nothing waits for you.'}`, url: '/orbit/#chief', tag: 'chief-eve' }); return 'chief:evening'; });
 }
 
@@ -184,6 +186,8 @@ export async function chiefRoute(ctx, { p, M, uid, json }) {
     if (f && M === 'DELETE') { await forumBye(ctx, uid, f[1]); return ok(await whole(ctx, uid)); } if (M !== 'POST') return null; if (f) return ok(f[2] ? await forumCheck(ctx, uid, f[1]) : await forumStart(ctx, uid, f[1]));
     if (p === '/api/chief/sort') { await limited(); const r = await sort(ctx, uid); return ok({ ...(await whole(ctx, uid)), ...r, left: r.left }); }
     if (p === '/api/chief/news') { await limited(); await readNews(ctx, uid); return ok(await whole(ctx, uid)); }
+    if (p === '/api/chief/gaps') { await limited(); const found = await readGaps(ctx, uid); return ok({ ...(await whole(ctx, uid)), found }); }
+    if (p === '/api/chief/gap') { await gapAct(ctx, uid, await json()); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/find') { await decide(ctx, uid, await json()); return ok(await whole(ctx, uid)); } return { status: 404, body: { error: 'not found' } };
   } catch (e) { if (e.status) return { status: e.status, body: { error: e.message } }; ctx.log?.('chief: ' + e.message); const x = explainAIError(e); return { status: x.status, body: { error: x.error } }; }
 }

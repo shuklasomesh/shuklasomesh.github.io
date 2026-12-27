@@ -156,9 +156,10 @@ export async function googleSearch(ctx, uid, q, n = 8) {
 /* A plain-text email as Gmail's base64url "raw" message. */
 const mimeWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + btoa(String.fromCharCode(...te.encode(s))) + '?=');
 const oneLine = (s) => String(s || '').replace(/[\r\n]/g, ' ').trim();
-function rawMessage({ to = '', subject = '', body = '', inReplyTo = '' }) {
-  const head = [to && `To: ${oneLine(to)}`, `Subject: ${mimeWord(oneLine(subject))}`, inReplyTo && `In-Reply-To: ${oneLine(inReplyTo)}`, inReplyTo && `References: ${oneLine(inReplyTo)}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit'].filter(Boolean).join('\r\n');
-  return b64u(te.encode(head + '\r\n\r\n' + String(body).replace(/\r?\n/g, '\r\n')));
+function rawMessage({ to = '', subject = '', body = '', inReplyTo = '', file = null }) {
+  const cut = 'aic' + crypto.randomUUID().replace(/-/g, ''), b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s).replace(/.{76}/g, '$&\r\n'); };
+  const head = [to && `To: ${oneLine(to)}`, `Subject: ${mimeWord(oneLine(subject))}`, inReplyTo && `In-Reply-To: ${oneLine(inReplyTo)}`, inReplyTo && `References: ${oneLine(inReplyTo)}`, 'MIME-Version: 1.0', file && `Content-Type: multipart/mixed; boundary="${cut}"\r\n\r\n--${cut}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: 8bit'].filter(Boolean).join('\r\n');
+  return b64u(te.encode(head + '\r\n\r\n' + String(body).replace(/\r?\n/g, '\r\n') + (file ? `\r\n--${cut}\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="${oneLine(file.name).replace(/[^\w.-]/g, '')}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(file.bytes)}\r\n--${cut}--\r\n` : '')));
 }
 
 /* A draft in the owner's Gmail. Never sent. */
@@ -173,9 +174,9 @@ export async function canSend(ctx, uid) {
   return holds(await ctx.repo.getSetting(uid, 'google', null), SEND_SCOPE);
 }
 /* Sends one email that the owner approved. A reply goes into the same thread. */
-export async function googleSend(ctx, uid, { to, subject, body, threadId = '', inReplyTo = '' }) {
+export async function googleSend(ctx, uid, { to, subject, body, threadId = '', inReplyTo = '', file = null }) {
   if (!(await canSend(ctx, uid))) throw fail(409, 'Connect Gmail again to allow sending (More → Your accounts). Until then, use Save to drafts.');
-  const m = await gmailApi(ctx, uid, 'messages/send', { method: 'POST', body: JSON.stringify({ raw: rawMessage({ to, subject, body, inReplyTo }), ...(threadId ? { threadId } : {}) }) });
+  const m = await gmailApi(ctx, uid, 'messages/send', { method: 'POST', body: JSON.stringify({ raw: rawMessage({ to, subject, body, inReplyTo, file }), ...(threadId ? { threadId } : {}) }) });
   let messageId = '';
   if (await googleReads(ctx, uid)) try { const full = await gmailApi(ctx, uid, `messages/${m.id}?format=metadata&metadataHeaders=Message-ID`); messageId = (full.payload?.headers || []).find((h) => /^message-id$/i.test(h.name))?.value || ''; } catch { /* threading by threadId still works */ }
   return { id: m.id, threadId: m.threadId, messageId };

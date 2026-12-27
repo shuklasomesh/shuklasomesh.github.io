@@ -1,10 +1,10 @@
 // People worth writing to: found, written, checked, sent only after a yes, reminded once, answered. Stand-ins for the AI, Gmail and every website.
 import { test, before, after, beforeEach } from 'node:test'; import assert from 'node:assert/strict';
-import { add, act, all, answer, approve, asked, bring, deskOf, fromDesk, normUrl, postOnly, cleanSettings, mailroomRoute, connectTick, faults, findEmployers, lookAtNext, mailsIn, siteMail, ROLES, TESTS_AI, whole, write } from '../mailroom.mjs';
+import { add, act, all, answer, approve, asked, bring, deskOf, fromDesk, normUrl, postOnly, cleanSettings, mailroomRoute, connectTick, faults, findEmployers, lookAtNext, mailsIn, siteMail, ROLES, TESTS_AI, wantsResume, whole, write } from '../mailroom.mjs';
 
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } }); const realFetch = globalThis.fetch;
 const FIT = ROLES.fde.page; const B64 = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-const BODY = `Hi Asha,\n\nYour post says the agent must hand over to a person when it is unsure. That is the part I like most.\n\nIn Teamvow one agent does nothing but check the others against real commits, tasks and meetings. A government school uses the platform I built, down to the fingerprint machine at its gate.\n\nBoth are here: ${FIT}\n\nWho decides today when the agent should stop?`;
+const BODY = `Hi Asha,\n\nYour post says the agent must hand over to a person when it is unsure. That is the part I like most.\n\nIn Teamvow one agent does nothing but check the others against real commits, tasks and meetings. A government school uses ShikshaSync (shikshasync.in), which I built, down to the fingerprint machine at its gate.\n\nBoth are here: ${FIT}\n\nWho decides today when the agent should stop?`;
 let mem, net, ctx, told; const uid = 1; const NOW = new Date('2026-12-28T05:00:00Z'); // Monday, 10:30 in India
 const plus = (min) => new Date(+NOW + min * 60_000); const only = async () => (await all(ctx.repo, uid))[0];
 const POST = 'Acme | AI agent engineer | REMOTE worldwide | We build AI agents for shops. Write to jobs [at] acme [dot] dev with a link to your work.';
@@ -118,6 +118,21 @@ test('a LinkedIn message can be brought in once, without an address', async () =
   const one = { company: 'Asha K', url: 'https://www.linkedin.com/posts/asha-1', message: 'Hello Asha.' }; assert.equal((await bring(ctx, uid, [one])).n, 1); const x = (await all(ctx.repo, uid)).find((y) => y.company === 'Asha K'); assert.equal(x.place, 'LinkedIn'); assert.equal(x.email, '');
   await bring(ctx, uid, [one]); assert.equal((await all(ctx.repo, uid)).filter((y) => y.company === 'Asha K').length, 1); assert.equal((await bring(ctx, uid, [{ company: 'Nobody', message: 'Hi' }])).n, 0);
 });
+test('a job that asks for a resume gets one, made for it, and the mail that goes out carries that PDF', async () => {
+  const kept = new Map(); Object.assign(ctx.repo, { getResume: async () => null, addVersion: async (_, v) => { kept.set(v.id, structuredClone(v)); return v; }, getVersion: async (_, id) => structuredClone(kept.get(id)) || null });
+  mem.set('mailroom', { on: false }); net.posts[0].text = POST + ' Please send your resume.'; net.judge = { asks: 'your resume' }; net.words = [{ body: BODY + ' My resume is attached.' }, { body: BODY + ' My resume is attached.' }]; let x = await ready(); assert.match(x.resume, /^v[0-9a-f]{12}$/); assert.ok(net.ai.some((a) => /"resume_attached":true/.test(a.q)));
+  const see = await mailroomRoute(ctx, { p: '/api/people/p/' + x.id + '/resume', M: 'POST', uid, json: async () => ({}) }); assert.equal(see.body.name, 'Somesh-Shukla-Resume.pdf'); assert.match(atob(see.body.pdf_base64), /^%PDF-1\.4[\s\S]*Walkover[\s\S]*%%EOF/);
+  await approve(ctx, uid, [{ id: x.id, at: x.mail.at }]); await connectTick(ctx, uid, NOW); assert.equal(net.sent.length, 1); const raw = net.sent[0].raw; assert.match(raw, /multipart\/mixed; boundary="(aic[0-9a-f]+)"[\s\S]*text\/plain[\s\S]*My resume is attached[\s\S]*application\/pdf[\s\S]*filename="Somesh-Shukla-Resume\.pdf"/);
+  const pdf = raw.split('Content-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--aic')[0].replace(/\s/g, ''); assert.equal(pdf, see.body.pdf_base64, 'what was seen is what goes');
+});
+test('no resume where the post wants no attachments; adding one asks for a new yes; brought edits may not invent', async () => {
+  const kept = new Map(); Object.assign(ctx.repo, { getResume: async () => null, addVersion: async (_, v) => { kept.set(v.id, structuredClone(v)); return v; }, getVersion: async (_, id) => structuredClone(kept.get(id)) || null });
+  assert.equal(wantsResume({ group: 'employer', email: 'a@b.co', says: 'Send your CV as a link, no other attachments please' }), false); assert.equal(wantsResume({ group: 'client', email: 'a@b.co', says: 'resume' }), false);
+  const m = { group: 'employer', company: 'Acme', title: 'Engineer', email: 'jobs@acme.dev', subject: 'Engineer', body: 'Hi, my resume is attached.', resume: { headline: 'Backend Engineer with 900 clients', summary: '', skills: [{ label: 'Backend', items: 'Spring Boot, Cobol' }], experience: [], project_order: [], projects: [] } };
+  const r = await bring(ctx, uid, [m]); assert.equal(r.n, 1); assert.ok(r.left.some((l) => /Cobol/.test(l)) && r.left.some((l) => /Headline/.test(l))); let x = await only(); assert.doesNotMatch(JSON.stringify(kept.get(x.resume).data), /Cobol|900/);
+  await approve(ctx, uid, [{ id: x.id, at: x.mail.at }]); await act(ctx, uid, x.id, { act: 'resume', on: false }); x = await only(); assert.equal(x.state, 'ready'); assert.equal(x.resume, '');
+});
+test('the school platform is named with its address', () => { const f = (body) => faults({ subject: 's', body: 'word '.repeat(40) + body, reminder: '' }, { group: 'employer', role: 'fde', url: '', says: '' }).some((p) => /shikshasync\.in/.test(p)); assert.ok(f('A government school runs on my platform.')); assert.ok(!f('ShikshaSync (shikshasync.in), a school platform.')); });
 test('a reference the post asks for must be in the mail', () => {
   const m = { subject: 'Engineer', body: 'word '.repeat(60) + FIT, reminder: '' }, x = { group: 'employer', role: 'fde', email: 'a@b.dev', url: '', says: 'send your CV to a@b.dev, quoting A01-IN. Thanks' };
   assert.ok(faults(m, x).some((f) => /A01-IN/.test(f))); assert.ok(!faults({ ...m, subject: 'Engineer, A01-IN' }, x).some((f) => /A01-IN/.test(f)));

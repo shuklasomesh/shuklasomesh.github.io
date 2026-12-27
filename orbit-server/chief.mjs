@@ -55,6 +55,10 @@ async function openBids(cfg, urls) { // Freelancer.com says in public whether a 
   try { const r = await (cfg.fetchImpl || fetch)('https://www.freelancer.com/api/projects/0.1/projects/?' + list.map(([, s]) => 'seo_urls[]=' + encodeURIComponent(s)).join('&'), { signal: AbortSignal.timeout(12_000), headers: { accept: 'application/json', 'user-agent': 'aicoworkerr/1.0 (+https://aicoworkerr.si)' } }); if (!r.ok) return {};
     const got = Object.fromEntries(((await r.json()).result?.projects || []).map((p) => [p.seo_url, { open: p.status === 'active', bids: Number(p.bid_stats?.bid_count) || 0 }])); return Object.fromEntries(list.map(([u, s]) => [u, got[s]])); } catch { return {}; }
 }
+const CROWD = 40; // a new profile is not read behind forty others
+async function room(cfg, url) { // how far a conversation in a forum is: Discourse says it in public
+  try { const r = await (cfg.fetchImpl || fetch)(url.replace(/[?#].*$/, '').replace(/\/$/, '') + '.json', { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } }); if (!r.ok) return null; const t = await r.json(); return { closed: !!t.closed, solved: !!t.accepted_answer, replies: Math.max(0, (Number(t.posts_count) || 1) - 1) }; } catch { return null; }
+}
 const finds = async (repo, uid) => (await repo.list(uid)).filter((i) => i.enrich?.radar && /^https?:/.test(i.url || '') && !gone(i));
 
 /* one round: what a rule can decide is decided at once, the next eight are read and answered. `left` says how many still wait. */
@@ -64,9 +68,11 @@ export async function sort(ctx, uid, now = new Date()) {
   const old = (i) => now - Date.parse(i.enrich.radar.posted || i.created_at || 0);
   for (const i of wait.sort((a, b) => old(a) - old(b))) {
     const r = i.enrich.radar, w = whereOf(i); if (pressed.has(i.id)) close(i, 'You dealt with this one already.'); else if (mailed.has(normUrl(i.url))) close(i, 'They get a mail from Chief.', 'mail'); else if (r.relevant === false) close(i, 'Not your work.'); else if (!(old(i) < 30 * DAY)) close(i, 'Older than a month.');
+    else if (!r.ask && /discuss/i.test(w)) close(i, 'An article. Nobody in it asks for work or help.'); else if (r.ask !== 'build' && !OWN.test(w) && old(i) > 10 * DAY) close(i, 'The conversation is over: nobody reads a late answer.');
     else if (OWN.test(w)) { if (old(i) > 10 * DAY || own >= 5) close(i, old(i) > 10 * DAY ? 'The conversation is over: nobody reads a late answer.' : 'Five of these are enough. You write them yourself.'); else { own++; set[i.id] = { s: 'own', why: 'This place takes no words written by AI.', at }; } } else read.push(i);
   }
-  const bids = await openBids(cfg, read.filter((i) => /freelancer\.com/.test(i.url)).map((i) => i.url)); for (const i of [...read]) if (bids[i.url] && !bids[i.url].open) { close(i, 'It takes no more bids.'); read.splice(read.indexOf(i), 1); }
+  const bids = await openBids(cfg, read.filter((i) => /freelancer\.com/.test(i.url)).map((i) => i.url)); for (const i of [...read]) if (bids[i.url] && !bids[i.url].open) { close(i, 'It takes no more bids.'); read.splice(read.indexOf(i), 1); } else if (bids[i.url]?.bids > CROWD) { close(i, `${bids[i.url].bids} people have already made an offer.`); read.splice(read.indexOf(i), 1); }
+  const rooms = await Promise.all(read.filter((i) => forumOf(i.url)).slice(0, 25).map(async (i) => [i, await room(cfg, i.url)])); for (const [i, t] of rooms) if (t) { const why = t.closed && !JOBROOM.test(whereOf(i)) ? 'The conversation is closed.' : t.solved ? 'Already solved.' : i.enrich.radar.ask !== 'build' && t.replies >= 4 ? `${t.replies} people have already answered.` : ''; if (why) { close(i, why); read.splice(read.indexOf(i), 1); } }
   const now8 = read.slice(0, 8); let asked = 0;
   if (now8.length) {
     if (!hasAI(cfg)) throw fail(501, 'This needs the AI switched on.'); await put(repo, uid, set); for (const k of Object.keys(set)) delete set[k]; const facts = factsOf(await mailSettings(repo, uid));

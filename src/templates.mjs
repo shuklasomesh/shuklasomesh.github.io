@@ -88,7 +88,7 @@ var bar=document.querySelector('.progress');if(bar){var t=false;addEventListener
 
 const header = () => `<header class="top"><div class="wrap">
 <a class="brand" href="/somesh/" aria-label="Somesh Shukla, portfolio"><span class="mark">ss_</span>Somesh Shukla</a>
-<nav aria-label="Site"><a href="/somesh/#work">Work</a><a href="/somesh/writing/">Writing</a><a href="/somesh/#find">Find me</a><a href="/somesh/#contact">Contact</a><a href="/">aicoworkerr</a></nav>
+<nav aria-label="Site"><a href="/somesh/#work">Work</a><a href="/somesh/writing/">Writing</a><a href="/somesh/#contact">Contact</a><a href="/">aicoworkerr</a></nav>
 <button class="tbtn" id="theme" type="button" aria-label="Switch light or dark theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
 </div></header>`;
 
@@ -147,7 +147,7 @@ export function postPage(cfg, p, ctx) {
 <div class="meta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.date}">${fmtDate(p.date)}</time>${p.updated ? `<span>Updated <time datetime="${p.updated}">${fmtDate(p.updated)}</time></span>` : ''}<span>${p.minutes} min read</span>${p.tags.length ? `<span>${p.tags.map(esc).join(' · ')}</span>` : ''}</div>
 ${toc}
 <div class="prose">${p.html}</div>
-<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/#match">Match my job description →</a><a class="btn b" href="/build/">Tell me what you need</a><a class="btn b" href="/hire/">Or hire an AI coworker for it</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
+<section class="cta" aria-labelledby="cta-t"><h2 id="cta-t">Need this built?</h2><p>I build backends, AI agents and products like the ones in this article. Paste your job description to see exactly where I fit, or email me.</p><div class="row"><a class="btn a" href="/somesh/details/#match">Match my job description →</a><a class="btn b" href="/build/">Tell me what you need</a><a class="btn b" href="/hire/">Or hire an AI coworker for it</a><a class="btn b" href="mailto:${esc(cfg.email)}?subject=${encodeURIComponent('Re: ' + p.title)}">Email me</a></div></section>
 ${related}
 </div></article></main>`;
   const url = cfg.url + '/blog/' + p.slug + '/';

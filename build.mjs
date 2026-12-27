@@ -22,6 +22,7 @@ import * as T from './src/templates.mjs';
 import * as B from './src/brand.mjs';
 import { buildPage } from './src/build-page.mjs';
 import { FIT, fitPage } from './src/fit-pages.mjs';
+import { someshPage } from './src/somesh-page.mjs';
 import { checkPage } from './src/check-page.mjs';
 import { privacyPage, termsPage } from './src/legal.mjs';
 import { pageLlms, postLlms, productLlms } from './src/llms.mjs';
@@ -173,8 +174,8 @@ function renderProfiles() {
 const PHOTO = ['somesh.jpg', 'somesh-tall.jpg', 'somesh-share.jpg'].every((f) => fs.existsSync(path.join(root, 'site/static/img', f)));
 const withPhoto = (html) => PHOTO ? html : html.replace(/[ \t]*<img [^>]*src="\/img\/somesh(-tall)?\.jpg"[^>]*>\n?/g, '').replace(/[ \t]*<meta property="og:image" content="[^"]*somesh-share\.jpg">[^\n]*\n/, '');
 
-function homeJsonLd() {
-  return JSON.stringify({
+function homeGraph(questions) {
+  return {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'ProfilePage', '@id': U + '/somesh/#page', url: U + '/somesh/', name: cfg.name, description: cfg.description, inLanguage: 'en', mainEntity: { '@id': U + '/somesh/#person' } },
@@ -184,9 +185,9 @@ function homeJsonLd() {
         worksFor: { '@type': 'Organization', name: 'Walkover' }, ...(PHOTO ? { image: U + '/img/somesh.jpg' } : {}),
         knowsAbout: ['Java', 'Spring Boot', 'Spring Data JPA', 'Spring AI', 'Microservices', 'Redis', 'Kubernetes', 'PostgreSQL', 'AWS', 'LangChain', 'LangGraph', 'Retrieval-augmented generation', 'AI agents', 'Workflow automation', 'n8n', 'viaSocket', 'Deployment', 'Product ownership', 'SEO', 'Go-to-market'],
         sameAs: liveProfiles.map(p => p.url) },
-      { '@type': 'FAQPage', '@id': U + '/somesh/#questions', mainEntity: facts.asked.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }
+      ...(questions ? [{ '@type': 'FAQPage', '@id': U + '/somesh/#questions', mainEntity: facts.asked.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }] : [])
     ]
-  }).replace(/</g, '\\u003c');
+  };
 }
 
 function renderRoles() {
@@ -208,8 +209,8 @@ let home = fs.readFileSync(path.join(root, 'src/index.template.html'), 'utf8');
 const botEngine = fs.readFileSync(path.join(root, 'src/bot-engine.cjs'), 'utf8').replace(/\/\*![\s\S]*?\*\//, '');
 const botData = JSON.stringify({ availability: facts.availability, menu: facts.menu, projects: facts.projects, experience: facts.experience, skills: facts.skills }).replace(/</g, '\\u003c');
 home = home.replace('/*__BOT_ENGINE__*/', () => botEngine).replace('__BOT_DATA__', () => botData);
-home = home.replace('__JSONLD__', () => homeJsonLd()).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('<!--ASKED-->', () => facts.asked.map((f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ')).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
-write('somesh/index.html', withPhoto(home));
+home = home.replace('__JSONLD__', () => JSON.stringify(homeGraph(true)).replace(/</g, '\\u003c')).replace('<!--WRITING-->', () => renderWriting()).replace('<!--PROFILES-->', () => renderProfiles()).replace('<!--ROLES-->', () => renderRoles()).replace('<!--ASKED-->', () => facts.asked.map((f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ')).replace('__ROLES_JSON__', () => JSON.stringify(roles).replace(/</g, '\\u003c')).split('__SITE_URL__').join(U);
+write('somesh/details/index.html', withPhoto(home)); write('somesh/index.html', someshPage(cfg, [homeGraph(false)]));
 
 /* ---------- Orbit: the product home at / ---------- */
 const landing = fs.readFileSync(path.join(root, 'src/landing.template.html'), 'utf8').split('__SITE_URL__').join(U).split('__YEAR__').join(String(new Date().getUTCFullYear()));
@@ -289,10 +290,11 @@ ${facts.availability}
 - [aicoworkerr](${U}/): the product he builds and runs. Write an idea in one line and coworkers start on it; you approve what leaves. Details: ${U}/llms.txt
 - [Hire a coworker made for your work](${U}/hire/): describe a repeated task and see its job description, its limits and a first try.
 - [Get something built](${U}/build/): Somesh builds AI agents, automations and web apps to order; describe the work and get a written plan first.
-- [Portfolio](${U}/somesh/): backend, AI and product views, live sites, a job-description matcher and a profile assistant.
+- [Portfolio](${U}/somesh/): three live products, one story, what he can do and how to reach him.
+- [Every project in detail](${U}/somesh/details/): backend, AI and product views, a job-description matcher and a profile assistant.
 ${FIT.map((f) => `- [${f.name}](${U}/fit/${f.slug}/): what Somesh has built that fits this role, with links to open.`).join('\n')}
 - [Full profile for LLMs](${U}/somesh/llms-full.txt): projects, skills with honest levels, experience, FAQ and every article in one file.
-- [Contact](${U}/somesh/#contact): a short request builder, or email ${cfg.email}.
+- [Contact](${U}/somesh/#contact): email ${cfg.email}.
 
 ## Roles
 

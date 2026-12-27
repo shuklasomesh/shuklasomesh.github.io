@@ -144,8 +144,9 @@ export async function mingleTick(ctx, uid, { now, day, hm, on }, notify) {
   if (now - Date.parse(st.heard_at || 0) >= 30 * 60e3) {
     const any = (await Promise.all(HEARS.map((p) => isConnected(repo, uid, p)))).some(Boolean); if (any) { await keep({ heard_at: now.toISOString() }); const r = await listen(ctx, uid, now); if (r.waiting) await notify(ctx, uid, { title: `${r.waiting} ${r.waiting === 1 ? 'person' : 'people'} commented on your post`, body: 'The answers are written. Read them and say yes.', url: '/orbit/#mingle', tag: 'mingle' }); if (r.waiting || r.auto) return `mingle:answers=${r.waiting + r.auto}`; }
   }
-  if (on && hasAI(ctx.cfg) && hm >= '08:30' && hm <= '21:00' && st.day !== day && (await settingsOf(ctx, uid)).topics.length) {
-    await keep({ day }); const r = await find(ctx, uid, now); if (r.made) await notify(ctx, uid, { title: `${r.made} conversation${r.made === 1 ? '' : 's'} worth joining`, body: 'The comments are written. Read them and say yes.', url: '/orbit/#mingle', tag: 'mingle' }); return 'mingle:found=' + r.made;
+  const again = st.day === day && st.missed === day && hm >= '15:00'; // LinkedIn could not be searched in the morning: once more in the afternoon
+  if (on && hasAI(ctx.cfg) && hm >= '08:30' && hm <= '21:00' && (st.day !== day || again) && (await settingsOf(ctx, uid)).topics.length) {
+    await keep({ day, missed: '' }); const r = await find(ctx, uid, now); if (!again && r.errors.some((x) => x.startsWith('LinkedIn'))) await keep({ missed: day }); if (r.made) await notify(ctx, uid, { title: `${r.made} conversation${r.made === 1 ? '' : 's'} worth joining`, body: 'The comments are written. Read them and say yes.', url: '/orbit/#mingle', tag: 'mingle' }); return 'mingle:found=' + r.made;
   }
   return '';
 }

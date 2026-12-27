@@ -199,10 +199,14 @@ export async function buildBrief(ctx, uid, now = new Date()) {
 /* the address a reader can reach this person at */
 const connectUrl = async (ctx, uid) => (await (await import('./studio.mjs')).doorsFor(ctx, uid)).find((d) => d.id === 'page')?.url || '';
 export async function writeBlog(ctx, uid, item, { instructions, own } = {}) {
-  const d = await draftBlog({ cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, connect: await connectUrl(ctx, uid), choose: !own && !item.site && (await isOwner(ctx.repo, uid)), instructions, product: item.site, own }); if (own) d.markdown = own.tidy(d.markdown);
+  const o = { cfg: ctx.cfg, item, profile: await ctx.profileFor(uid), portfolioUrl: ctx.cfg.portfolioUrl, connect: await connectUrl(ctx, uid), choose: !own && !item.site && (await isOwner(ctx.repo, uid)), instructions, product: item.site, own };
+  let d = await draftBlog(o), seo; if (own) { // our own blog: counted by seo.mjs, and written once more when something is missing. The better one stays
+    const { seoFaults } = await import('./seo.mjs'); const look = (x) => { x.markdown = own.tidy(x.markdown); return seoFaults(x.markdown, own); }; seo = look(d);
+    if (seo.length) try { const e = await draftBlog({ ...o, repair: { markdown: d.markdown, faults: seo } }), left = look(e); if (left.length < seo.length) { d = e; seo = left; } } catch (e) { ctx.log?.('second draft: ' + e.message); }
+  }
   const title = (d.markdown.match(/^title:\s*(.+)$/m) || [])[1] || item.title;
   const prev = item.blog || {};
-  const blog = { status: 'draft', slug: prev.path ? prev.slug : d.slug, title, markdown: d.markdown, at: new Date().toISOString(), ...(prev.path ? { path: prev.path, url: prev.url, published_at: prev.published_at } : {}) };
+  const blog = { status: 'draft', slug: prev.path ? prev.slug : d.slug, title, markdown: d.markdown, ...(seo ? { seo } : {}), at: new Date().toISOString(), ...(prev.path ? { path: prev.path, url: prev.url, published_at: prev.published_at } : {}) };
   await ctx.repo.patchServer(uid, item.id, { blog });
   return { ...blog, filename: d.filename };
 }

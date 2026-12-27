@@ -9,6 +9,7 @@ import { record } from './crew.mjs';
 import { fromHN, groundedList, normUrl } from './radar.mjs';
 import { checkSite, frontPage, siteUrl } from './sitecheck.mjs';
 import { TOPICS, realLinks } from './topics.mjs';
+import { seoFaults } from './seo.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -94,22 +95,26 @@ async function startHome(ctx, uid, now) {
   const { repo } = ctx; if (!ctx.cfg.ownSite || !hasAI(ctx.cfg) || !(await isOwner(repo, uid)) || (await repo.getSetting(uid, 'home_site', null))) return false; await repo.setSetting(uid, 'home_site', { at: now.toISOString() });
   const s = await siteFor(ctx, uid, homeUrl(ctx.cfg)); if (!s || s.on) return false; await save(repo, uid, start(s)); return true;
 }
+/* articles may go out alone since a moment ago: the one that waits is looked at now, not in three days */
+const justOn = async (repo, uid, at) => { const { hands } = await import('./free.mjs'), h = await hands(repo, uid); return !!(h.on && h.publish && Date.parse(h.since) > Date.parse(at || 0)); };
 async function writeHome(ctx, uid, s, now = new Date()) {
   const { repo, cfg } = ctx, used = s.wrote || [], base = homeUrl(cfg); const { bestPain, ready, writeBlog } = await import('./agent.mjs'); const { lineUpArticle, may } = await import('./free.mjs');
-  const alone = async (item) => { if (!((await may(repo, uid, 'publish')) && (await ready(ctx, uid)))) return 'An article is ready. Read it and publish it. With Hands-free on, the next ones go out by themselves.'; const q = await lineUpArticle(ctx, uid, item, now); return q?.held ? `Not sent by itself: ${q.held}` : 'An article goes out by itself soon. You can still stop it.'; };
+  // what we may say about ourselves is what the site itself says, so an article can never claim more
+  const r = await (cfg.fetchImpl || fetch)(base + '/llms.txt', { signal: AbortSignal.timeout(12_000) }); if (!r.ok) throw fail(502, 'Our own llms.txt did not open.'); const site = (await r.text()).slice(0, 14_000), known = [...site.matchAll(/https?:\/\/[^\s)]+\/blog\/[\w-]+\//g)].map((m) => m[0]), titles = [...site.matchAll(/\[([^\]]+)\]\([^)\s]*\/blog\/[\w-]+\/\)/g)].map((m) => m[1]);
+  const wants = (item) => ({ ask: item.source === 'site' ? item.text : '', titles }); const words = async (item, t) => { await writeBlog(ctx, uid, item, { instructions: t ? `The reader typed this into Google: "${t.ask}". Answer it in the first paragraph, then explain. Working title: ${t.title}` : undefined, own: { site, page: t?.page || '/orbit/', not: t?.not || 'what the listed articles cover', tidy: (md) => realLinks(md, known, base), ...wants(item) } }); return repo.get(uid, item.id); };
+  const alone = async (item) => { if (!((await may(repo, uid, 'publish')) && (await ready(ctx, uid)))) return 'An article is ready. Read it and publish it. With Hands-free on, the next ones go out by themselves.'; const bad = seoFaults(item.blog?.markdown, wants(item)); if (bad.length) return `Not sent by itself. Google still needs this: ${bad[0]}`; const q = await lineUpArticle(ctx, uid, item, now); return q?.held ? `Not sent by itself: ${q.held}` : 'An article goes out by itself soon. You can still stop it.'; };
   const { queue } = await import('./free.mjs'), line_ = await queue(repo, uid), unread = [];
   for (const u of used.slice(-8)) { const it = await repo.get(uid, u.item); if (it?.blog && it.blog.status !== 'published') unread.push(it); }
-  const last = unread.at(-1); if (last) { // the switch may have been turned on since. An article that is held or was stopped waits for its reader, and does not keep the next one from being written
+  let last = unread.at(-1); if (last?.source === 'site' && !last.blog.seo && !line_.some((x) => x.key === 'publish:' + last.id) && seoFaults(last.blog.markdown, wants(last)).length) last = await words(last, TOPICS.find((x) => x.ask === last.text) || { ask: last.text, title: last.title }); // written before articles were counted
+  if (last) { // the switch may have been turned on since. An article that is held or was stopped waits for its reader, and does not keep the next one from being written
     const q = line_.find((x) => x.key === 'publish:' + last.id); if (q?.state === 'waiting') return { state: 'done', n: used.length, held: true, note: 'An article goes out by itself soon. You can still stop it.' };
     const note = q ? 'An article waits for you.' : await alone(last); if (/goes out/.test(note)) return { state: 'done', n: used.length, held: true, note };
     if (unread.length >= MAX_UNREAD || now - Date.parse(last.blog.drafted_at || last.created_at || 0) < HOME_EVERY) return { state: 'done', n: used.length, held: true, note };
   }
-  // what we may say about ourselves is what the site itself says, so an article can never claim more
-  const r = await (cfg.fetchImpl || fetch)(base + '/llms.txt', { signal: AbortSignal.timeout(12_000) }); if (!r.ok) throw fail(502, 'Our own llms.txt did not open.'); const site = (await r.text()).slice(0, 14_000), known = [...site.matchAll(/https?:\/\/[^\s)]+\/blog\/[\w-]+\//g)].map((m) => m[0]);
   const t = [...(await repo.getSetting(uid, 'asked_topics', [])), ...TOPICS].find((x) => !used.some((u) => u.ask === x.ask)); // what people asked us twice comes first
   const pain = t ? null : bestPain(await repo.list(uid)); if (!t && !pain) return { state: 'done', n: used.length, note: 'Every question on the list has an article. Radar brings the next ones.' };
   const item = pain || { id: crypto.randomUUID(), kind: 'idea', source: 'site', title: t.title, text: t.ask, summary: `For our blog: answers "${t.ask}"`, next_action: 'Read the article', status: 'kept', priority: 2, tags: ['post'], by: 'writer', done_steps: [], created_at: now.toISOString() }; if (t) await repo.insertServer(uid, item);
-  try { await writeBlog(ctx, uid, item, { instructions: t ? `The reader typed this into Google: "${t.ask}". Answer it in the first paragraph, then explain. Working title: ${t.title}` : undefined, own: { site, page: t?.page || '/orbit/', not: t?.not || 'what the listed articles cover', tidy: (md) => realLinks(md, known, base) } }); } catch (e) { if (t) await repo.del(uid, item.id); throw e; }
+  try { await words(item, t); } catch (e) { if (t) await repo.del(uid, item.id); throw e; }
   s.wrote = [...used, { ask: t?.ask || line(item.text, 120), title: item.title, item: item.id }].slice(-60); const note = await alone(await repo.get(uid, item.id)).catch((e) => { ctx.log?.('own article: ' + e.message); return 'An article is ready. Read it and publish it.'; });
   if (/^(An article is ready|Not sent)/.test(note)) await ctx.notify?.(ctx, uid, { title: `Article ready: ${item.title}`, body: note, url: `/orbit/?item=${item.id}&blog=1`, tag: 'blog' }); return { state: 'done', n: s.wrote.length, note };
 }
@@ -175,7 +180,7 @@ export async function siteTick(ctx, uid, now, notify) {
       if (n.gone.length || n.fresh.length || s.trouble) { const t = s.trouble ? `${s.host} did not open` : n.fresh.length ? `${s.host}: ${n.fresh[0].title}` : `${s.host}: ${n.gone.length} ${n.gone.length === 1 ? 'thing is' : 'things are'} repaired`; await notify(ctx, uid, { title: t, body: s.trouble ? s.trouble.text : n.fresh.length ? n.fresh[0].saw : n.gone.map((x) => x.title).join('\n'), url: '/orbit/#site', tag: 'site' }).catch(() => {}); } return 'site:looked';
     }
     if (s.team.patch?.state === 'connect' && (await git(ctx, uid))) { s.team.patch = { state: 'waiting' }; await save(repo, uid, s); }
-    if (s.team.writer?.state === 'done' && now - Date.parse(s.team.writer.at || 0) >= HOME_EVERY && (await isHome(ctx, uid, s))) { s.team.writer = { n: s.team.writer.n, state: 'waiting' }; await save(repo, uid, s); }
+    if (s.team.writer?.state === 'done' && (await isHome(ctx, uid, s)) && (now - Date.parse(s.team.writer.at || 0) >= HOME_EVERY || (await justOn(repo, uid, s.team.writer.at)))) { s.team.writer = { n: s.team.writer.n, state: 'waiting' }; await save(repo, uid, s); }
     if (hasAI(ctx.cfg) && nextUp(s, now)) { await goOn(ctx, uid, s.id, now); return 'site:step'; }
   } return '';
 }

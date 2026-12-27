@@ -106,10 +106,12 @@ async function fromFeeds(cfg) {
   return got.flat();
 }
 /* posts on LinkedIn that Google knows */
-async function fromSearch(cfg) {
-  if (!cfg.geminiKey || cfg.webSearch === false) return [];
-  const { list } = await groundedList(cfg, `Use Google Search with site:linkedin.com/posts to find up to 12 public LinkedIn posts from the last 30 days in which a founder or hiring person looks for someone to hire or a freelancer: forward deployed engineer, AI agent developer, GTM engineer, product owner or full-stack developer. Remote or in India. No recruiting agencies that post lists of jobs. Answer with only a JSON array: [{"url":"the exact address of the post","by":"who wrote it","text":"what they look for, 2 to 4 sentences, with any email address they give"}].`);
-  return list.map((x) => ({ url: x.url, place: 'LinkedIn', by: line(x.by, 80), at: '', text: String(x.text || '') }));
+export async function fromSearch(cfg, roles = []) {
+  if (!(cfg.geminiKey || cfg.searchKey) || cfg.webSearch === false) return [];
+  const want = roles.length ? roles.slice(0, 6) : ['AI agent engineer', 'Forward Deployed Engineer', 'GTM Engineer', 'Product Engineer', 'Full-Stack Developer', 'Founding Engineer']; const half = Math.ceil(want.length / 2);
+  const ask = (r) => groundedList(cfg, `Use Google Search with site:linkedin.com/posts to find up to 12 public LinkedIn posts from the last 14 days in which a founder, co-founder or somebody of the team writes that they are hiring, like "We're hiring AI engineers, send me the best thing you have built" or "Looking for a founding engineer, DM me". They want one of these: ${r.join(', ')}, or work close to it. Remote or in India. No recruiting agencies that post lists of jobs, and nobody who looks for a job. Answer with only a JSON array: [{"url":"the exact address of the post","by":"who wrote it","text":"what they look for and how they want to be answered (message, mail, form), 2 to 4 sentences, with any email address they give"}].`).then((x) => x.list);
+  const got = await Promise.allSettled([want.slice(0, half), want.slice(half)].filter((x) => x.length).map(ask)); if (got.every((x) => x.status === 'rejected')) throw got[0].reason;
+  const seen = new Set(); return got.flatMap((x) => x.value || []).filter((x) => x.url && !seen.has(normUrl(x.url)) && seen.add(normUrl(x.url))).map((x) => ({ url: x.url, place: 'LinkedIn', by: line(x.by, 80), at: '', text: String(x.text || '') }));
 }
 const JUDGE = { type: 'object', additionalProperties: false, required: ['people'], properties: { people: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'fits', 'role', 'company', 'name', 'title', 'why', 'gap', 'asks', 'score', 'tests_ai'], properties: { index: { type: 'integer' }, fits: { type: 'boolean' }, role: { type: 'string', enum: Object.keys(ROLES) }, company: { type: 'string' }, name: { type: 'string' }, title: { type: 'string' }, why: { type: 'string' }, gap: { type: 'string' }, asks: { type: 'string' }, score: { type: 'integer' }, tests_ai: { type: 'boolean' } } } } } };
 async function judge(cfg, s, posts) {
@@ -128,7 +130,7 @@ const employer = (p, a) => ({ id: rid(), group: 'employer', role: ROLES[a.role] 
 
 export async function findEmployers(ctx, uid, now = new Date()) {
   const { repo, cfg } = ctx; const s = await settingsOf(repo, uid), k = await known(repo, uid), errors = [];
-  const got = (await Promise.all([fromHiring(cfg, now), fromFeeds(cfg), fromSearch(cfg)].map((p) => p.catch((e) => { errors.push(e.message); return []; })))).flat();
+  const got = (await Promise.all([fromHiring(cfg, now), fromFeeds(cfg), fromSearch(cfg, (await repo.getSetting(uid, 'job_prefs', null))?.roles)].map((p) => p.catch((e) => { errors.push(e.message); return []; })))).flat();
   const fresh = got.filter((p) => p.url && !k.urls.has(normUrl(p.url)) && WANTS.test(p.text) && !NEAR.test(p.text) && (p.place === 'LinkedIn' || FAR.test(p.text)) && !(p.at && now - Date.parse(p.at) > 35 * DAY))
     .sort((a, b) => (mailsIn(b.text).length > 0) - (mailsIn(a.text).length > 0)).slice(0, 24);
   let made = 0; if (fresh.length) {

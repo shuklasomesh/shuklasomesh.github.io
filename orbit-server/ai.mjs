@@ -252,7 +252,8 @@ export async function geminiSearch(cfg, prompt) {
     });
     const j = await r.json().catch(() => ({}));
     if (r.status === 429) await markOut(cfg, 'search:' + model, Math.max(outUntil(j), Date.now() + 6 * 3600_000)); // searching has its own, smaller limit
-    if (!r.ok) { last = new Error('Gemini search: ' + (j.error?.message || r.status)); if ([429, 403, 404, 400, 500, 503].includes(r.status)) continue; throw last; }
+    if (r.status === 404) await markOut(cfg, 'search:' + model, Date.now() + 7 * 864e5); // Google closed this one for new accounts: not worth asking every time
+    if (!r.ok) { if (older.includes(model) && r.status === 404) continue; last = new Error('Gemini search: ' + (j.error?.message || r.status)); if ([429, 403, 404, 400, 500, 503].includes(r.status)) continue; throw last; }
     const c = j.candidates?.[0] || {};
     return { text: (c.content?.parts || []).map((p) => p.text || '').join(''), chunks: (c.groundingMetadata?.groundingChunks || []).map((x) => x.web).filter((w) => w?.uri) };
   }

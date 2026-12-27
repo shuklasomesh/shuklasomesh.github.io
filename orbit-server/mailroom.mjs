@@ -58,7 +58,7 @@ Greet by first name if it is known, else "Hi,".`;
 export const DEFAULTS = { on: false, alone: false, pasted: false, per_day: 5, remind_days: 5, sign: 'Somesh Shukla\nsomesh.aicoworkerr.si', opt_out: "Not useful? Tell me and I won't write again.", facts: '' };
 export const settingsOf = async (repo, uid) => ({ ...DEFAULTS, ...(await repo.getSetting(uid, 'mailroom', {})) });
 export function cleanSettings(b = {}, was = DEFAULTS) {
-  const s = { ...DEFAULTS, ...was }; const int = (v, lo, hi, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const s = { ...DEFAULTS, ...was }; if (s.sign === 'Somesh Shukla, Indore') s.sign = DEFAULTS.sign; if (/^If this isn't useful, just say so/.test(s.opt_out)) s.opt_out = DEFAULTS.opt_out; const int = (v, lo, hi, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   if ('on' in b) s.on = b.on === true; if ('alone' in b) s.alone = b.alone === true; if ('pasted' in b) s.pasted = b.pasted === true; if ('per_day' in b) s.per_day = int(b.per_day, 1, 25, 5); if ('remind_days' in b) s.remind_days = int(b.remind_days, 3, 21, 5);
   if ('sign' in b) s.sign = text(b.sign, 300) || DEFAULTS.sign; if ('facts' in b) s.facts = text(b.facts, 3000); return s;
 }

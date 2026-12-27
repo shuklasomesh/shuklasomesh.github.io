@@ -62,7 +62,14 @@ async function room(cfg, url) { // how far a conversation in a forum is: Discour
 const finds = async (repo, uid) => (await repo.list(uid)).filter((i) => i.enrich?.radar && /^https?:/.test(i.url || '') && !gone(i));
 
 /* one round: what a rule can decide is decided at once, the next eight are read and answered. `left` says how many still wait. */
+/* an answer that waits too long is worth nothing: forty others were quicker, or the door is shut */
+export async function freshen(ctx, uid, now = new Date()) {
+  const { repo, cfg } = ctx; const q = await queueOf(repo, uid), open = (await finds(repo, uid)).filter((i) => q[i.id]?.s === 'press' && /freelancer\.com/.test(i.url)); if (!open.length) return 0;
+  const bids = await openBids(cfg, open.map((i) => i.url)), set = {}; for (const i of open) { const b = bids[i.url]; if (b && (!b.open || b.bids > CROWD)) set[i.id] = { ...q[i.id], s: 'closed', why: b.open ? `${b.bids} people have already made an offer.` : 'It takes no more bids.', at: now.toISOString() }; }
+  if (Object.keys(set).length) await put(repo, uid, set); return Object.keys(set).length;
+}
 export async function sort(ctx, uid, now = new Date()) {
+  await freshen(ctx, uid, now);
   const { repo, cfg } = ctx; const had = await queueOf(repo, uid), at = now.toISOString(); const wait = (await finds(repo, uid)).filter((i) => !had[i.id]); if (!wait.length) return { left: 0, did: 0 };
   const mailed = new Set((await people(repo, uid)).map((x) => normUrl(x.url))); const pressed = new Set(await repo.getSetting(uid, 'mailroom_desk', [])); const set = {}, close = (i, why, s = 'closed') => { set[i.id] = { s, why, at }; }; const read = []; let own = Object.values(had).filter((x) => x.s === 'own').length;
   const old = (i) => now - Date.parse(i.enrich.radar.posted || i.created_at || 0);

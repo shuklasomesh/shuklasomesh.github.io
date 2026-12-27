@@ -24,10 +24,10 @@ export function readFeed(xml, from) {
 const key = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, ''); } catch { return ''; } };
 
 /* new things, newest and most talked about first */
-export async function latest(cfg, now = Date.now(), days = 5) {
+export async function latest(cfg, now = Date.now(), days = 5, more = []) {
   const out = [], errors = []; const since = +now - days * DAY;
   await Promise.all([
-    ...FEEDS.map(async ([from, url]) => { try { out.push(...readFeed(await get(cfg, url), from).filter((x) => x.at > since && x.at < +now + DAY)); } catch (e) { errors.push(`${from}: ${line(e.message, 80)}`); } }),
+    ...[...FEEDS, ...more].map(async ([from, url]) => { try { out.push(...readFeed(await get(cfg, url), from).filter((x) => x.at > since && x.at < +now + DAY)); } catch (e) { errors.push(`${from}: ${line(e.message, 80)}`); } }),
     (async () => { try { const j = JSON.parse(await get(cfg, `${HN}?tags=story&query=AI&numericFilters=${encodeURIComponent(`created_at_i>${Math.floor(since / 1000)},points>100`)}&hitsPerPage=20`)); for (const h of j.hits || []) if (/^https:\/\//.test(h.url || '')) out.push({ from: 'Hacker News', title: line(h.title), url: h.url, at: Date.parse(h.created_at) || 0, sum: '', points: h.points }); } catch (e) { errors.push(`Hacker News: ${line(e.message, 80)}`); } })(),
   ]);
   const once = new Map(); for (const x of out) { const k = key(x.url), had = once.get(k); if (!had) once.set(k, x); else { had.points ||= x.points; had.sum ||= x.sum; } }

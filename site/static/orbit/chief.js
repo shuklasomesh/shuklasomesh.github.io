@@ -3,9 +3,10 @@
 import { RECIPES, recipeOf } from './recipes.js';
 import { makeGrow } from './grow.js';
 import { makePeople } from './people.js';
+import { makeDay } from './day.js';
 import { SQUAD, ROUNDS, roundOf, mateOf } from './squad.js';
 
-export const CHIEF_VIEW = /^(chief|people|grow|lab|wa|run_[0-9a-f]{12})$/;
+export const CHIEF_VIEW = /^(chief|tasks|people|grow|lab|wa|run_[0-9a-f]{12})$/;
 const TOOL = { web_search: 'Searched the web', web_fetch: 'Read pages', code_execution: 'On its computer', my_mail: 'Looked in your Gmail', past_jobs: 'Looked at earlier jobs', helpers: 'Sent researchers', search_web: 'Searched', read_page: 'Read', find_posts: 'Looked for posts', creator_numbers: 'Measured', my_ads: 'Read your ads', my_saved: 'Looked in what you saved', make_page: 'Made a page', hand_over: 'Handed over', draft: 'Drafted', app: 'Prepared', remember: 'Noted', ask: 'Asked you', finish: 'Handed in' };
 const KIND = { comment: 'Comment', dm: 'Direct message', email: 'Email', whatsapp: 'WhatsApp', post: 'Post', other: 'Text', app: 'Action' };
 const STATE = { queued: 'Starting', working: 'Working', asking: 'Has a question', done: 'Done', stopped: 'Stopped', failed: 'Could not finish' };
@@ -40,21 +41,22 @@ export function makeChief(k, { face, plural, openVersion, inMarketing, toMarketi
   }
   /* while a job runs, look again every few seconds, but never pull the page away from under someone who is typing */
   function watch() {
-    clearTimeout(timer); const v = k.current(); const on = v.startsWith('run_') ? live(run) : v === 'wa' ? wa?.campaigns?.some((c) => c.state === 'sending') : v === 'chief' ? d?.runs.some(live) : v === 'team' && inMarketing() && mkOn(); if (!on) return;
+    clearTimeout(timer); const v = k.current(); const on = v.startsWith('run_') ? live(run) : v === 'wa' ? wa?.campaigns?.some((c) => c.state === 'sending') : v === 'tasks' ? d?.runs.some(live) : v === 'team' && inMarketing() && mkOn(); if (!on) return;
     timer = setTimeout(async () => { if (document.hidden) return watch(); if (v.startsWith('run_')) await openRun(v.slice(4), true); else if (v === 'wa') await loadWa(true); else if (v === 'team') await loadMk(true); else await load(true); watch(); }, 4000);
   }
-  document.addEventListener('visibilitychange', () => { const v = k.current(); if (document.hidden || !CHIEF_VIEW.test(v)) return; if (v.startsWith('run_')) openRun(v.slice(4), true).then(watch); else if (v === 'chief') load(true); else watch(); }); // back on this page: look now, not in four seconds
+  document.addEventListener('visibilitychange', () => { const v = k.current(); if (document.hidden || !CHIEF_VIEW.test(v)) return; if (v.startsWith('run_')) openRun(v.slice(4), true).then(watch); else if (v === 'tasks') load(true); else if (v === 'chief') day.load(true); else watch(); }); // back on this page: look now, not in four seconds
   const grow = makeGrow(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
   const folk = makePeople(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
-  const segs = (v) => `<div class="segs" role="tablist" aria-label="Chief">${[['chief', 'Tasks'], ['people', 'People'], ['grow', 'Grow'], ['lab', 'Ideas'], ['wa', 'WhatsApp']].map(([x, l]) => `<button role="tab" aria-selected="${x === v}" data-seg="${x}">${l}</button>`).join('')}</div>`;
-  const head = (v, p) => `<header class="room rm-chief">${face('chief')}<div class="rm-t"><h2>Chief</h2><p>${p}</p>${['chief', 'grow'].includes(v) ? grow.talkBtn() : ''}</div>${segs(v)}</header>`;
+  const day = makeDay(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
+  const segs = (v) => `<div class="segs" role="tablist" aria-label="Chief">${[...(day.shut() ? [] : [['chief', 'Today']]), ['tasks', 'Tasks'], ['people', 'People'], ['grow', 'Grow'], ['lab', 'Ideas'], ['wa', 'WhatsApp']].map(([x, l]) => `<button role="tab" aria-selected="${x === v}" data-seg="${x}">${l}</button>`).join('')}</div>`;
+  const head = (v, p) => `<header class="room rm-chief">${face('chief')}<div class="rm-t"><h2>Chief</h2><p>${p}</p>${['chief', 'tasks', 'grow'].includes(v) ? grow.talkBtn() : ''}</div>${segs(v)}</header>`;
 
   /* ---------- jobs ---------- */
   const rowOf = (r) => `<li><button class="job s-${r.state}" data-run="${r.id}"><span class="job-s">${r.state === 'done' && r.waiting ? plural(r.waiting, 'draft') + ' for you' : STATE[r.state]}</span><b>${esc(r.title)}</b><span class="job-n">${live(r) && r.now ? esc(r.now) : esc(ago(r.done_at || r.at))}</span></button></li>`;
   function jobsView() {
-    if (shut) return head('chief', 'Finishes whole jobs.') + `<p class="ms-none">${esc(shut)}</p>`;
+    if (shut) return head('tasks', 'Finishes whole jobs.') + `<p class="ms-none">${esc(shut)}</p>`;
     const rs = (d?.runs || []).filter((r) => !r.who), on = rs.filter((r) => live(r) || r.state === 'asking'), old = rs.filter((r) => !on.includes(r)); const m = d?.mind;
-    return `${head('chief', 'Give it a whole job. It searches, reads, calculates, makes files and pages, and drafts until the job is finished. Nothing goes out without your yes.')}
+    return `${head('tasks', 'Give it a whole job. It searches, reads, calculates, makes files and pages, and drafts until the job is finished. Nothing goes out without your yes.')}
       <form class="big-ask" id="ch-form"><label for="ch-in">What should get done?</label><textarea id="ch-in" rows="3" maxlength="18000" placeholder="Find every coaching centre in Indore without an app, put them in an Excel sheet with phone and fees, and write the first message to each"></textarea><div class="row"><button class="btn accent">Start the job</button>${grow.mic('ch-in')}${d?.mind.claude ? picker('ch-fi') : ''}</div></form>
       ${on.length ? `<section class="jobs"><h3>On it now</h3><ul>${on.map(rowOf).join('')}</ul></section>` : ''}
       <section class="recipes"><h3>Jobs it knows well</h3><ul>${RECIPES.filter((r) => r.key !== 'free').map((r) => `<li><button data-recipe="${r.key}"><b>${esc(r.name)}</b><span>${esc(r.line)}</span></button></li>`).join('')}</ul></section>
@@ -102,7 +104,7 @@ export function makeChief(k, { face, plural, openVersion, inMarketing, toMarketi
   }
   const creatorRow = (c) => `<li><span class="sc" style="--s:${c.score}"><b>${c.score}</b></span><div><a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.name)}</a><p>${c.views ? `A normal post gets <b>${num(c.views)}</b> views` : `A normal post gets <b>${num((c.likes || 0) + (c.comments || 0))}</b> likes and comments`}${c.engaged != null && c.views ? `, ${(c.engaged * 100).toFixed(1)} of 100 viewers react` : ''}${c.followers ? `. ${num(c.followers)} followers` : ''}</p><p class="cr-m">${plural(c.per_month, 'post')} this month${c.last ? `, last one ${esc(c.last)}` : ''}${c.flags.length ? `. <span>${esc(c.flags.join('; '))}</span>` : ''}</p></div></li>`;
   function runView(id) {
-    const r = run; const m = r?.id === id && mateOf(r.who); const back = m ? '<button class="linkish back" data-mk>← Marketing</button>' : '<button class="linkish back" data-seg="chief">← All jobs</button>'; if (!r || r.id !== id) return `${back}<p class="ms-none">Opening…</p>`; if (r.gone) return `${back}<p class="ms-none">${esc(r.gone)}</p>`;
+    const r = run; const m = r?.id === id && mateOf(r.who); const back = m ? '<button class="linkish back" data-mk>← Marketing</button>' : '<button class="linkish back" data-seg="tasks">← All jobs</button>'; if (!r || r.id !== id) return `${back}<p class="ms-none">Opening…</p>`; if (r.gone) return `${back}<p class="ms-none">${esc(r.gone)}</p>`;
     const x = r.result; const wait = r.drafts.filter((q) => q.state === 'waiting'), used = r.drafts.filter((q) => q.state !== 'waiting'); const cs = [...(r.creators || [])].sort((a, b) => b.score - a.score);
     return `${back}<article class="run-page s-${r.state}"><header>${face(m ? m.key : 'chief')}<div><p class="rp-s">${m ? m.name + ': ' : ''}${STATE[r.state]}${live(r) && r.now ? `: ${esc(r.now)}` : ''}</p><h2>${esc(x?.headline || r.title)}</h2>${x ? `<p class="rp-t">${esc(r.title)}</p>` : ''}</div>${live(r) || r.state === 'asking' ? '<button class="stop" data-rv="stop">Stop</button>' : ''}</header>
       ${r.question && r.state === 'asking' ? `<form class="rp-q" id="rp-ans"><label for="rp-a">${esc(r.question)}</label><textarea id="rp-a" rows="2" maxlength="4000"></textarea><button class="btn accent">Answer</button></form>` : ''}
@@ -282,7 +284,7 @@ export function makeChief(k, { face, plural, openVersion, inMarketing, toMarketi
     load, from, ask, marketing, wireMarketing, ideaBox, wireBox,
     card() { const rs = (d?.runs || []).filter((r) => !r.who); const on = rs.filter(live).length, w = rs.reduce((n, r) => n + r.waiting, 0); return `<article class="mate r-chief"><button class="mate-in" data-mate="chief"><span class="mate-b">${face('chief')}</span><span class="mate-t"><b>Chief</b><em>Finishes whole jobs</em></span><span class="mate-l">${on ? `Working on ${plural(on, 'job')} now.` : 'Finds creators, wins clients, runs a marketing round. Searches, makes and drafts until it is done.'}</span><span class="mate-go">${w ? plural(w, 'draft') + ' for you' : 'Give it a job'}</span></button></article>`; },
     waiting: () => { const q = (d?.runs || []).filter((r) => r.who && r.waiting && r.state !== 'asking'), n = q.reduce((s, r) => s + r.waiting, 0); return [...(n ? [{ bot: 'mkt', who: 'Marketing', text: `${plural(n, 'draft')} from ${and([...new Set(q.map((r) => mateOf(r.who)?.name))])}`, go: toMarketing, n }] : []), ...(d?.runs || []).filter((r) => r.state === 'asking' || (r.waiting && !r.who)).map((r) => ({ bot: r.who || 'chief', who: mateOf(r.who)?.name || 'Chief', text: r.state === 'asking' ? `Has a question: ${r.title}` : `${plural(r.waiting, 'draft')}: ${r.title}`, go: () => k.select('run_' + r.id), n: 1 }))]; },
-    view: (v) => (v === 'chief' ? jobsView() : v === 'grow' ? head('grow', 'One goal, one post a day, and the right people. It writes; you press.') + `<div class="gr">${grow.view()}</div>` : v === 'people' ? head('people', 'Finds the people, writes the mails, keeps count. You say yes.') + `<div class="pp">${folk.view()}</div>` : v === 'lab' ? labView() : v === 'wa' ? waView() : runView(v.slice(4))),
-    wire(v, root) { $$('[data-seg]', root).forEach((b) => (b.onclick = () => k.select(b.dataset.seg))); grow.wireTalk(root); if (v === 'chief') { wireJobs(root); watch(); } else if (v === 'grow') grow.wire($('.gr', root)); else if (v === 'people') folk.wire($('.pp', root)); else if (v === 'lab') wireLab(root); else if (v === 'wa') wireWa(root); else wireRun(root, v.slice(4)); },
+    view: (v) => (v === 'tasks' || (v === 'chief' && day.shut()) ? jobsView() : v === 'chief' ? head('chief', 'Runs your day. It gives the others their work and shows you only what needs you.') + `<div class="dy pp">${day.view()}</div>` : v === 'grow' ? head('grow', 'One goal, one post a day, and the right people. It writes; you press.') + `<div class="gr">${grow.view()}</div>` : v === 'people' ? head('people', 'Finds the people, writes the mails, keeps count. You say yes.') + `<div class="pp">${folk.view()}</div>` : v === 'lab' ? labView() : v === 'wa' ? waView() : runView(v.slice(4))),
+    wire(v, root) { $$('[data-seg]', root).forEach((b) => (b.onclick = () => k.select(b.dataset.seg))); grow.wireTalk(root); if (v === 'tasks' || (v === 'chief' && day.shut())) { wireJobs(root); watch(); } else if (v === 'chief') day.wire($('.dy', root)); else if (v === 'grow') grow.wire($('.gr', root)); else if (v === 'people') folk.wire($('.pp', root)); else if (v === 'lab') wireLab(root); else if (v === 'wa') wireWa(root); else wireRun(root, v.slice(4)); },
   };
 }

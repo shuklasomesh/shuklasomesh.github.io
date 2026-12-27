@@ -55,7 +55,7 @@ export const DEFAULTS = { on: false, alone: false, pasted: false, per_day: 5, re
 export const settingsOf = async (repo, uid) => ({ ...DEFAULTS, ...(await repo.getSetting(uid, 'mailroom', {})) });
 export function cleanSettings(b = {}, was = DEFAULTS) {
   const s = { ...DEFAULTS, ...was }; const int = (v, lo, hi, d) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  if ('on' in b) s.on = b.on === true; if ('alone' in b) s.alone = b.alone === true; if ('pasted' in b) s.pasted = b.pasted === true; if ('per_day' in b) s.per_day = int(b.per_day, 1, 15, 5); if ('remind_days' in b) s.remind_days = int(b.remind_days, 3, 21, 5);
+  if ('on' in b) s.on = b.on === true; if ('alone' in b) s.alone = b.alone === true; if ('pasted' in b) s.pasted = b.pasted === true; if ('per_day' in b) s.per_day = int(b.per_day, 1, 25, 5); if ('remind_days' in b) s.remind_days = int(b.remind_days, 3, 21, 5);
   if ('sign' in b) s.sign = text(b.sign, 300) || DEFAULTS.sign; if ('facts' in b) s.facts = text(b.facts, 3000); return s;
 }
 const key = (id) => 'mr:' + id;
@@ -65,7 +65,7 @@ const save = async (repo, uid, x) => { x.touched = new Date().toISOString(); awa
 const stateOf = (repo, uid) => repo.getSetting(uid, 'mailroom_state', {});
 const mark = async (repo, uid, more) => repo.setSetting(uid, 'mailroom_state', { ...(await stateOf(repo, uid)), ...more });
 const log = (x, what, at = new Date()) => { x.log = [...(x.log || []), { at: at.toISOString(), what }].slice(-20); };
-const factsOf = (s) => FACTS + (s.facts ? '\nAlso true, in the owner\'s words: ' + s.facts : '');
+export const factsOf = (s) => FACTS + (s.facts ? '\nAlso true, in the owner\'s words: ' + s.facts : '');
 
 /* ---------------- addresses ---------------- */
 const NO_MAIL = /no-?reply|do-?not-?reply|example\.|sentry|wixpress|@(2x|3x)|\.(png|jpe?g|webp|svg|gif|js|css)$|^(abuse|postmaster|mailer-daemon|privacy|legal|dpo|security|press|billing)@/i;
@@ -147,10 +147,10 @@ export async function fromDesk(ctx, uid, now = new Date()) {
 /* What no app may send by itself: answers in forums, bids, application forms. The words are ready, the person presses once.
    Hacker News wants no words written by AI, so there the owner gets the thought and writes. */
 export async function deskOf(ctx, uid, xs, now = new Date()) {
-  const { repo } = ctx, gone = new Set(await repo.getSetting(uid, 'mailroom_desk', [])), have = new Set(xs.map((x) => normUrl(x.url)).filter(Boolean)), out = [];
+  const { repo } = ctx, q = await repo.getSetting(uid, 'chief_q', {}), gone = new Set(await repo.getSetting(uid, 'mailroom_desk', [])), have = new Set(xs.map((x) => normUrl(x.url)).filter(Boolean)), out = [];
   for (const i of await repo.list(uid)) {
     const e = i.enrich || {}, r = e.radar, old = now - Date.parse(r?.posted || i.created_at || 0); if (!/^https?:/.test(i.url || '') || gone.has(i.id) || have.has(normUrl(i.url)) || ['archived', 'done'].includes(i.status) || i.replied_at || i.applied_at) continue;
-    if (r) { if (r.relevant === false || !(old < 14 * DAY)) continue; const own = /hacker ?news/i.test(r.where || i.source || ''); const words = text(i.reply_draft || r.helpful_reply, 3000); if (!words) continue;
+    if (r) { const c = q[i.id]; if (c ? !['press', 'own'].includes(c.s) : r.relevant === false || !(old < 14 * DAY)) continue; const own = c ? c.s === 'own' : /hacker ?news|\bmake\b/i.test(r.where || i.source || ''); const words = text(c?.words || i.reply_draft || r.helpful_reply, 3000); if (!words) continue;
       out.push({ id: i.id, from: 'Radar', kind: 'answer', title: line(i.title || i.text, 160), where: line(r.where || i.source, 60), url: i.url, about: line(r.pain || i.summary, 300), words: own ? '' : words, think: own ? line(r.how_i_would_solve, 500) : '', money: line(r.budget, 60), at: r.posted || i.created_at, rank: (r.ask === 'build' ? 2 : 0) + (r.budget ? 1 : 0) }); }
     else if (i.kind === 'job' && old < 45 * DAY && !/linkedin\.com|lnkd\.in|instagram\.com/.test(i.url)) out.push({ id: i.id, from: 'Orbit', kind: 'form', title: line(i.title || i.text, 160), where: new URL(i.url).hostname.replace(/^www\./, ''), url: i.url, about: line(i.review?.verdict_reason || i.summary, 300), words: '', think: '', money: '', at: i.created_at, rank: 1 });
   }
@@ -279,7 +279,7 @@ export async function connectTick(ctx, uid, now = new Date()) {
   if (ago('replies') >= 10 * MIN) { await mark(repo, uid, { replies: now.toISOString() }); if (await readReplies(ctx, uid, now)) return 'connect:reply'; }
   const xs = await all(repo, uid);
   const rush = Date.parse(st.rush || 0) > +now; // the owner said "now": what has their yes goes out one by one, at any hour. Nothing else does
-  if ((work(now) && ago('out') >= 25 * MIN || rush) && (await canSend(ctx, uid))) {
+  if ((work(now) && ago('out') >= 20 * MIN || rush) && (await canSend(ctx, uid))) {
     const out = (await sentToday(repo, uid)).length; const go = async (f, x) => { await mark(repo, uid, { out: now.toISOString() }); const r = await f(ctx, uid, x, now).catch((e) => { ctx.log?.('connect mail: ' + e.message); return ''; }); return r && 'connect:' + r; };
     const due = work(now) && xs.find((x) => x.state === 'sent' && !x.reminded && x.mail?.reminder && x.thread && now - Date.parse(x.sent) >= set.remind_days * DAY && now - Date.parse(x.sent) < (set.remind_days + 10) * DAY && x.checked && now - Date.parse(x.checked) < DAY); if (due) return go(sendReminder, due); // only when we could see that nobody answered
     if (out < (rush ? MAX_RUSH : set.per_day)) { const next = xs.filter((x) => x.email && (x.state === 'approved' || (!rush && x.state === 'ready' && quiet(x) && ((set.on && set.alone) || (set.pasted && x.mine))))).sort((a, b) => (b.state === 'approved') - (a.state === 'approved') || b.score - a.score)[0]; if (next) return go(send, next); }
@@ -347,7 +347,7 @@ export async function mailroomRoute(ctx, { p, M, uid, json }) {
     if (M !== 'POST') return null; const b = await json();
     if (p === '/api/people/find') { await limited(); if (repo.limited && (await repo.limited('connect-find:' + uid, 6, 60 * MIN))) throw fail(429, 'Six searches an hour is the most. Try again later.'); let made = 0; if (b.group === 'client') { if (!(await repo.getSetting(uid, 'mailroom_sites', [])).length) await lineUpSites(ctx, uid, new Date()); if (await lookAtNext(ctx, uid)) made = 1; } else made = (await fromDesk(ctx, uid)) + (await findEmployers(ctx, uid)); return ok({ ...(await whole(ctx, uid)), made }); }
     if (p === '/api/people/rush') { if (!(await canSend(ctx, uid))) throw fail(409, 'Connect Gmail first.'); await mark(repo, uid, { rush: b.on === false ? '' : new Date(Date.now() + 6 * 3600e3).toISOString() }); return ok(await whole(ctx, uid)); }
-    if (p === '/api/people/desk') { const id = line(b.id, 60); if (id) await repo.setSetting(uid, 'mailroom_desk', [...new Set([...(await repo.getSetting(uid, 'mailroom_desk', [])), id])].slice(-1000)); return ok(await whole(ctx, uid)); }
+    if (p === '/api/people/desk') { const id = line(b.id, 60); if (id && ['done', 'drop'].includes(b.act)) await (await import('./chief.mjs')).decide(ctx, uid, { id, act: b.act }).catch(() => {}); if (id) await repo.setSetting(uid, 'mailroom_desk', [...new Set([...(await repo.getSetting(uid, 'mailroom_desk', [])), id])].slice(-1000)); return ok(await whole(ctx, uid)); }
     if (p === '/api/people/bring') { const r = await bring(ctx, uid, b.list); return ok({ ...(await whole(ctx, uid)), brought: r.n, left: r.left }); }
     if (p === '/api/people/add') { await limited(); const x = await add(ctx, uid, b); return ok({ ...(await whole(ctx, uid)), id: x.id }); }
     if (p === '/api/people/approve') { const r = await approve(ctx, uid, b.list); return ok({ ...(await whole(ctx, uid)), yes: r.n, left: r.left }); }

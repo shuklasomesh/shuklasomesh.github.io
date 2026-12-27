@@ -27,7 +27,7 @@ export const PREFS = { monthly_usd: 100, per_job: 15, use_claude: true, strength
 const MODELS = { strong: '', strongest: 'claude-fable-5-2' };
 const stepsOf = (r) => (r.by === 'claude' ? MAX_TURNS : GEMINI_TURNS);
 export const LIVE = ['queued', 'working'];
-const nameOf = (r) => mateOf(r.squad?.who)?.name || 'Chief', homeOf = (r) => (r.squad ? '/orbit/#marketing' : '/orbit/#chief');
+const nameOf = (r) => mateOf(r.squad?.who)?.name || 'Chief', homeOf = (r) => (r.squad ? '/orbit/#marketing' : '/orbit/#tasks');
 export const mayWork = async (ctx, uid) => ctx.cfg.workFor === 'all' || isOwner(ctx.repo, uid);
 
 /* ---------------- what it knows: products, memory, connected apps ---------------- */

@@ -9,7 +9,7 @@ export function makeGrow(k, { plural }) {
   const { $, $$, esc, api, toast, ago, copy } = k;
   let d = null, at = 0, shut = '', place = 'linkedin', show = 'new', busy = '', open = '', set = false; const typed = new Map(); const said = [];
   const n = (x) => new Intl.NumberFormat('en-IN').format(x); const put = (p, b, method = 'POST') => api('/api/grow' + p, { method, body: JSON.stringify(b || {}) });
-  const here = () => ['grow', 'chief'].includes(k.current());
+  const here = () => ['grow', 'chief', 'tasks'].includes(k.current());
   async function load(force) { if (!k.remote() || (!force && Date.now() - at < 15_000)) return; at = Date.now(); try { const x = await api('/api/grow'); shut = ''; const same = JSON.stringify(x) === JSON.stringify(d); d = x; if (!same && k.current() === 'grow') k.soon(); } catch (e) { shut = e.message; if (k.current() === 'grow') k.soon(); } }
   async function go(key, f, ok) { if (busy) return; busy = key; k.render(); try { const r = await f(); if (r?.settings) d = r; ok?.(r); } catch (e) { toast(e.message); } busy = ''; k.render(); }
   const btn = (key, label, doing, cls = 'btn accent', attr = '') => `<button class="${cls}" ${attr} ${busy ? 'disabled' : ''}>${busy === key ? `<span class="thinking">${doing}</span>` : label}</button>`;

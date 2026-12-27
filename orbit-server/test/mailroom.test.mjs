@@ -84,7 +84,7 @@ test('a client: one fault that was seen, and only an address of their own site',
   mem.delete('mr:' + x.id); body = '<p>joe@gmail.com</p>'; line(); assert.equal(await lookAtNext(ctx, uid, NOW), false); assert.equal(await lookAtNext(ctx, uid, NOW), null);
 });
 test('the page belongs to the owner, and holds no key', async () => {
-  const go = (id, p, M = 'GET', b = {}) => mailroomRoute(ctx, { p, M, uid: id, json: async () => b }); assert.equal((await go(2, '/api/people')).status, 403); assert.equal((await go(1, '/api/other')), null); const r = await go(1, '/api/people', 'PUT', { on: true, per_day: 99, alone: 'yes' }); assert.equal(r.body.settings.per_day, 15); assert.equal(r.body.settings.alone, false); assert.doesNotMatch(JSON.stringify(await whole(ctx, 1)), /refresh_token|secret-token/); assert.equal((await go(1, '/api/people/p/00000000000000', 'POST', { act: 'no' })).status, 404);
+  const go = (id, p, M = 'GET', b = {}) => mailroomRoute(ctx, { p, M, uid: id, json: async () => b }); assert.equal((await go(2, '/api/people')).status, 403); assert.equal((await go(1, '/api/other')), null); const r = await go(1, '/api/people', 'PUT', { on: true, per_day: 99, alone: 'yes' }); assert.equal(r.body.settings.per_day, 25); assert.equal(r.body.settings.alone, false); assert.doesNotMatch(JSON.stringify(await whole(ctx, 1)), /refresh_token|secret-token/); assert.equal((await go(1, '/api/people/p/00000000000000', 'POST', { act: 'no' })).status, 404);
 });
 test('written mails are brought in word for word, wait for a yes, and never twice', async () => {
   const m = { group: 'client', company: 'shop.dev', email: 'Hi@Shop.dev', subject: 'www does not open', body: 'Hi, www does not open.', reminder: 'Still so.' };

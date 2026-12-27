@@ -46,7 +46,7 @@ function cleanSettings(b = {}) {
 
 /* ---------------- notifications: push to every device, and Telegram when it is set up ---------------- */
 export async function notify(ctx, uid, msg) {
-  let n = 0;
+  let n = 0; try { n += await (await import('./relay-places.mjs')).tellMe(ctx, uid, msg); } catch (e) { ctx.log?.('tell me: ' + e.message); }
   if (msg.act && ctx.sign) msg = { ...msg, act: await Promise.all(msg.act.map(async ({ label, ...x }) => ({ label, t: await tapToken(ctx, uid, x) }))) }; else if (msg.act) msg = { ...msg, act: undefined };
   try { n += await sendPush(ctx, uid, msg); } catch (e) { ctx.log?.('push: ' + e.message); }
   if (ctx.telegram && (await isOwner(ctx.repo, uid))) { try { await ctx.telegram.send([msg.title, msg.body].filter(Boolean).join('\n')); n++; } catch (e) { ctx.log?.('telegram: ' + e.message); } }

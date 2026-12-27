@@ -9,7 +9,8 @@ import { seal, unseal } from './vault.mjs';
 import { isOwner } from './pipeline.mjs';
 import { GRAPH } from './creators.mjs';
 import { transcribeVoice } from './ai.mjs';
-import { fail, line, text, rid, tooMany, PLACES, SIZE, botOf, botsOf, placesOf, placeOf, savePlace, mapGet, mapSet, converse, mine, relayRecord } from './relay.mjs';
+import { fail, line, text, rid, tooMany, PLACES, SIZE, botOf, botsOf, placesOf, placeOf, savePlace, mapGet, mapSet, converse, relayRecord } from './relay.mjs';
+import { assistant } from './chief-bot.mjs';
 
 const te = new TextEncoder(); const JSONH = { 'content-type': 'application/json' };
 const later = (ctx, p) => { const q = p.catch((e) => ctx.log?.('relay: ' + e.message)); return ctx.wait ? ctx.wait(q) : q; };
@@ -31,7 +32,7 @@ const COMMANDS = [
 /* only a server whose bot checks websites gets the /check command */
 const CHECK = { name: 'check', type: 1, description: 'See what keeps visitors away from a website', options: [{ type: 3, name: 'site', description: 'The address, like example.com', required: true, max_length: 300 }] };
 const dcCommands = (ctx, a, guild, bot) => dc(ctx, a.token, `/applications/${a.id}/guilds/${guild}/commands`, { method: 'PUT', body: JSON.stringify(bot.job === 'check' ? [CHECK] : []) }).catch(() => {});
-const tgCommands = (bot) => (bot.job === 'me' ? [{ command: 'ask', description: 'Search what you saved' }, { command: 'today', description: 'What is due' }] : bot.job === 'check' ? [{ command: 'check', description: 'Look at a website, like /check example.com' }] : [{ command: 'ask', description: 'Ask a question' }, { command: 'help', description: 'What this bot can do' }]);
+const tgCommands = (bot) => (bot.job === 'me' ? [{ command: 'today', description: 'What is on today' }, { command: 'next', description: 'The next answer that is ready' }, { command: 'replies', description: 'Who wrote back' }, { command: 'freelance', description: 'Profiles and offers' }, { command: 'ask', description: 'Search what you saved' }, { command: 'help', description: 'All I can do' }] : bot.job === 'check' ? [{ command: 'check', description: 'Look at a website, like /check example.com' }] : [{ command: 'ask', description: 'Ask a question' }, { command: 'help', description: 'What this bot can do' }]);
 async function dcSetup(ctx, uid, b, origin) {
   const token = String(b.token || '').trim(); if (!/^[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,}$/.test(token)) throw fail(400, 'That does not look like a bot token. In Discord press Reset Token on the Bot page, then copy it.');
   const me = await dc(ctx, token, '/applications/@me'); if (!me.ok) throw fail(400, me.status === 401 ? 'Discord does not know this token. Press Reset Token and copy the new one.' : 'Discord said: ' + said(me));
@@ -71,7 +72,7 @@ async function dcPrivate(ctx, user) {
   for (const m of maps.slice(0, 40)) { const w = await whose(ctx, m.k); if (!w) continue; if (w.bot.job === 'me' && w.at?.me === user) return w; if (w.bot.job !== 'me') only = maps.length === 1 ? w : null; } return only;
 }
 async function dcAnswer(ctx, w, m) {
-  if (w.bot.job === 'me') return w.at?.me && w.at.me === m.user ? { text: (await mine(ctx, w.uid, m.text)).slice(0, SIZE.discord) } : m.listening ? null : { text: 'This is a private assistant. It only answers its owner.' };
+  if (w.bot.job === 'me') return w.at?.me && w.at.me === m.user ? { text: (await assistant(ctx, w.uid, m.text)).texts.join('\n\n').slice(0, SIZE.discord) } : m.listening ? null : { text: 'This is a private assistant. It only answers its owner.' };
   return converse(ctx, w.uid, w.bot, { place: 'discord', ext: w.at?.ext, chat: `${m.channel}.${m.user}`, who: m.who, text: m.text, group: !!m.guild, listening: m.listening, to: { channel: m.guild ? m.channel : '', message: m.message || '', user: m.user } });
 }
 /* Discord calls this for /ask and for "Answer this". Every call is signed; an unsigned one gets 401, which Discord itself tests */
@@ -136,20 +137,33 @@ async function attachTelegram(ctx, uid, bot, token, me, origin) {
   const i = await tg(ctx, token, 'getMe'); const hook = rid(20); const ext = String(i.id); const other = await mapGet(ctx.repo, 'tg:' + ext); if (other && (String(other.uid) !== String(uid) || other.bot !== bot.id)) { await ctx.repo.delSetting(other.uid, `botat:${other.bot}:telegram:${ext}`); }
   await mapSet(ctx.repo, 'tg:' + ext, { uid, bot: bot.id }); const code = bot.job === 'me' && !me ? rid(8) : ''; const link = 'https://t.me/' + i.username; const had = await placeOf(ctx.repo, uid, bot.id, 'telegram', ext);
   await savePlace(ctx.repo, uid, { bot: bot.id, place: 'telegram', ext, name: '@' + i.username, link: code ? `${link}?start=me_${code}` : link, me: me || had?.me || '', ...(code ? { code } : {}), hook, box: await seal(ctx, uid, token), at: new Date().toISOString() });
-  await tg(ctx, token, 'setWebhook', { url: `${origin}/api/relay/telegram/${ext}`, secret_token: hook, allowed_updates: ['message'], drop_pending_updates: true }); await tg(ctx, token, 'setMyCommands', { commands: tgCommands(bot) }).catch(() => {});
+  await tg(ctx, token, 'setWebhook', { url: `${origin}/api/relay/telegram/${ext}`, secret_token: hook, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true }); await tg(ctx, token, 'setMyCommands', { commands: tgCommands(bot) }).catch(() => {});
   if (bot.about && bot.job !== 'me') await tg(ctx, token, 'setMyDescription', { description: bot.job === 'check' ? 'Send me the address of a website. I say what keeps its visitors away. Add me to a group and everybody can use /check.' : `The automated helper of ${bot.about}. Ask a question.`.slice(0, 500) }).catch(() => {});
   await relayRecord(ctx.repo, uid, `${bot.name} is live on Telegram as @${i.username}`); return { ok: true, place: 'telegram', name: '@' + i.username, link: code ? `${link}?start=me_${code}` : link };
 }
+const keysOf = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => ({ text, callback_data: data.slice(0, 64) }))) });
+/* a button under a message from Chief does the same as the button on a notification */
+async function tapIn(ctx, uid, data) { const [, kind, id, act, n] = data.split(':'); const { tapToken, tapped } = await import('./free.mjs'); return tapped(ctx, await tapToken(ctx, uid, { kind, id, act, ...(n ? { n: Number(n) } : {}) })); }
+/* what is new goes to the person's own bot as well, wherever it is linked to them */
+export async function tellMe(ctx, uid, msg) {
+  let n = 0; const { repo } = ctx; const bots = (await botsOf(repo, uid)).filter((b) => b.job === 'me' && b.on); if (!bots.length) return 0; const words = [msg.title, msg.body, msg.url ? new URL(msg.url, 'https://aicoworkerr.si').href : ''].filter(Boolean).join('\n');
+  const keys = (msg.act || []).filter((a) => a.kind && a.id).map((a) => [a.label, ['tap', a.kind, a.id, a.act || '', a.n ?? ''].join(':')]).filter(([, d]) => d.length <= 64); const told = new Set();
+  for (const b of bots) for (const x of await placesOf(repo, uid, b.id)) { if (!x.me || x.code || told.has(x.place + x.me)) continue; told.add(x.place + x.me);
+    try { if (x.place === 'telegram') { await tg(ctx, await secretOf(ctx, uid, x), 'sendMessage', { chat_id: x.me, text: words.slice(0, 4096), link_preview_options: { is_disabled: true }, ...(keys.length ? { reply_markup: keysOf([keys]) } : {}) }); n++; } else if (x.place === 'discord') { const a = await dcApp(ctx); const d = await dc(ctx, a.token, '/users/@me/channels', { method: 'POST', body: JSON.stringify({ recipient_id: x.me }) }); const r = await dc(ctx, a.token, `/channels/${d.j.id}/messages`, { method: 'POST', body: dcSay({ content: words.slice(0, 1900) }) }); if (r.ok) n++; } } catch (e) { ctx.log?.(`tell me, ${x.place}: ${e.message}`); } }
+  return n;
+}
 export async function telegramHook(ctx, ext, u, key) {
-  const m = await mapGet(ctx.repo, 'tg:' + ext); if (!m) return false; const { uid } = m; const at = await placeOf(ctx.repo, uid, m.bot, 'telegram', ext); if (!at || !same(key, at.hook)) return false; const bot = await botOf(ctx.repo, uid, m.bot); const x = u.message; if (!x?.chat || x.from?.is_bot || !bot) return true;
+  const m = await mapGet(ctx.repo, 'tg:' + ext); if (!m) return false; const { uid } = m; const at = await placeOf(ctx.repo, uid, m.bot, 'telegram', ext); if (!at || !same(key, at.hook)) return false; const bot = await botOf(ctx.repo, uid, m.bot); const tap = u.callback_query, x = tap ? { chat: tap.message?.chat, from: tap.from, text: String(tap.data || '') } : u.message; if (!x?.chat || x.from?.is_bot || !bot) return true;
   if (await tooMany(ctx, `tgu:${ext}:${u.update_id}`, 1, 3600e3)) return true; // Telegram repeats what it thinks got lost
   const token = await secretOf(ctx, uid, at); const chat = x.chat.id, group = x.chat.type !== 'private'; const reply = (t) => tg(ctx, token, 'sendMessage', { chat_id: chat, text: t.slice(0, 4096), link_preview_options: { is_disabled: true }, ...(group ? { reply_parameters: { message_id: x.message_id, allow_sending_without_reply: true } } : {}) });
   let t = String(x.text || x.caption || ''); const handle = at.name; if (group) { const called = t.toLowerCase().includes(handle.toLowerCase()) || String(x.reply_to_message?.from?.id) === ext || /^\/(ask|help|check)\b/.test(t); if (!called) return true; } t = t.replace(new RegExp(handle, 'gi'), ' ').trim();
+  if (tap) await tg(ctx, token, 'answerCallbackQuery', { callback_query_id: tap.id }).catch(() => {}); if (tap && bot.job !== 'me') return true; const send = async (o) => { for (const [i, w] of o.texts.entries()) await tg(ctx, token, 'sendMessage', { chat_id: chat, text: w.slice(0, 4096), link_preview_options: { is_disabled: true }, ...(o.keys && i === o.texts.length - 1 ? { reply_markup: keysOf(o.keys) } : {}) }); };
   if (bot.job === 'me') {
-    const code = /^\/start me_([0-9a-f]{16})$/.exec(t); if (code && at.code && same(code[1], at.code)) { const { code: _, ...rest } = at; await savePlace(ctx.repo, uid, { ...rest, me: String(x.from.id), link: 'https://t.me/' + handle.slice(1) }); await reply('Linked. This bot now belongs to you alone.\n\n' + (await mine(ctx, uid, '/help'))); return true; }
+    const code = /^\/start me_([0-9a-f]{16})$/.exec(t); if (code && at.code && same(code[1], at.code)) { const { code: _, ...rest } = at; await savePlace(ctx.repo, uid, { ...rest, me: String(x.from.id), link: 'https://t.me/' + handle.slice(1) }); await reply('Linked. This bot now belongs to you alone.'); await send(await assistant(ctx, uid, '/help')); return true; }
     if (!at.me || String(x.from.id) !== at.me || group) { await reply('This is a private assistant. It only answers its owner.'); return true; } if (!bot.on) return true; await tg(ctx, token, 'sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {});
+    if (tap && t.startsWith('tap:')) { try { await reply(await tapIn(ctx, uid, t)); } catch (e) { await reply(e.status ? e.message : 'That did not work. Open the app.'); } return true; }
     const v = x.voice || x.audio || x.video_note; let voice; if (v) { if (v.file_size > 12e6) { await reply('That recording is too long. Keep it under ten minutes.'); return true; } const f = await tg(ctx, token, 'getFile', { file_id: v.file_id }); const r = await (ctx.cfg.connectFetch || fetch)(`${ctx.cfg.telegramBase || 'https://api.telegram.org'}/file/bot${token}/${f.file_path}`, { signal: AbortSignal.timeout(20000) }); voice = { bytes: Buffer.from(await r.arrayBuffer()), mime: v.mime_type || (x.video_note ? 'video/mp4' : 'audio/ogg') }; }
-    try { await reply(await mine(ctx, uid, t, voice)); } catch (e) { ctx.log?.('assistant: ' + e.message); await reply('That did not work. Please send it again in a minute.'); } return true;
+    try { await send(await assistant(ctx, uid, t, voice)); } catch (e) { ctx.log?.('assistant: ' + e.message); await reply('That did not work. Please send it again in a minute.'); } return true;
   }
   t = t.replace(/^\/(ask|check)\b\s*/i, ''); if (!t) { if (x.voice || x.photo || x.sticker) await reply('I can only read text for now. Please type your question.'); else if (group || bot.job === 'check') await reply(bot.job === 'check' ? 'Write the address behind it, like /check example.com' : 'Ask your question after /ask.'); return true; } if (!bot.on) return true;
   await tg(ctx, token, 'sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {}); const out = await converse(ctx, uid, bot, { place: 'telegram', ext, chat: group ? `${chat}.${x.from.id}` : String(chat), who: [x.from.first_name, x.from.last_name].filter(Boolean).join(' '), text: t, group, to: { chat, message: group ? x.message_id : 0 } }); if (out?.text) await reply(out.text); return true;

@@ -27,7 +27,7 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 <p>To end it, open <b>Your accounts</b> in the app, choose Gmail and press Disconnect. You can also remove the app in your <a href="https://myaccount.google.com/connections" rel="noopener">Google Account</a>.</p>
 
 <h2>Your other accounts</h2>
-<p>GitHub, LinkedIn, Instagram, Threads, Bluesky, Discord, Slack and the others work the same way. You sign in on their page, they tell you what you allow, and you can end it in the app or with them. Nothing is posted or changed there without your yes. If you switch on Hands-free, your coworkers also finish the kinds of work you chose there without asking each time.</p>
+<p>GitHub, LinkedIn, Instagram, Threads, Bluesky, Discord, Telegram, Slack and the others work the same way. You sign in on their page, they tell you what you allow, and you can end it in the app or with them. Nothing is posted or changed there without your yes. If you switch on Hands-free, your coworkers also finish the kinds of work you chose there without asking each time. If you link your own private bot on Telegram or Discord, what is new is sent to you there as well, so it passes through that company until you remove the bot.</p>
 
 <h2>Who else handles it</h2>
 <ul><li><b>Cloudflare</b> runs the server and the database, and receives emails you forward. Its own AI steps in when Google's is used up.</li>

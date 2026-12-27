@@ -140,5 +140,7 @@ export function makeRelay(k) {
     $$('[data-ask] textarea', root).forEach((t) => (t.oninput = () => typed.set(t.closest('[data-ask]').dataset.ask, t.value)));
     $$('[data-as]', root).forEach((x) => (x.onclick = async () => { const li = x.closest('[data-ask]'), id = li.dataset.ask, t = $('textarea', li); const send = x.dataset.as === 'send'; if (send && !t.value.trim()) return t.focus(); await doing(x, send ? 'Sending' : 'Closing', async () => { await post('/asks/' + id, send ? { text: t.value, teach: !!$('.rl-t input', li)?.checked } : { act: 'done' }); typed.delete(id); d.asks = d.asks.filter((y) => y.id !== id); await load(true); redraw(); k.badges(); toast(send ? 'Sent.' : 'Closed.'); }); }));
   }
-  return { view, wire, load, setup: openSetup, warm: (w) => { d ||= w; }, ready: () => (d ? bots().length > 0 : null), waiting: () => d?.asks || [], open: (id) => { sel = id; form = ''; } };
+  /* from Chief's page: put one of the two ready bots somewhere, without a stop in this room */
+  const putAt = async (bot, id, btn) => { await load(true); const b = bots().find((x) => x.id === bot), p = d && place(id); if (!b || !p) return toast('Open Relay once and try again.'); sel = b.id; if (!p.ready && p.setup && id !== 'telegram') return setup(id, b); return add(b, id, btn); };
+  return { view, wire, load, putAt, setup: openSetup, warm: (w) => { d ||= w; }, ready: () => (d ? bots().length > 0 : null), waiting: () => d?.asks || [], open: (id) => { sel = id; form = ''; } };
 }

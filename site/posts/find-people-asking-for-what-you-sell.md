@@ -1,5 +1,5 @@
 ---
-title: How to find people already asking for what you sell, and answer without spamming
+title: How to find people already asking for what you sell
 description: Somebody describes the problem you solve in public every day. The searches that find them, how to tell who is serious, and a reply that is welcome.
 date: 2026-12-25
 series: product
@@ -95,7 +95,7 @@ Being helpful is not a free pass. One founder describes being [banned nine times
 
 ## Step 6: keep count for two weeks
 
-A small table is enough: date, link, did they answer, did they try it. After ten answers you will see which place and which phrase bring people. Drop the others.
+A small table is enough: date, link, did they answer, did they try it. After ten answers you will see which place and which phrase bring people. Drop the others. If your product is brand new, this fits into [the plan for the first week after a launch](/blog/launched-my-app-no-users/).
 
 A quarter of an hour each morning is a good size for this. It is only useful if it happens every day, and that is the hard part.
 

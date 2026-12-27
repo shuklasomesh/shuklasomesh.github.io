@@ -17,6 +17,7 @@ export function seoFaults(markdown, { ask = '', titles = [] } = {}) {
     const same = text.toLowerCase().split(ask.toLowerCase()).length - 1; if (same > 5) out.push(`"${ask}" stands ${same} times word for word. That reads like a trick: say it in other ways.`);
   }
   if (open < 20 || open > 110) out.push(`The first paragraph has ${open} words. Give the whole answer in 25 to 90.`);
+  if (/\\n(\\n|#|-|\d)/.test(text)) out.push('Line breaks are written as \\n in the text. Use real line breaks.');
   const n = wordsOf(text).length; if (n < 700) out.push(`The article has ${n} words. Cover what the reader still has to know: at least 800.`);
   if (/^# /m.test(text)) out.push('The body has a second main heading (#). Use ## for sections.');
   const [main, faq] = text.split(/^## (?:FAQ|Frequently asked[^\n]*)\s*$/im); if ((main.match(/^## /gm) || []).length < 3) out.push('Fewer than three sections with ## headings.');

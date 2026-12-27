@@ -1,5 +1,5 @@
 ---
-title: You launched your app and got no users. What 4,986 launches say to do next
+title: Launched your app and got no users? What 4,986 launches show
 description: Of 4,986 products shown on Hacker News in one month, 71% got no comment at all. Why a quiet launch says little about your idea, and a plan for this week.
 date: 2026-12-25
 series: product

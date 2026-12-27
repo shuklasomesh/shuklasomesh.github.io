@@ -1,6 +1,6 @@
 ---
 title: Idempotent Razorpay webhooks in Spring Boot
-description: Payment gateways retry webhooks, so the same event can arrive twice. Here is how to verify, deduplicate and apply each Razorpay event exactly once in Spring Boot.
+description: Razorpay retries webhooks, so one event can arrive twice. How to verify, deduplicate and apply each event exactly once in Spring Boot, with the code.
 date: 2026-11-27
 series: backend
 tags: spring boot, razorpay, webhooks, idempotency, payments
@@ -81,6 +81,8 @@ The event ID protects you from duplicate deliveries. It does not protect you fro
 - Move an order from `HELD` to `BOOKED` only if it is currently `HELD`. A second attempt finds it already `BOOKED` and does nothing.
 - Key business records by the gateway's order or payment ID, with a unique constraint, so a duplicate row is impossible.
 - Never trust an amount from the client. Compute the price on the server and compare it with the amount in the event.
+
+WhatsApp status webhooks need the same care. There, [error 131042](/blog/whatsapp-error-131042-accepted-but-not-delivered/) arrives only after the API has already said yes.
 
 ## What can go wrong
 

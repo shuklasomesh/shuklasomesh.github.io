@@ -380,6 +380,7 @@ body: Markdown without the title heading. description: under 155 characters. slu
     content: JSON.stringify({ ...source, own_site: own?.site, ...(repair ? { earlier_draft: repair.markdown, must_fix: repair.faults } : {}), owner_instructions: instructions ? String(instructions).slice(0, 600) : undefined }),
     schema: BLOG_SCHEMA, effort: 'medium',
   });
+  if (!/\n/.test(String(out.body).trim()) && /\\n/.test(out.body)) out.body = out.body.replace(/\\n/g, '\n').replace(/\\"/g, '"'); // some models write line breaks as two characters: the whole article becomes one paragraph
   const slug = String(out.slug).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'draft';
   const fm = ['---', `title: ${out.title.replace(/\n/g, ' ')}`, `description: ${out.description.replace(/\n/g, ' ').slice(0, 160)}`, `date: ${new Date().toISOString().slice(0, 10)}`, `series: ${out.series}`, `tags: ${out.tags.slice(0, 6).join(', ')}`, ...(choose && out.home === 'personal' ? ['for: somesh'] : []), 'draft: true', '---', ''].join('\n');
   return { slug, filename: `${slug}.md`, markdown: fm + '\n' + out.body.trim() + '\n' };

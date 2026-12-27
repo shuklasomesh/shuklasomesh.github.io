@@ -1,7 +1,8 @@
 ---
 title: Customers do not want to type: a website chat they can talk to
-description: Many visitors would rather speak than type, often in Hindi and English mixed. How a talking website chat works, what to teach it, and how to test it in ten minutes.
+description: Many visitors would rather speak than type, often mixing Hindi and English. How a talking website chat works, what to teach it, and how to test it.
 date: 2026-12-25
+updated: 2026-12-27
 series: product
 for: aicoworkerr
 tags: voice chat for website, website chatbot, hindi chatbot, small business
@@ -62,9 +63,22 @@ Ask these aloud, on a phone, with some noise in the room:
 
 Numbers one to three should give the same answer. Number four should give an honest "I will ask". Number five should reach you.
 
+## What to change after the first week
+
+Read what people said, not only how many used it. Each kind of sentence asks for a different repair:
+
+| What you find | What to do |
+| --- | --- |
+| The same question in five versions | Put all five versions into the notes, above one answer |
+| A name or place that is always misheard | Add the way it sounds, next to the way it is written |
+| People stop after the first answer | The answer is too long to listen to. Say the main thing in one sentence |
+| Many ask for a person at once | Show the phone number beside the Talk button |
+
+Read an answer aloud before you save it. If you run out of breath, the visitor stopped listening before the end.
+
 ## Put it on your page
 
-With [Relay](https://aicoworkerr.si/) you write the notes, press connect, and get one line to paste into your website, plus a link that works without a website. The Talk button is part of the chat. If you do not have the notes yet, start with [how to write notes a chat can answer from](https://aicoworkerr.si/blog/website-chat-that-answers-from-your-notes/).
+With [Relay](/orbit/) you write the notes, press connect, and get one line to paste into your website, plus a link that works without a website. The Talk button is part of the chat. If you do not have the notes yet, start with [how to write notes a chat can answer from](/blog/website-chat-that-answers-from-your-notes/).
 
 ## FAQ
 

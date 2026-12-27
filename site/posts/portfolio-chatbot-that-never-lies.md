@@ -85,7 +85,7 @@ There is also a test that user input cannot inject HTML into the answer, because
 
 ## What I would tell anyone building one
 
-- **Decide what the bot must never say,** and test for that first.
+- **Decide what the bot must never say,** and test for that first. A shop needs the same list, as in [a website chat that answers from your own notes](/blog/website-chat-that-answers-from-your-notes/).
 - **Keep the data in one place.** My portfolio's job-description matcher and the bot read the same skill list, so they can never disagree.
 - **Give the conversation somewhere to go.** A brief, a booking, an email. A chatbot that only answers questions is a toy.
 

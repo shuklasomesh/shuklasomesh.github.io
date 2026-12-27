@@ -1,5 +1,5 @@
 ---
-title: Too many ideas and you never start? Turn one into something people can open today
+title: Too many ideas and you never start? Make one real in an hour
 description: Ideas die in notes because the first step is too big. A 60-minute method to choose one idea, make its smallest version and show it to a real person.
 date: 2026-12-25
 series: product
@@ -65,7 +65,7 @@ You told me about [the problem]. I made a rough first version of something for i
 
 "What would you change" gets answers. "What do you think" gets "nice".
 
-Now you have done the part that most ideas never reach.
+Now you have done the part that most ideas never reach. After the first answer, go on to [finding ten people who have the problem](/blog/launched-my-app-no-users/).
 
 ## What to do when you stop again
 

@@ -1,6 +1,6 @@
 ---
 title: eSSL K30 not connecting to your ADMS server: the checks that found it
-description: The K30 says it is set up, but your server receives nothing. Check the IP, the DNS, the port, HTTPS and the .aspx paths in this order, and read the traffic, not the screen.
+description: eSSL K30 shows a server, but your server receives nothing? Check the IP, DNS, port, HTTPS and .aspx paths in this order, and read the real traffic.
 date: 2026-12-25
 series: backend
 for: somesh
@@ -71,6 +71,8 @@ rewrite @aspx /iclock/{re.dev.1}
 ## Step 6: make the same record harmless when it comes twice
 
 A machine that loses its connection sends its stored records again later. Use the device serial number, the person's number and the time of the scan as one unique key. Then a repeated record changes nothing, and nobody is marked present twice.
+
+Payments need the same protection. The code for it is in [handling Razorpay webhooks that arrive twice](/blog/idempotent-razorpay-webhooks-spring-boot/).
 
 ## A checklist to keep beside the machine
 

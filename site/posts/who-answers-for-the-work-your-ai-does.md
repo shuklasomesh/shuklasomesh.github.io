@@ -55,7 +55,7 @@ The count matters. "It feels faster" will not survive the first bad week. "I sen
 
 The common mistake is starting with the hardest job, usually "answer all our customers", because that is where the savings look biggest. It is also where a mistake is seen by a customer. Start where the only person who sees a bad draft is you.
 
-The second is approving without reading. After thirty good drafts the thirty-first gets a yes on reflex. Read one in five slowly, and change the job description every time you find something you would not have written.
+The second is approving without reading, which is common enough to have a name: [human-in-the-loop fatigue](/blog/solving-human-in-the-loop-fatigue-ai-approval-gates/). After thirty good drafts the thirty-first gets a yes on reflex. Read one in five slowly, and change the job description every time you find something you would not have written.
 
 ## FAQ
 

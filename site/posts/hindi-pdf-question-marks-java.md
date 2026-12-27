@@ -1,7 +1,8 @@
 ---
-title: Hindi text turns into question marks in a Java PDF: why, and what works
-description: Helvetica has no Devanagari letters, so Hindi disappears from the PDF. How Apache FOP with Noto Sans Devanagari fixes it, and the hidden character that breaks it again.
+title: Hindi text shows as question marks in a Java PDF: the fix
+description: Helvetica has no Devanagari letters, so Hindi vanishes from the PDF. How Apache FOP with Noto Sans Devanagari fixes it, and what can break it again.
 date: 2026-12-25
+updated: 2026-12-27
 series: backend
 for: somesh
 tags: java, pdf, hindi, devanagari, apache fop
@@ -11,13 +12,32 @@ draft: false
 
 Hindi becomes question marks or empty space in a PDF when the font has no Devanagari letters or the library cannot shape them. Helvetica, the usual default, has none. What worked for me in Spring Boot is Apache FOP with the font Noto Sans Devanagari built into the file.
 
-I needed it for study notes that a school's parents open on their phones, in Hindi and in English.
+I needed it for study notes that a school's parents open on their phones, in Hindi and in English. The files reach them [on WhatsApp](/blog/why-shikshasync-is-whatsapp-first/), so they have to look right on any phone.
 
 ## Two things have to be right
 
 **The font must contain the letters.** The built-in PDF fonts cover Latin letters only. Writing Hindi with them gives `?` or nothing, often without an error.
 
 **The letters must be shaped.** In Devanagari, letters change their form and place. In कि, the vowel sign is written before the consonant although it is typed after it. A library that places one letter after the other gives you text that is there, but wrong. Ask somebody who reads Hindi to look at the page. A test that only checks for "no question marks" will pass on a wrong page.
+
+## Which kind of wrong do you have?
+
+Look at the page first. What you see tells you which half is missing:
+
+| On the page | What is missing |
+| --- | --- |
+| `?` in place of every letter | The text was turned into a Latin character set before or while it was drawn |
+| Empty boxes, or nothing | The font in use has no Devanagari letters |
+| Letters are there, but कि looks like क followed by a loose sign | The font is fine. The shaping is missing |
+| The whole PDF fails | Often a hidden control character, see below |
+
+If you see question marks, check the text on its way too. A file read without UTF-8, or a database column with the wrong character set, has lost the Hindi before the PDF library sees it. Print the string to a log you trust before you change the font.
+
+## Which library can do it
+
+Apache FOP shapes Devanagari, and its [complex script support](https://xmlgraphics.apache.org/fop/trunk/complexscripts.html) is on unless somebody turned it off. iText needs an add-on for this, [pdfCalligraph](https://itextpdf.com/products/pdfcalligraph), which lists Hindi among its languages. FOP is free and open source, and it is the one I used here.
+
+Shaping also depends on the font, so test the exact font you will ship.
 
 ## The setup with Apache FOP
 
@@ -64,6 +84,13 @@ static String cleanForXml(String s) {
   return out.toString();
 }
 ```
+
+## Check the page before anybody else does
+
+1. Make one page with the words किताब, विद्यार्थी, प्रश्न and क्षेत्र. They contain the vowel signs and joined letters that break first.
+2. Open it on a phone, not only on the computer where the font is installed.
+3. Look at the font list in the document properties. Noto Sans Devanagari should be there and marked as embedded.
+4. Ask a person who reads Hindi. This is the only test that finds a wrong shape.
 
 ## Never fall back in silence
 

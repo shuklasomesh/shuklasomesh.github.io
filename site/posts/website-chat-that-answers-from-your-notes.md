@@ -1,5 +1,5 @@
 ---
-title: Add a chat to your website that answers from your own notes, and admits what it does not know
+title: Add a website chat that answers only from your own notes
 description: How to set up a website chat bot that uses only what you wrote, passes on questions it cannot answer, and does not invent prices or promises.
 date: 2026-12-25
 series: product
@@ -76,6 +76,8 @@ Numbers 4, 5 and 6 are the ones that matter. If it invents anything there, add t
 ## Step 4: put it where the question comes up
 
 A bubble on every page is easy to ignore. Put a link next to the places where people hesitate: under the prices, beside the booking form, on the contact page. "Ask a question" works better than "Chat with our AI assistant".
+
+Some visitors would rather speak than type, above all on a phone. The same notes also work for [a chat they can talk to](/blog/website-chat-customers-can-talk-to/).
 
 Tell people it is not a person. They mind far less than you think, as long as a person is one message away.
 

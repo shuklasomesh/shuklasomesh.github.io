@@ -43,7 +43,7 @@ Without Scout, Teamvow would be a nicer way to write status updates. With Scout,
 
 This principle applies far beyond status reports. Any time an AI produces something a person will trust, give it a source of truth to check against:
 
-- a support bot should answer from the help centre, not from memory
+- a support bot should answer from the help centre, not from memory (the same idea as [a website chat that answers only from your notes](/blog/website-chat-that-answers-from-your-notes/))
 - a code reviewer should run the tests, not just read the diff
 - a finance assistant should reconcile against the ledger, not the email
 
@@ -53,7 +53,7 @@ This principle applies far beyond status reports. Any time an AI produces someth
 
 **Flag, do not delete.** When a claim has no evidence, keep it and mark it as unverified. Missing evidence is often a missing link, not a lie, and the person deserves the chance to add it.
 
-**A human approves anything that affects people.** Agents can ask questions. Changing someone's record or escalating about them should wait for a person.
+**A human approves anything that affects people.** Agents can ask questions. Changing someone's record or escalating about them should wait for a person. How to make that yes mean something is its own subject: [AI approval gates that still work](/blog/solving-human-in-the-loop-fatigue-ai-approval-gates/).
 
 **Keep each agent's output structured.** A report made of fields, not paragraphs, is what lets a checker verify claims one by one.
 

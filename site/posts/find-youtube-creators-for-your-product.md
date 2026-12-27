@@ -34,7 +34,7 @@ Write down every channel that looks right. After five searches, some names will 
 Two more places to look:
 
 - **The comments under those videos.** Small creators in the same field comment on each other.
-- **Your own customers.** Ask ten of them whom they watch. It is the shortest way and nobody does it.
+- **Your own customers.** Ask ten of them whom they watch. It is the shortest way and nobody does it. No customers to ask yet? Start with [people who already ask for what you sell](/blog/find-people-asking-for-what-you-sell/).
 
 ## Step 3: check who is really watched
 

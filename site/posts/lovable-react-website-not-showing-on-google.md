@@ -1,5 +1,5 @@
 ---
-title: Lovable or React website not showing on Google? Check these 6 things in order
+title: Lovable or React website not showing on Google? 6 checks
 description: Built with Lovable, Bolt, v0 or React and Google does not show it? Find the cause in ten minutes, starting with the ones that block you completely.
 date: 2026-12-25
 series: product

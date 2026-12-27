@@ -127,6 +127,7 @@ export async function groundedList(cfg, prompt, { max = 12 } = {}) {
   const { text, chunks } = await geminiSearch(cfg, prompt);
   const real = new Map();
   await Promise.all(chunks.slice(0, max).map(async (c) => {
+    if (c.plain) { real.set(normUrl(c.uri), c.uri); return; } // a real address already, not Google's redirect
     try { const r = await fetch(c.uri, { redirect: 'manual', signal: AbortSignal.timeout(10000) }); const loc = r.headers.get('location') || (r.ok ? c.uri : ''); if (loc && !/vertexaisearch|google\.com/.test(new URL(loc).hostname)) real.set(normUrl(loc), loc); } catch { /* skip */ }
   }));
   let arr = [], unreadable = false;

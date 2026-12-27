@@ -1,6 +1,7 @@
-// Chief runs the owner's day. It looks through everything Radar and Orbit found, decides what happens with each find, gives the coworkers
+// Chief runs the owner's day. It looks through everything Radar and Orbit found, writes an answer to every find that can still take one, gives the coworkers
 // their work, keeps one plan with real counts, and reads the news once a day. Only for the owner: on everybody else's account each coworker works alone.
 //   - nothing here writes to a stranger without a yes. Forums with an official door get an answer after a yes to its words; everywhere else the owner presses.
+//   - nothing Radar found is thrown away: a crowded, old or badly paid one goes to the end of the list, and one that is shut says why.
 //   - Hacker News and the Make community want no words written by AI. There it gives a thought, never a text.
 //   - every number on the page is counted from what really happened.
 import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
@@ -11,6 +12,7 @@ import { isConnected } from './connect.mjs';
 import { forumAfter, forumBye, forumCheck, forumOf, forumReply, forumStart, forumsOn } from './forum.mjs';
 import { latest } from './news.mjs';
 import { gapAct, gapsOf, readGaps, shown } from './gaps.mjs';
+import { crewOf, dealsOf, runMate, threeOf, WATCH } from './chief-team.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status }); const MIN = 60_000, DAY = 864e5;
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -34,13 +36,15 @@ export const OWN = /hacker ?news|\bmake\b/i; const JOBROOM = /jobs|hire a pro/i;
 const gone = (i) => ['archived', 'done'].includes(i.status) || i.replied_at || i.applied_at;
 const whereOf = (i) => line(i.enrich?.radar?.where || i.source, 60);
 export const door = (i) => (forumOf(i.url) && !JOBROOM.test(whereOf(i)) ? forumOf(i.url) : ''); // job rooms ask for a private message: no door for that
-const JUDGE = { type: 'object', additionalProperties: false, required: ['finds'], properties: { finds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'do', 'why', 'words'], properties: { index: { type: 'integer' }, do: { type: 'string', enum: ['answer', 'leave'] }, why: { type: 'string' }, words: { type: 'string' } } } } } };
+const JUDGE = { type: 'object', additionalProperties: false, required: ['finds'], properties: { finds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'do', 'why', 'low', 'words'], properties: { index: { type: 'integer' }, low: { type: 'boolean' }, do: { type: 'string', enum: ['answer', 'leave'] }, why: { type: 'string' }, words: { type: 'string' } } } } } };
 const RULES = (facts) => `You decide for Somesh Shukla what happens with things found online, and you write his answer. What is true about him:
 ${facts}
 
-do: "leave" when the work needs a skill or place he does not have, pays so little that it is not worth a day (a few dollars an hour), is about trading, gambling, fake engagement or getting round a platform's rules, must be done on site, was already solved, or he has nothing real to add. Otherwise "answer". why: one short plain sentence that tells him the reason.
+do: "answer" is the rule. "leave" only when the post is about trading, gambling, fake engagement, cheating or getting round a platform's rules, is itself an advert or spam, or is work that must be done on site or needs a licence or a trade he honestly cannot offer. Low pay, many other answers or an old post are no reason to leave it. why: one short plain sentence: why it is worth answering, or why you leave it.
+low: true when an answer will probably bring little (badly paid, crowded, an old talk), else false.
 words: only for "answer", else "". In the language of the post.
 - For work on offer (a project, a bid): 60 to 130 words. First what they need, shown by one exact detail of theirs. Then how he would do it, the first step first. Then the one thing he built that is closest, with its address if it is in the facts. End with one question that must be answered before a price can be named. No price, no promised date.
+- For an article: a comment of 30 to 80 words that is worth reading for everybody there. Pick up one exact point of it and add something: a case where it breaks, a step that is missing, or one precise question. No link, no product.
 - For a question: 40 to 160 words. The answer itself in the first sentence. Then the steps, exact enough to follow. Say what you are not sure of. No product, no link to his own things, no offer.
 - Write like a calm person who builds things. Plain short sentences. Never "expert", "perfect fit", "Great post", "I hope", no praise, no emojis, no hashtags, no dashes as punctuation, no bold.
 - Never invent an experience, a client, a number or a result. Every answer starts differently from the others.
@@ -56,44 +60,51 @@ async function openBids(cfg, urls) { // Freelancer.com says in public whether a 
   try { const r = await (cfg.fetchImpl || fetch)('https://www.freelancer.com/api/projects/0.1/projects/?' + list.map(([, s]) => 'seo_urls[]=' + encodeURIComponent(s)).join('&'), { signal: AbortSignal.timeout(12_000), headers: { accept: 'application/json', 'user-agent': 'aicoworkerr/1.0 (+https://aicoworkerr.si)' } }); if (!r.ok) return {};
     const got = Object.fromEntries(((await r.json()).result?.projects || []).map((p) => [p.seo_url, { open: p.status === 'active', bids: Number(p.bid_stats?.bid_count) || 0 }])); return Object.fromEntries(list.map(([u, s]) => [u, got[s]])); } catch { return {}; }
 }
-const CROWD = 40; // a new profile is not read behind forty others
+const CROWD = 40; // a new profile is seldom read behind forty others: such an answer goes to the end of the list
 async function room(cfg, url) { // how far a conversation in a forum is: Discourse says it in public
   try { const r = await (cfg.fetchImpl || fetch)(url.replace(/[?#].*$/, '').replace(/\/$/, '') + '.json', { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } }); if (!r.ok) return null; const t = await r.json(); return { closed: !!t.closed, solved: !!t.accepted_answer, replies: Math.max(0, (Number(t.posts_count) || 1) - 1) }; } catch { return null; }
 }
 const finds = async (repo, uid) => (await repo.list(uid)).filter((i) => i.enrich?.radar && /^https?:/.test(i.url || '') && !gone(i));
 
 /* one round: what a rule can decide is decided at once, the next eight are read and answered. `left` says how many still wait. */
-/* an answer that waits too long is worth nothing: forty others were quicker, or the door is shut */
+/* an answer that waits: is the door still open, and how many were quicker? */
 export async function freshen(ctx, uid, now = new Date()) {
   const { repo, cfg } = ctx; const q = await queueOf(repo, uid), open = (await finds(repo, uid)).filter((i) => q[i.id]?.s === 'press' && /freelancer\.com/.test(i.url)); if (!open.length) return 0;
-  const bids = await openBids(cfg, open.map((i) => i.url)), set = {}; for (const i of open) { const b = bids[i.url]; if (b && (!b.open || b.bids > CROWD)) set[i.id] = { ...q[i.id], s: 'closed', why: b.open ? `${b.bids} people have already made an offer.` : 'It takes no more bids.', at: now.toISOString() }; }
+  const bids = await openBids(cfg, open.map((i) => i.url)), set = {}; for (const i of open) { const b = bids[i.url]; if (b && !b.open) set[i.id] = { ...q[i.id], s: 'closed', why: 'It takes no more bids.', at: now.toISOString() }; else if (b?.bids > CROWD && !q[i.id].low) set[i.id] = { ...q[i.id], low: true, why: `${b.bids} people have already made an offer.` }; }
   if (Object.keys(set).length) await put(repo, uid, set); return Object.keys(set).length;
 }
+/* once: what earlier rules had closed too quickly is looked at again. What the owner dropped, or what is really shut, stays as it is. */
+const TOO_QUICK = /^(An article\.|The conversation is over|Five of these|\d+ people have already)|\b(pays?|paid|pay|budget|dollars?|rate|worth|hour)\b/i;
+async function secondLook(repo, uid) {
+  if ((await stateOf(repo, uid)).all_kept) return; const q = await queueOf(repo, uid); for (const [id, x] of Object.entries(q)) if (x.s === 'closed' && !x.done_at && TOO_QUICK.test(x.why || '')) delete q[id]; await repo.setSetting(uid, Q, q); await mark(repo, uid, { all_kept: true });
+}
 export async function sort(ctx, uid, now = new Date()) {
-  await freshen(ctx, uid, now);
+  await secondLook(ctx.repo, uid); await freshen(ctx, uid, now);
   const { repo, cfg } = ctx; const had = await queueOf(repo, uid), at = now.toISOString(); const wait = (await finds(repo, uid)).filter((i) => !had[i.id]); if (!wait.length) return { left: 0, did: 0 };
-  const mailed = new Set((await people(repo, uid)).map((x) => normUrl(x.url))); const pressed = new Set(await repo.getSetting(uid, 'mailroom_desk', [])); const set = {}, close = (i, why, s = 'closed') => { set[i.id] = { s, why, at }; }; const read = []; let own = Object.values(had).filter((x) => x.s === 'own').length;
+  const mailed = new Set((await people(repo, uid)).map((x) => normUrl(x.url))); const pressed = new Set(await repo.getSetting(uid, 'mailroom_desk', [])); const set = {}, close = (i, why, s = 'closed') => { set[i.id] = { s, why, at }; }; const read = [], low = {};
   const old = (i) => now - Date.parse(i.enrich.radar.posted || i.created_at || 0);
   for (const i of wait.sort((a, b) => old(a) - old(b))) {
     const r = i.enrich.radar, w = whereOf(i); if (pressed.has(i.id)) close(i, 'You dealt with this one already.'); else if (mailed.has(normUrl(i.url))) close(i, 'They get a mail from Chief.', 'mail'); else if (r.relevant === false) close(i, 'Not your work.'); else if (!(old(i) < 30 * DAY)) close(i, 'Older than a month.');
-    else if (!r.ask && /discuss/i.test(w)) close(i, 'An article. Nobody in it asks for work or help.'); else if (r.ask !== 'build' && !OWN.test(w) && old(i) > 10 * DAY) close(i, 'The conversation is over: nobody reads a late answer.');
-    else if (OWN.test(w)) { if (old(i) > 10 * DAY || own >= 5) close(i, old(i) > 10 * DAY ? 'The conversation is over: nobody reads a late answer.' : 'Five of these are enough. You write them yourself.'); else { own++; set[i.id] = { s: 'own', why: 'This place takes no words written by AI.', at }; } } else read.push(i);
+    else {
+      if (r.ask !== 'build' && old(i) > 10 * DAY) low[i.id] = 'An older talk, few will still read it.';
+      if (/hacker ?news/i.test(w) && old(i) > 14 * DAY) close(i, 'Hacker News takes no comments after two weeks.'); else if (OWN.test(w)) set[i.id] = { s: 'own', why: 'This place takes no words written by AI.', at, ...(low[i.id] ? { low: true } : {}) }; else read.push(i);
+    }
   }
-  const bids = await openBids(cfg, read.filter((i) => /freelancer\.com/.test(i.url)).map((i) => i.url)); for (const i of [...read]) if (bids[i.url] && !bids[i.url].open) { close(i, 'It takes no more bids.'); read.splice(read.indexOf(i), 1); } else if (bids[i.url]?.bids > CROWD) { close(i, `${bids[i.url].bids} people have already made an offer.`); read.splice(read.indexOf(i), 1); }
-  const rooms = await Promise.all(read.filter((i) => forumOf(i.url)).slice(0, 25).map(async (i) => [i, await room(cfg, i.url)])); for (const [i, t] of rooms) if (t) { const why = t.closed && !JOBROOM.test(whereOf(i)) ? 'The conversation is closed.' : t.solved ? 'Already solved.' : i.enrich.radar.ask !== 'build' && t.replies >= 4 ? `${t.replies} people have already answered.` : ''; if (why) { close(i, why); read.splice(read.indexOf(i), 1); } }
-  const now8 = read.slice(0, 8); let asked = 0;
+  const bids = await openBids(cfg, read.filter((i) => /freelancer\.com/.test(i.url)).map((i) => i.url)); for (const i of [...read]) if (bids[i.url] && !bids[i.url].open) { close(i, 'It takes no more bids.'); read.splice(read.indexOf(i), 1); } else if (bids[i.url]?.bids > CROWD) low[i.id] = `${bids[i.url].bids} people have already made an offer.`;
+  const rooms = await Promise.all(read.filter((i) => forumOf(i.url)).slice(0, 25).map(async (i) => [i, await room(cfg, i.url)])); for (const [i, t] of rooms) if (t) { const why = t.closed && !JOBROOM.test(whereOf(i)) ? 'The conversation is closed.' : t.solved ? 'Already solved.' : ''; if (!why && i.enrich.radar.ask !== 'build' && t.replies >= 4) low[i.id] = `${t.replies} people have already answered.`; if (why) { close(i, why); read.splice(read.indexOf(i), 1); } }
+  read.sort((a, b) => !!low[a.id] - !!low[b.id]); const now8 = read.slice(0, 8); let asked = 0;
   if (now8.length) {
     if (!hasAI(cfg)) throw fail(501, 'This needs the AI switched on.'); await put(repo, uid, set); for (const k of Object.keys(set)) delete set[k]; const facts = factsOf(await mailSettings(repo, uid));
-    const o = await claudeJSON(cfg, { tier: 'main', effort: 'low', maxTokens: 9000, schema: JUDGE, system: RULES(facts), content: JSON.stringify(now8.map((i, index) => ({ index, where: whereOf(i), kind: i.enrich.radar.ask === 'build' ? 'work on offer' : 'question', title: line(i.title, 200), post: line(i.text || i.summary, 1600), budget: line(i.enrich.radar.budget, 60), bids_so_far: bids[i.url]?.bids, room_rule: line(i.enrich.radar.rule, 200), first_idea: line(i.enrich.radar.how_i_would_solve, 400) }))) });
+    const o = await claudeJSON(cfg, { tier: 'main', effort: 'low', maxTokens: 9000, schema: JUDGE, system: RULES(facts), content: JSON.stringify(now8.map((i, index) => ({ index, where: whereOf(i), kind: i.enrich.radar.ask === 'build' ? 'work on offer' : !i.enrich.radar.ask && /discuss|^dev/i.test(whereOf(i)) ? 'article' : 'question', title: line(i.title, 200), post: line(i.text || i.summary, 1600), budget: line(i.enrich.radar.budget, 60), bids_so_far: bids[i.url]?.bids, room_rule: line(i.enrich.radar.rule, 200), first_idea: line(i.enrich.radar.how_i_would_solve, 400) }))) });
     asked = 1; const used = Object.values(had).map((x) => x.words).filter(Boolean); const again = await queueOf(repo, uid);
     now8.forEach((i, n) => { const a = (o.finds || []).find((x) => x.index === n); if (again[i.id]) return; if (!a) { close(i, 'Could not be judged.', 'retry'); return; } if (a.do === 'leave') return close(i, line(a.why, 200) || 'Not worth your time.');
       let w = clean(a.words, `${i.title} ${i.text}`, used) || clean(i.reply_draft || i.enrich.radar.helpful_reply, `${i.title} ${i.text}`, used); if (!w) return close(i, 'No answer passed the check. Read it yourself.', 'own'); used.push(w);
       if (/^dev(\.to| community)?$/i.test(whereOf(i)) || /\/\/dev\.to\//.test(i.url)) w += '\n\n(Drafted with AI help, read and sent by me.)'; // DEV asks for this
-      set[i.id] = { s: 'press', why: line(a.why, 200), words: w, at }; });
-    for (const id of Object.keys(set)) if (set[id].s === 'retry') { const n = (again[id]?.n || 0) + 1; set[id] = { s: 'own', why: set[id].why, at, n }; }
+      set[i.id] = { s: 'press', why: low[i.id] || line(a.why, 200), words: w, at, ...(low[i.id] || a.low ? { low: true } : {}) }; });
+    for (const id of Object.keys(set)) if (set[id].s === 'retry') { const n = (again[id]?.n || 0) + 1; set[id] = { s: 'own', why: set[id].why, at, n, ...(low[id] ? { low: true } : {}) }; }
   }
   const q = await put(repo, uid, set); const mine = wait.filter((i) => q[i.id]); const n = (s) => mine.filter((i) => q[i.id].s === s).length;
-  await order(repo, uid, 'Radar', `${mine.length} finds sorted: ${n('press')} with an answer ready, ${n('own')} for your own words, ${n('mail')} get a mail, ${n('closed')} closed.`, '/orbit/#chief', now);
+  await order(repo, uid, 'Radar', `${mine.length} finds sorted: ${n('press')} with an answer ready, ${n('own')} for your own words, ${n('mail')} get a mail, ${n('closed')} shut, with the reason.`, '/orbit/#chief', now);
   return { left: Math.max(0, read.length - now8.length), did: mine.length, asked };
 }
 
@@ -150,7 +161,7 @@ export async function today(ctx, uid, now = new Date()) {
     { key: 'news', at: '07:30', who: 'Chief', title: 'News and what it means for you', done: news?.day === day ? 1 : 0, of: 1, note: '', auto: true },
     { key: 'jobs', at: '08:00', who: 'Orbit', title: 'Best jobs, with the resume made', done: kits, note: forms ? `${s(forms, 'application form')} ready to fill in` : '', auto: true, go: 'desk' },
     { key: 'mails', at: '08:30', who: 'Chief', title: 'Mails to jobs and clients', done: mails, of: work || mails ? Math.max(PLAN.mails, mails) : 0, note: going ? `${going} on the way` : ready ? `${ready} wait for your yes` : work ? '' : 'New ones go out Monday to Friday', auto: !ready, go: 'people' },
-    { key: 'post', at: '09:30', who: 'Writer', title: 'LinkedIn post', done: post?.used?.linkedin ? 1 : 0, of: PLAN.posts, note: post?.used?.linkedin ? '' : post ? 'The text is ready for the aicoworkerr page' : 'The text comes every morning', auto: false, go: 'grow', off: !linkedin },
+    { key: 'post', at: '09:30', who: 'Writer', title: 'LinkedIn post', done: post?.used?.page || post?.used?.linkedin ? 1 : 0, of: PLAN.posts, note: post?.used?.page || post?.used?.linkedin ? '' : post ? 'The text is ready for the aicoworkerr page' : 'The text comes every morning', auto: false, go: 'grow', off: !linkedin },
     { key: 'comments', at: '10:00', who: 'Radar', title: 'Answers and comments', done: did, of: Math.max(PLAN.comments, did), note: press.length ? `${s(press.length, 'answer')} ready` : left ? `${left} being sorted` : 'All sorted', auto: false, go: 'chief-q' },
     { key: 'article', at: '14:00', who: 'Writer', title: 'Article', done: lastBlog && is(lastBlog.blog.published_at, day) ? 1 : 0, note: blogs ? `${s(blogs, 'draft')} to read. First on your site, then DEV and Medium with a link back` : lastBlog ? `Last one: ${line(lastBlog.blog.title || lastBlog.title, 80)}` : '', auto: false, go: 'writer' },
     { key: 'idea', at: '16:00', who: 'Builder', title: 'One idea forward', done: 0, note: idea ? line(idea.title, 100) : 'Tell Chief an idea', auto: false, go: 'lab' },
@@ -158,13 +169,14 @@ export async function today(ctx, uid, now = new Date()) {
   ];
   const g = (n) => { const p = xs.filter((x) => x.group === n); return { sent: p.filter((x) => x.sent).length, answered: p.filter((x) => x.reply).length, won: p.filter((x) => x.state === 'won').length }; }; const places = {}; for (const x of qs) if (x.s === 'done') { const p = (places[x.place || 'Other'] ||= { sent: 0, answered: 0, won: 0 }); p.sent++; if (x.answered) p.answered++; }
   const works = [{ name: 'Mails for jobs', ...g('employer') }, { name: 'Mails to clients', ...g('client') }, ...Object.entries(places).map(([name, x]) => ({ name, ...x }))].filter((x) => x.sent);
-  return { day, plan, works, queue: { left, press: press.length, own: of('own').length, yes: of('yes').length, done: of('done').length, closed: of('closed').length, mail: of('mail').length }, mail_limit: mail.per_day };
+  const deals = dealsOf(xs), three = await threeOf(ctx, uid, { now, xs, deals, forms, post, blogs, press: press.map((x) => ({ ...x, item: byId.get(x.id) })) });
+  return { day, plan, works, deals, three, queue: { left, press: press.length, own: of('own').length, yes: of('yes').length, done: of('done').length, closed: of('closed').length, mail: of('mail').length }, mail_limit: mail.per_day };
 }
 export async function whole(ctx, uid, now = new Date()) {
-  const { repo } = ctx; const [t, q, items, news, log, forums, gaps] = await Promise.all([today(ctx, uid, now), queueOf(repo, uid), repo.list(uid), repo.getSetting(uid, 'chief_news', null), orders(repo, uid), forumsOn(ctx, uid), gapsOf(repo, uid)]); const byId = new Map(items.map((i) => [i.id, i]));
-  const row = ([id, x]) => { const i = byId.get(id); if (!i) return null; const r = i.enrich?.radar || {}; return { id, s: x.s, why: x.why, title: line(i.title || i.text, 160), where: whereOf(i), url: x.url || i.url, money: line(r.budget, 60), words: x.words || '', think: x.s === 'own' ? line(r.how_i_would_solve, 500) : '', bad: x.bad || '', door: door(i), at: x.done_at || r.posted || x.at, answered: !!x.answered, build: r.ask === 'build' }; };
-  const rows = Object.entries(q).map(row).filter(Boolean), pick = (...s) => rows.filter((x) => s.includes(x.s)).sort((a, b) => b.build - a.build || String(b.at).localeCompare(String(a.at)));
-  return { ...t, news, orders: log.slice(0, 25), finds: { press: pick('press', 'unsure', 'sending'), own: pick('own'), yes: pick('yes'), done: pick('done').slice(0, 40), closed: pick('closed').slice(0, 60) }, forums, gaps: shown(gaps) };
+  const { repo } = ctx; const [t, q, items, news, log, forums, gaps, crew] = await Promise.all([today(ctx, uid, now), queueOf(repo, uid), repo.list(uid), repo.getSetting(uid, 'chief_news', null), orders(repo, uid), forumsOn(ctx, uid), gapsOf(repo, uid), crewOf(ctx, uid, now)]); const byId = new Map(items.map((i) => [i.id, i]));
+  const row = ([id, x]) => { const i = byId.get(id); if (!i) return null; const r = i.enrich?.radar || {}; return { id, s: x.s, why: x.why, title: line(i.title || i.text, 160), where: whereOf(i), url: x.url || i.url, money: line(r.budget, 60), words: x.words || '', think: x.s === 'own' ? line(r.how_i_would_solve, 500) : '', bad: x.bad || '', door: door(i), at: x.done_at || r.posted || x.at, answered: !!x.answered, low: !!x.low, build: r.ask === 'build' }; };
+  const rows = Object.entries(q).map(row).filter(Boolean), pick = (...s) => rows.filter((x) => s.includes(x.s)).sort((a, b) => a.low - b.low || b.build - a.build || String(b.at).localeCompare(String(a.at)));
+  return { ...t, news, crew, orders: log.slice(0, 25), finds: { press: pick('press', 'unsure', 'sending'), own: pick('own'), yes: pick('yes'), done: pick('done').slice(0, 40), closed: pick('closed').slice(0, 300) }, forums, gaps: shown(gaps) };
 }
 
 /* ---------------- the clock: one thing at a time ---------------- */
@@ -175,6 +187,8 @@ export async function chiefTick(ctx, uid, { now, day, hm }, notify) {
   if (now - Date.parse(st.sorted || 0) >= 9 * MIN) { await mark(repo, uid, { sorted: now.toISOString() }); const r = await sort(ctx, uid, now); if (r.did) return 'chief:sorted=' + r.did; }
   if (hm >= '08:00' && now - Date.parse(st.jobbed || 0) >= 30 * MIN) { await mark(repo, uid, { jobbed: now.toISOString() }); const r = await jobs(ctx, uid, now, day); if (r) return r; }
   if (now - Date.parse(st.listened || 0) >= 6 * 3600e3) { await mark(repo, uid, { listened: now.toISOString() }); const q = await queueOf(repo, uid); for (const [id, x] of Object.entries(q).filter(([, x]) => x.s === 'done' && x.n && !x.answered && now - Date.parse(x.done_at) < 21 * DAY).slice(0, 8)) if (await forumAfter(ctx, x.url, x.n).catch(() => false)) { await put(repo, uid, { [id]: { ...x, answered: now.toISOString() } }); await notify(ctx, uid, { title: `An answer on ${x.place}`, body: 'Somebody wrote after you.', url: '/orbit/#chief', tag: 'chief-' + id }); } }
+  // once a day Chief looks after the others: whoever stands still, and can be set going, is set going
+  const seen = hm < '20:00' && await once('watch_day', WATCH, async () => { const c = await crewOf(ctx, uid, now), stuck = c.filter((x) => x.state === 'needs'); for (const x of stuck.slice(0, 4)) await order(repo, uid, x.name, x.says, x.url, now); const x = stuck.find((y) => y.run); if (!x) return ''; await runMate(ctx, uid, x.key).catch((e) => ctx.log?.(`chief, ${x.key}: ${e.message}`)); return 'chief:watch'; }); if (seen) return seen;
   const gap = hm < '20:00' && await once('gaps_day', '09:10', async () => { const n = await readGaps(ctx, uid); if (n) await order(repo, uid, 'You', `${n} new thing${n > 1 ? 's' : ''} to work on, so the next job or client is not lost`, '/orbit/#chief', now); return n ? 'chief:gaps' : ''; }); if (gap) return gap;
   return once('eve_day', '20:30', async () => { const t = await today(ctx, uid, now), n = (k) => t.plan.find((x) => x.key === k); await notify(ctx, uid, { title: 'What came of the day', body: `${n('mails').done} mails, ${n('comments').done} answers, ${n('post').done ? 'the post is out' : 'no post went out'}. ${t.queue.press ? `${t.queue.press} answers still wait for you.` : 'Nothing waits for you.'}`, url: '/orbit/#chief', tag: 'chief-eve' }); return 'chief:evening'; });
 }
@@ -187,6 +201,7 @@ export async function chiefRoute(ctx, { p, M, uid, json }) {
     if (p === '/api/chief/sort') { await limited(); const r = await sort(ctx, uid); return ok({ ...(await whole(ctx, uid)), ...r, left: r.left }); }
     if (p === '/api/chief/news') { await limited(); await readNews(ctx, uid); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/gaps') { await limited(); const found = await readGaps(ctx, uid); return ok({ ...(await whole(ctx, uid)), found }); }
+    if (p === '/api/chief/run') { await limited(); const who = line((await json()).who, 20); const said = await runMate(ctx, uid, who); await order(repo, uid, said.name, said.text, said.url); return ok({ ...(await whole(ctx, uid)), said: said.text }); }
     if (p === '/api/chief/gap') { await gapAct(ctx, uid, await json()); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/find') { await decide(ctx, uid, await json()); return ok(await whole(ctx, uid)); } return { status: 404, body: { error: 'not found' } };
   } catch (e) { if (e.status) return { status: e.status, body: { error: e.message } }; ctx.log?.('chief: ' + e.message); const x = explainAIError(e); return { status: x.status, body: { error: x.error } }; }

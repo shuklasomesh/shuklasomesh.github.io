@@ -1,0 +1,19 @@
+// Looking on the web: the free Google search first, the person's own second search when that is used up, and only addresses that were really returned.
+import { test, after } from 'node:test'; import assert from 'node:assert/strict'; import { geminiSearch } from '../ai.mjs'; import { groundedList } from '../radar.mjs'; import { cleanPrefs, goodRoles, guessPrefs } from '../jobs.mjs'; import { hashtags } from '../grow.mjs';
+const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } }); const real = globalThis.fetch; after(() => { globalThis.fetch = real; });
+const LI = 'https://www.linkedin.com/posts/asha_agents-activity-1-ab'; let seen;
+function net({ models = ['gemini-3.8-flash', 'gemini-2.5-flash'], free = [], tav = 200 } = {}) {
+  seen = { asked: [], tavily: [] }; const say = (o) => J({ candidates: [{ content: { parts: [{ text: typeof o === 'string' ? o : JSON.stringify(o) }] }, finishReason: 'STOP' }] });
+  globalThis.fetch = async (input, init = {}) => { const u = String(input?.url || input); if (u.includes('/models?')) return J({ models: models.map((n) => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) });
+    if (u.includes('api.tavily.com')) { seen.tavily.push({ ...JSON.parse(init.body), auth: init.headers.authorization }); return J({ results: [{ url: LI, title: 'Asha', content: 'Looking for someone to build agents' }] }, tav); }
+    if (u.includes(':generateContent')) { const b = JSON.parse(init.body), model = /models\/([^:]+):/.exec(u)[1]; if (b.tools) { seen.asked.push([model, b.generationConfig]); return free.includes(model) ? say('found') : J({ error: { message: 'quota' } }, 429); } const sys = b.systemInstruction.parts[0].text;
+      return /Turn the task/.test(sys) ? say({ searches: [{ q: 'hiring agent builder', sites: ['https://linkedin.com/posts'], days: 14 }] }) : say({ answer: JSON.stringify([{ url: LI, by: 'Asha', text: 'Looks for a builder' }, { url: 'https://made.up/x', by: 'N', text: 'x' }]) }); } return J({}, 404); }; }
+test('the model that may still search for free is asked first, in the way it understands', async () => { net({ free: ['gemini-2.5-flash'] }); assert.equal((await geminiSearch({ geminiKey: 'g' }, 'x')).text, 'found'); assert.deepEqual(seen.asked, [['gemini-2.5-flash', undefined]]); });
+test('Google used up: the second search answers, and an invented address is dropped', async () => {
+  net(); const r = await groundedList({ geminiKey: 'g', searchKey: 'tvly-1' }, 'Find posts'); assert.deepEqual(r.list.map((x) => x.url), [LI]); assert.deepEqual(seen.tavily[0].include_domains, ['linkedin.com']); assert.equal(seen.tavily[0].time_range, 'month'); assert.equal(seen.tavily[0].auth, 'Bearer tvly-1');
+  net(); await assert.rejects(geminiSearch({ geminiKey: 'g' }, 'x'), /quota|free limit/); net({ tav: 432 }); await assert.rejects(geminiSearch({ geminiKey: 'g', searchKey: 't' }, 'x'), /Both searches/);
+});
+test('a role with brackets and a comma stays one role', () => {
+  assert.deepEqual(goodRoles(['Full-Stack Software Developer', 'Software Engineer (', 'then full-time)', 'Web Developer']), ['Full-Stack Software Developer', 'Software Engineer', 'Web Developer']); assert.deepEqual(cleanPrefs({ roles: 'Software Engineer (intern, then full-time), AI Engineer' }).roles, ['Software Engineer', 'AI Engineer']); assert.deepEqual(guessPrefs({ experience: [{ role: 'Software Engineer (intern, then full-time)' }] }).roles, ['Software Engineer']);
+});
+test('hashtags: at most five, clean, none twice, none that say nothing, the brand last', () => { assert.equal(hashtags(['#AI Agents', 'aiagents', 'viral', 'No-Code', 'x'], 'news'), '#AIAgents #NoCode #ArtificialIntelligence #Founders #aicoworkerr'); assert.equal(hashtags([], 'teach').split(' ').length, 4); });

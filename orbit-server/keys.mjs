@@ -2,7 +2,7 @@
 // encrypted, never go back to the browser and are never shown to the AI. Each one is tried once before it is kept.
 import { seal, unseal } from './vault.mjs';
 import { accountOf, isConnected, bsky } from './connect.mjs';
-import { tryBrain, brainId } from './ai.mjs';
+import { tryBrain, brainId, tavily } from './ai.mjs';
 import { layer } from './ai-pool.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -21,6 +21,11 @@ export const KEYS = {
     name: 'Muse', brain: true, gives: 'Your coworkers think with Meta\'s Muse, as long as your free tokens last.', where: 'https://dev.meta.ai/',
     how: 'Sign in with Meta, then make an API key. Your work is then sent to Meta to think about.', fields: [['key', 'API key, it starts with LLM']],
     test: (cfg, k) => tryBrain(cfg, 'muse', k.key),
+  },
+  search: {
+    name: 'Second web search', gives: 'Finds people, posts and addresses when Google\'s free search is used up. 1,000 searches a month, no card.', where: 'https://app.tavily.com/home',
+    how: 'Sign in with Google and copy the key on the first page. What is searched for then goes to Tavily.', fields: [['key', 'API key, it starts with tvly-']],
+    test: async (cfg, k) => { if (!/^tvly-/.test(k.key)) return 'A Tavily key starts with tvly-'; const r = await tavily(cfg, k.key, { query: 'aicoworkerr', max_results: 1 }); return r.ok ? '' : r.status === 401 ? 'Tavily does not know this key' : `Tavily answered ${r.status}`; },
   },
   github: {
     name: 'GitHub', gives: 'Publishes your articles from here, and lets Radar search GitHub.', where: 'https://github.com/settings/personal-access-tokens/new',
@@ -83,8 +88,8 @@ export async function listBrains(ctx, uid) {
   return Object.entries(KEYS).filter(([, k]) => k.brain).map(([id, k]) => ({ id, name: k.name, gives: k.gives, on: !!have[id], rests: out.find((x) => x.model === brainId({ ownBrain: uid }, id) && x.until > Date.now() + 5 * 60e3)?.until || 0 }));
 }
 export async function brainKeys(ctx, uid) {
-  if (!ctx.sign || uid == null) return {}; const have = await all(ctx.repo, uid); const [c, m] = await Promise.all(['claude', 'muse'].map((id) => (have[id] ? keyFor(ctx, uid, id) : null)));
-  return { ...(c || m ? { ownBrain: String(uid) } : {}), ...(c ? { anthropicKey: c.key, _claude: null } : {}), ...(m ? { museKey: m.key } : {}) };
+  if (!ctx.sign || uid == null) return {}; const have = await all(ctx.repo, uid); const [c, m, s] = await Promise.all(['claude', 'muse', 'search'].map((id) => (have[id] ? keyFor(ctx, uid, id) : null)));
+  return { ...(c || m ? { ownBrain: String(uid) } : {}), ...(c ? { anthropicKey: c.key, _claude: null } : {}), ...(m ? { museKey: m.key } : {}), ...(s ? { searchKey: s.key } : {}) };
 }
 /* the same person's context, thinking with their own Claude or Muse when they connected one */
 export async function withBrain(ctx, uid, more = {}) { const b = await brainKeys(ctx, uid).catch(() => ({})); return Object.keys(b).length || Object.keys(more).length ? { ...ctx, cfg: layer(ctx.cfg, { ...more, ...b }) } : ctx; }

@@ -3,7 +3,7 @@
 // Telegram account is accepted. Long polling, so it works from a laptop or a VM with no public URL.
 import { transcribeVoice } from './ai.mjs';
 
-export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
+export function createTelegram({ cfg, repo, capture, ask, talk, log = () => {} }) {
   const base = cfg.telegramBase || 'https://api.telegram.org';
   const call = async (method, body) => {
     const r = await fetch(`${base}/bot${cfg.telegramToken}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(40000) });
@@ -45,6 +45,7 @@ export function createTelegram({ cfg, repo, capture, ask, log = () => {} }) {
       if (!text) return send('I could not hear anything in that.');
     }
     if (!text) return send('Send a link, some text or a voice note.');
+    if (talk && !/https?:\/\//.test(text) && !/^(save|remind|yaad)\b/i.test(text)) return send(await talk(uid, text)); // plain words go to Chief, a link is kept
     const made = await capture(uid, text, voice ? 'voice' : 'telegram');
     return send(made.map((i) => `Saved as ${i.kind}: ${i.title}\n→ ${i.next_action}${i.remind_at ? `\n⏰ ${new Date(i.remind_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`).join('\n\n'));
   }

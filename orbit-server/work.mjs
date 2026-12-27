@@ -105,7 +105,7 @@ const TOOLS = {
     run: async (c, i) => {
       const q = line(i.q, 300); if (!q) throw new Error('q is empty');
       const { text: t, chunks } = await geminiSearch(c.cfg, `Search Google for: ${q}\nReport what the pages say in short factual lines: names, numbers, dates, prices, each with the site it came from. Say "not found" for what no page says. Do not add anything from memory.`);
-      const urls = []; await Promise.all(chunks.slice(0, 7).map(async (x) => { try { const r = await fetch(x.uri, { redirect: 'manual', signal: AbortSignal.timeout(9000) }); const l = r.headers.get('location'); if (l && !/vertexaisearch|google\.com/.test(new URL(l).hostname)) urls.push(l); } catch { /* skip it */ } }));
+      const urls = []; await Promise.all(chunks.slice(0, 7).map(async (x) => { if (x.plain) return void urls.push(x.uri); try { const r = await fetch(x.uri, { redirect: 'manual', signal: AbortSignal.timeout(9000) }); const l = r.headers.get('location'); if (l && !/vertexaisearch|google\.com/.test(new URL(l).hostname)) urls.push(l); } catch { /* skip it */ } }));
       return { out: `${text(t, 5000)}\n\nPages:\n${urls.map((u) => '- ' + u).join('\n') || '- none could be confirmed'}`, note: `${urls.length} page${urls.length === 1 ? '' : 's'} found` };
     },
   },

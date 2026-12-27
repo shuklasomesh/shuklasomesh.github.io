@@ -1,6 +1,6 @@
 // People worth writing to: found, written, checked, sent only after a yes, reminded once, answered. Stand-ins for the AI, Gmail and every website.
 import { test, before, after, beforeEach } from 'node:test'; import assert from 'node:assert/strict';
-import { add, act, all, answer, approve, asked, bring, deskOf, fromDesk, normUrl, postOnly, cleanSettings, mailroomRoute, connectTick, faults, findEmployers, lookAtNext, mailsIn, siteMail, ROLES, TESTS_AI, wantsResume, whole, write } from '../mailroom.mjs';
+import { add, act, all, answer, approve, asked, bring, deskOf, fromDesk, normUrl, postOnly, cleanSettings, mailroomRoute, connectTick, faults, findEmployers, lookAtNext, mailsIn, siteMail, ROLES, TESTS_AI, wantsResume, whole, write, lessons } from '../mailroom.mjs';
 
 const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } }); const realFetch = globalThis.fetch;
 const FIT = ROLES.fde.page; const B64 = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
@@ -69,6 +69,17 @@ test('one reminder in the same thread, once', async () => {
 test('a reply is told, an answer is written and waits for a press; no reminder follows', async () => {
   await sentOne(); net.thread = [msg('r1', 'Asha <jobs@acme.dev>', 'How do you know when it should stop?')]; assert.equal(await connectTick(ctx, uid, plus(30)), 'connect:reply'); let x = await only(); assert.equal(x.state, 'replied'); assert.equal(net.sent.length, 1); assert.match(told[0].title, /Asha replied/); assert.match(net.ai.at(-1).q, /blog\/stop/);
   await connectTick(ctx, uid, new Date(+NOW + 7 * 864e5)); assert.equal(net.sent.length, 1); x = await answer(ctx, uid, x.id); assert.equal(net.sent.length, 2); assert.equal(net.sent[1].threadId, 't1'); await assert.rejects(answer(ctx, uid, x.id), /already gone out/);
+});
+test('by itself: a simple reply is answered after half an hour, once; money waits for him, and Stop stops it', async () => {
+  const start = async (says, reply = {}) => { mem.delete('outreach_emailed'); for (const k of [...mem.keys()]) if (k.startsWith('mr:') || k.startsWith('mailroom')) mem.delete(k); net.sent = []; net.thread = []; await sentOne(); mem.set('mailroom', cleanSettings({ on: true, alone: true })); for (const k of ['day_e', 'day_c', 'day_t']) mem.set('mailroom_state', { ...mem.get('mailroom_state'), [k]: '2026-12-28' }); net.reply = reply; net.thread = [msg('r1', 'Asha <jobs@acme.dev>', says)]; assert.equal(await connectTick(ctx, uid, plus(30)), 'connect:reply'); return only(); };
+  const good = { answer: 'It stops when one of its checks fails, and then a person sees what it saw.' }; let x = await start('How does it know when to stop?', good); assert.ok(x.answer.go); assert.equal(told.at(-1).act[0].kind, 'mr'); await connectTick(ctx, uid, plus(45)); assert.equal(net.sent.length, 1, 'half an hour to say no');
+  net.thread = []; assert.equal(await connectTick(ctx, uid, plus(61)), 'connect:answered'); assert.equal(net.sent.length, 2); assert.ok((await only()).answer.sent); await connectTick(ctx, uid, plus(70)); assert.equal(net.sent.length, 2, 'never twice');
+  x = await start('What would it cost?', good); assert.equal(x.answer.go, undefined, 'money is his to say'); x = await start('Tell me more', { answer: 'It costs [price] for the whole thing, and it takes about a week.' }); assert.equal(x.answer.go, undefined);
+  x = await start('How does it know when to stop?', good); await act(ctx, uid, x.id, { act: 'hold', stop: true }); await connectTick(ctx, uid, plus(90)); assert.equal(net.sent.length, 1, 'stopped');
+  x = await act(ctx, uid, x.id, { act: 'stage', stage: 'call' }); assert.equal(x.stage, 'call'); x = await act(ctx, uid, x.id, { act: 'stage', stage: 'paid' }); assert.equal(x.state, 'won'); await assert.rejects(act(ctx, uid, x.id, { act: 'stage', stage: 'rich' }), /Unknown/);
+});
+test('what got answers teaches the next mail, and two answers are the least', () => {
+  const m = (n, reply) => ({ group: 'client', role: '', place: 'Hacker News', sent: 'x', reply, mail: { subject: 'About shop ' + n, body: 'Hi, the first line of ' + n } }); assert.equal(lessons([m(1, { text: 'a' }), m(2)], 'client'), ''); const l = lessons([m(1, { text: 'a' }), m(2), m(3, { text: 'b' })], 'client'); assert.match(l, /2 of 3/); assert.match(l, /About shop 3/); assert.doesNotMatch(l, /About shop 2/); assert.equal(lessons([m(1, {}), m(2, {})], 'employer'), '');
 });
 test('"no thanks" ends it for good, an automatic answer changes nothing, a dead address is closed', async () => {
   await sentOne(); net.reply = { kind: 'automatic', answer: '', question: '' }; net.thread = [msg('r1', 'jobs@acme.dev', 'We received your application')]; await connectTick(ctx, uid, plus(30)); assert.equal((await only()).state, 'sent');

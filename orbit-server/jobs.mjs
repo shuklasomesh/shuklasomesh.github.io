@@ -153,24 +153,27 @@ export const JOB_PREFS = { on: true, roles: [], places: [], remote: true, exclud
 const INDIA = ['india', 'bengaluru', 'bangalore', 'mumbai', 'pune', 'hyderabad', 'gurugram', 'gurgaon', 'noida', 'delhi', 'chennai', 'kolkata', 'ahmedabad', 'jaipur', 'indore', 'kochi', 'chandigarh', 'coimbatore', 'trivandrum', 'mohali'];
 const PLACE_SYN = { bangalore: 'bengaluru', gurgaon: 'gurugram', bombay: 'mumbai', 'new delhi': 'delhi', ncr: 'delhi', 'delhi ncr': 'delhi' };
 const placeKey = (s) => { const t = String(s).toLowerCase().trim(); return PLACE_SYN[t] || t; };
+/* "Software Engineer (intern, then full-time)" is one role. Cut at its comma it became two that no job has. */
+const plainRole = (r) => String(r || '').replace(/\([^()]*\)/g, ' ').replace(/\b(intern|trainee)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+export const goodRoles = (v) => [...new Set((Array.isArray(v) ? v : String(v || '').replace(/\([^()]*\)/g, ' ').split(',')).map(plainRole).map((r) => (r.includes(')') && !r.includes('(') ? '' : r.replace(/\(.*$/, '').trim())).filter((r) => r.length > 1).map((r) => clip(r, 60)))];
 export function cleanPrefs(b = {}) {
   const list = (v, n, len = 60) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => clip(x, len)).filter(Boolean).slice(0, n);
   return {
-    on: b.on !== false, roles: list(b.roles, 6), places: list(b.places, 8), remote: b.remote !== false, exclude: list(b.exclude, 12, 40),
+    on: b.on !== false, roles: goodRoles(b.roles).slice(0, 6), places: list(b.places, 8), remote: b.remote !== false, exclude: list(b.exclude, 12, 40),
     min_score: Math.max(30, Math.min(85, Number(b.min_score) || 50)), levels: list(b.levels, 4, 12).filter((l) => ['intern', 'junior', 'mid', 'senior', 'staff'].includes(l)),
   };
 }
 /* sensible first guesses from the resume, so the feed works before anyone opens settings */
 export function guessPrefs(resume = {}) {
   const head = String(resume.headline || '').split(/[|,·•]/)[0].trim();
-  const roles = [...new Set([head, ...(resume.experience || []).slice(0, 3).map((e) => e.role)].filter(Boolean).map((r) => r.replace(/\b(intern|trainee)\b/gi, '').trim()).filter(Boolean))].slice(0, 4);
+  const roles = goodRoles([head, ...(resume.experience || []).slice(0, 3).map((e) => e.role)]).slice(0, 4);
   const where = (resume.contact || []).join(' ').toLowerCase();
   const places = INDIA.some((c) => where.includes(c)) ? ['India'] : [];
   return { ...JOB_PREFS, roles, places };
 }
 export async function prefsFor(repo, uid, resume) {
   const saved = await repo.getSetting(uid, 'job_prefs', null);
-  return saved ? { ...JOB_PREFS, ...saved } : guessPrefs(resume);
+  return saved ? { ...JOB_PREFS, ...saved, roles: goodRoles(saved.roles) } : guessPrefs(resume);
 }
 
 const ANYWHERE = /\b(anywhere|worldwide|global|globally|apac|asia)\b/;

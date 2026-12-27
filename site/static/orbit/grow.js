@@ -1,13 +1,13 @@
 // Chief's "Grow" page: the goal, today's post for every place, and the people worth talking to with the words ready.
 // With the autopilot on, the post goes out by itself where an account is connected. Nothing here follows, connects or comments by itself.
 import { makeTalk } from './talk.js';
-const NAME = { linkedin: 'LinkedIn', x: 'X', reddit: 'Reddit', medium: 'Medium', web: 'the web' };
+const NAME = { page: 'Our page', linkedin: 'LinkedIn', x: 'X', reddit: 'Reddit', medium: 'Medium', web: 'the web' };
 const KIND = { hiring: 'Is hiring', project: 'Needs something built', builder: 'Runs real agents', founder: 'Founder' };
 const DAILY = { commented: 10, connected: 5 };
 
 export function makeGrow(k, { plural }) {
   const { $, $$, esc, api, toast, ago, copy } = k;
-  let d = null, at = 0, shut = '', place = 'linkedin', show = 'new', busy = '', open = '', set = false; const typed = new Map(); const said = [];
+  let d = null, at = 0, shut = '', place = 'page', show = 'new', busy = '', open = '', set = false; const typed = new Map(); const said = [];
   const n = (x) => new Intl.NumberFormat('en-IN').format(x); const put = (p, b, method = 'POST') => api('/api/grow' + p, { method, body: JSON.stringify(b || {}) });
   const here = () => ['grow', 'chief', 'tasks'].includes(k.current());
   async function load(force) { if (!k.remote() || (!force && Date.now() - at < 15_000)) return; at = Date.now(); try { const x = await api('/api/grow'); shut = ''; const same = JSON.stringify(x) === JSON.stringify(d); d = x; if (!same && k.current() === 'grow') k.soon(); } catch (e) { shut = e.message; if (k.current() === 'grow') k.soon(); } }
@@ -34,7 +34,7 @@ export function makeGrow(k, { plural }) {
   /* ---------- the autopilot ---------- */
   const PLACES = { linkedin: 'LinkedIn', threads: 'Threads', bluesky: 'Bluesky', mastodon: 'Mastodon' }; const names = (xs) => xs.map((x) => PLACES[x] || x).join(', ').replace(/, ([^,]*)$/, ' and $1');
   function pilotSays(s, a) {
-    if (!s.auto) return 'Chief finds the news, writes, checks and posts every day. You do nothing.';
+    if (!s.auto) return 'Chief finds the news, writes, checks and posts. Your own profile gets only the best ones, the page gets one every day.';
     if (!d.places.length) return 'It is on, but no account is connected yet, so nothing can go out.';
     if (a?.state === 'waiting') return `Today's post goes out ${a.go === '00:00' ? 'within five minutes' : 'at ' + a.go} on ${names(a.places)}.`;
     if (a?.state === 'sent') return `Today's post is out on ${names(a.places)}.`;
@@ -51,16 +51,16 @@ export function makeGrow(k, { plural }) {
   }
 
   /* ---------- today's post ---------- */
-  const link = (p, t) => ({ linkedin: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(t)}`, x: `https://x.com/intent/post?text=${encodeURIComponent(t)}`, reddit: `https://www.reddit.com/${p.reddit_place}/submit?type=TEXT&title=${encodeURIComponent(p.reddit_title)}`, medium: 'https://medium.com/new-story' }[place]);
-  const wordsOf = (p) => typed.get(p.day + place) ?? (place === 'medium' ? (p.medium ? `# ${p.medium.title}\n\n${p.medium.body}` : '') : place === 'x' && p.x_link && !p.x.includes(p.x_link) ? `${p.x}\n\n${p.x_link}` : p[place]);
+  const link = (p, t) => ({ page: 'https://www.linkedin.com/company/144319004/admin/page-posts/published/', linkedin: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(t)}`, x: `https://x.com/intent/post?text=${encodeURIComponent(t)}`, reddit: `https://www.reddit.com/${p.reddit_place}/submit?type=TEXT&title=${encodeURIComponent(p.reddit_title)}`, medium: 'https://medium.com/new-story' }[place]);
+  const wordsOf = (p) => typed.get(p.day + place) ?? (place === 'medium' ? (p.medium ? `# ${p.medium.title}\n\n${p.medium.body}` : '') : place === 'x' && p.x_link && !p.x.includes(p.x_link) ? `${p.x}\n\n${p.x_link}` : place === 'page' ? p.page || p.linkedin : p[place]);
   function today() {
     const p = d.posts.find((x) => x.day === d.today); if (!p) return `<section class="gr-post"><h3>Today: ${esc(d.theme)}</h3><p>Tell it what happened, or let it choose.</p>${tell('')}</section>`;
-    const t = wordsOf(p), used = p.used?.[place]; const max = { linkedin: 3000, x: 280 }[place];
+    const t = wordsOf(p), used = p.used?.[place]; const max = { page: 3000, linkedin: 3000, x: 280 }[place];
     return `<section class="gr-post"><h3>Today: ${esc(p.theme)}</h3>${p.sources?.length ? `<p class="gr-src">From ${p.sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>`).join(', ')}</p>` : ''}<div class="segs" role="tablist" aria-label="Where">${Object.keys(NAME).filter((x) => x !== 'web').map((x) => `<button role="tab" aria-selected="${x === place}" data-place="${x}">${NAME[x]}${p.used?.[x] ? ' ✓' : ''}</button>`).join('')}</div>
       ${place === 'medium' && !p.medium ? `<p>A longer article from the same thought, 500 to 900 words. Once or twice a week is enough.</p>${btn('medium', 'Write the article', 'Writing, about a minute', 'btn accent', 'data-g="medium"')}` : `${place === 'reddit' ? `<p class="gr-r"><b>${esc(p.reddit_title)}</b> <span>for ${esc(p.reddit_place)}. Read the rules there first.</span></p>` : ''}
       <label class="sr" for="gr-t">Text for ${NAME[place]}</label><textarea id="gr-t" rows="${Math.min(20, Math.max(5, Math.ceil(t.length / 74) + t.split('\n').length))}">${esc(t)}</textarea>${max ? `<p class="gr-l" ${t.length > max * 0.8 ? '' : 'hidden'}>${t.length} of ${max}</p>` : ''}
       <div class="row">${used ? `<span class="gr-ok">On ${NAME[place]} ${esc(ago(used.at))}${used.url ? `, <a href="${esc(used.url)}" target="_blank" rel="noopener noreferrer">see it</a>` : ''}</span><button class="btn small line" data-g="undo">Not posted after all</button>` : place === 'linkedin' && d.linkedin ? btn('send', 'Post it on LinkedIn', 'Posting', 'btn accent', 'data-g="send"') : `<button class="btn accent" data-g="copy">Copy and open ${NAME[place]}</button>`}${used ? '' : '<button class="btn line" data-g="used">I posted it</button>'}<button class="btn line" data-g="read">Read it to me</button></div>`}
-      ${tell(p.ask)}</section>`;
+      ${p.details && ['page', 'linkedin'].includes(place) ? `<details class="gr-more"><summary>When somebody asks for more</summary><p>${esc(p.details)}</p><button class="btn small line" data-g="details">Copy the answer</button></details>` : ''}${tell(p.ask)}</section>`;
   }
   const tell = (ask) => `<form class="gr-tell" id="gr-tell"><label for="gr-w">${esc(ask || 'What really happened this week?')}</label><div class="gr-in"><textarea id="gr-w" rows="2" maxlength="1500" placeholder="One or two honest lines">${esc(typed.get('tell') || '')}</textarea>${mic('gr-w')}</div><div class="row">${btn('post', ask ? 'Write it again with this' : 'Write today\'s post', 'Writing', 'btn line')}</div></form>`;
   const mic = (id) => (navigator.mediaDevices && window.MediaRecorder ? `<button type="button" class="gr-mic" data-mic="${id}" aria-label="Speak instead of typing" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 8a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>` : '');
@@ -96,7 +96,7 @@ export function makeGrow(k, { plural }) {
     const words = () => $('#gr-t', root)?.value || ''; const mark = (extra) => go('use', () => put('/post/' + p.day, { place, text: place === 'medium' ? '' : words(), ...extra }), () => typed.delete(p.day + place));
     $$('[data-hold]', root).forEach((b) => (b.onclick = () => go('hold', () => put('/hold/' + d.today, { act: b.dataset.hold }))));
     $('#gr-at', root) && ($('#gr-at', root).onchange = (e) => { if (e.target.value) go('at', () => put('', { at: e.target.value }, 'PUT')); });
-    const G = { auto: () => go('auto', () => put('', { auto: !d.settings.auto }, 'PUT')), connect: (b) => k.accounts(b), set: () => { set = true; k.render(); }, shut: () => { set = false; k.render(); }, off: () => go('set', () => put('', { on: false }, 'PUT'), () => { set = false; }), people: () => go('people', () => put('/people'), (r) => { show = 'new'; if (!r.last?.made) toast('Nobody new this time. Try a search below.'); }), medium: () => go('medium', () => put(`/post/${p.day}/medium`)), send: () => go('send', () => put('/post/' + p.day, { place, text: words(), send: true }), () => toast('It is on LinkedIn')), copy: () => { const t = words(); copy(t); window.open(link(p, t), '_blank', 'noopener'); }, used: () => mark(), undo: () => mark({ undo: true }), read: () => aloud(words()) };
+    const G = { auto: () => go('auto', () => put('', { auto: !d.settings.auto }, 'PUT')), connect: (b) => k.accounts(b), set: () => { set = true; k.render(); }, shut: () => { set = false; k.render(); }, off: () => go('set', () => put('', { on: false }, 'PUT'), () => { set = false; }), people: () => go('people', () => put('/people'), (r) => { show = 'new'; if (!r.last?.made) toast('Nobody new this time. Try a search below.'); }), details: () => copy(p.details, 'Copied. Paste it as your answer'), medium: () => go('medium', () => put(`/post/${p.day}/medium`)), send: () => go('send', () => put('/post/' + p.day, { place, text: words(), send: true }), () => toast('It is on LinkedIn')), copy: () => { const t = words(); copy(t); window.open(link(p, t), '_blank', 'noopener'); }, used: () => mark(), undo: () => mark({ undo: true }), read: () => aloud(words()) };
     $$('[data-g]', root).forEach((b) => (b.onclick = () => G[b.dataset.g](b)));
     $$('[data-act]', root).forEach((b) => (b.onclick = () => go('p', () => put('/p/' + b.dataset.id, { act: b.dataset.act }))));
     $$('[data-do]', root).forEach((b) => (b.onclick = () => { const x = d.people.find((y) => y.id === b.dataset.id), c = b.dataset.do === 'commented'; copy($(`#${c ? 'gc' : 'gn'}-${x.id}`, root).value); const find = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(x.name + ' ' + x.role.split(/[|,@·]/)[0].slice(0, 40))}`; const to = c ? x.url : x.place === 'x' ? `https://x.com/search?q=${encodeURIComponent(x.name)}&f=user` : x.place === 'reddit' ? x.url : find; if (to) window.open(to, '_blank', 'noopener'); go('p', () => put('/p/' + x.id, { act: b.dataset.do })); }));

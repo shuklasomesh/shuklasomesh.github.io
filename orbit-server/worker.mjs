@@ -147,7 +147,7 @@ function setup(env) {
     return out;
   }
   const telegram = cfg.telegramToken && cfg.telegramOwner
-    ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), log: console.log })
+    ? createTelegram({ cfg, repo, capture, ask: async (q) => ask(cfg, repo, await repo.firstUserId(), q), talk: async (uid, t) => { const r = await (await import('./grow.mjs')).hear(agent, uid, t); return r.say || 'Noted.'; }, log: console.log })
     : null;
   const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, notify, startWork: (uid, run) => env.ENRICH.create({ params: { uid, run } }), startSend: (uid, send) => env.ENRICH.create({ params: { uid, send } }), review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: async (uid) => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000) };
   // the open line to Discord lives in one Durable Object; waking it twice does no harm

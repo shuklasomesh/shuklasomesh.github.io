@@ -33,6 +33,7 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 <ul><li><b>Cloudflare</b> runs the server and the database, and receives emails you forward. Its own AI steps in when Google's is used up.</li>
 <li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
 <li><b>Anthropic or Meta</b>, only if you connect your own Claude or Muse key.</li>
+<li><b>Tavily</b>, only if you connect your own search key: it gets the words that are searched for when Google's free search is used up.</li>
 <li><b>GitHub</b> hosts this website, and <b>Google Fonts</b> supplies its letters.</li>
 <li><b>Razorpay</b> takes the payment if you buy something. Card details go to them, not to us.</li></ul>
 <p>Somesh runs the service and its database. The page for looking after accounts shows email addresses and counts, not what people saved.</p>

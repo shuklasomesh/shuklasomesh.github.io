@@ -100,6 +100,7 @@ export async function tapToken(ctx, uid, x) { const p = b64u(enc.encode(JSON.str
 export async function tapped(ctx, t) {
   const [p, sig] = String(t || '').split('.'); if (!p || !sig || sig !== (await ctx.sign('tap:' + p))) throw fail(403, 'This button does not work any more. Open the app.'); const x = JSON.parse(un64(p)); if (!(x.exp > Date.now())) throw fail(410, 'That was too long ago. Open the app.'); const uid = x.tap;
   if (x.kind === 'hf') { await act(ctx, uid, x.id, x.act); return 'Stopped. It will not go out.'; }
+  if (x.kind === 'mr') { const m = await import('./mailroom.mjs'); await m.act(ctx, uid, x.id, { act: 'hold', stop: true }); return 'Stopped. The answer waits for you.'; }
   if (x.kind === 'gp') { await (await import('./grow.mjs')).hold(ctx, uid, x.id, 'stop'); return 'Stopped. It will not go out.'; }
   if (x.kind === 'pt') { const pt = await import('./patch.mjs'); const j = await ctx.repo.getSetting(uid, 'pt:' + x.id, null); if (j?.state !== 'asks' || j.steps.length !== x.n) throw fail(409, 'That was answered already.'); const r = await pt.reply(ctx, uid, x.id, { yes: x.act === 'yes' }); return x.act !== 'yes' ? 'Left as it is.' : r.steps.at(-1)?.ok ? 'Done. Patch goes on.' : 'It did not work. Open Patch to see why.'; } throw fail(404, 'not found');
 }

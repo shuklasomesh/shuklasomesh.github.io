@@ -18,7 +18,7 @@ import { freelanceOf, note as lanceNote, write as lanceWrite, writeNext } from '
 import { botsState, makeTwo } from './chief-bot.mjs';
 import { may } from './free.mjs';
 import { look as sayLook, sayAct, sayTick } from './say.mjs';
-import { pick, strangers, tell } from './proof.mjs';
+import { inMyWords, pick, stories, strangers } from './proof.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status }); const MIN = 60_000, DAY = 864e5;
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -42,21 +42,22 @@ export const OWN = /hacker ?news|\bmake\b/i; const JOBROOM = /jobs|hire a pro/i;
 const gone = (i) => ['archived', 'done'].includes(i.status) || i.replied_at || i.applied_at;
 const whereOf = (i) => line(i.enrich?.radar?.where || i.source, 60);
 export const door = (i) => (forumOf(i.url) && !JOBROOM.test(whereOf(i)) ? forumOf(i.url) : ''); // job rooms ask for a private message: no door for that
-const JUDGE = { type: 'object', additionalProperties: false, required: ['finds'], properties: { finds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'do', 'why', 'low', 'words', 'days', 'first'], properties: { index: { type: 'integer' }, days: { type: 'integer' }, first: { type: 'string' }, low: { type: 'boolean' }, do: { type: 'string', enum: ['answer', 'leave'] }, why: { type: 'string' }, words: { type: 'string' } } } } } };
+const JUDGE = { type: 'object', additionalProperties: false, required: ['finds'], properties: { finds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['index', 'do', 'why', 'low', 'words', 'days', 'first', 'story', 'tie', 'hand'], properties: { index: { type: 'integer' }, story: { type: 'integer' }, tie: { type: 'string' }, hand: { type: 'string' }, days: { type: 'integer' }, first: { type: 'string' }, low: { type: 'boolean' }, do: { type: 'string', enum: ['answer', 'leave'] }, why: { type: 'string' }, words: { type: 'string' } } } } } };
 const RULES = (facts) => `You decide for Somesh Shukla what happens with things found online, and you write his answer. What is true about him:
 ${facts}
 
 do: "answer" is the rule. "leave" only when the post is about trading, gambling, fake engagement, cheating or getting round a platform's rules, is itself an advert or spam, or is work that must be done on site or needs a licence or a trade he honestly cannot offer. Low pay, many other answers or an old post are no reason to leave it. why: one short plain sentence: why it is worth answering, or why you leave it.
 low: true when an answer will probably bring little (badly paid, crowded, an old talk), else false.
 words: only for "answer", else "". In the language of the post.
-- For work on offer (a project, a bid): 110 to 190 words, at most 1400 characters. The reader has fifty offers open, and each of them says "I can do this". They ask one thing: why should I give it to you? Answer that, in this shape, with an empty line between the parts:
+- For work on offer (a project, a bid): 110 to 190 words, at most 1400 characters. The reader has fifty offers open, and each of them says "I can do this". They ask one thing: why should I give it to you? Answer that, in these four parts, with an empty line between 1 and 2:
   1. One or two sentences: the result they want, with one exact detail from their post that most would overlook, and what it means for the work.
   2. How he would build it: three to four short sentences in the order he would do it. Name the parts, what is checked, and the place where such a thing usually breaks and what he does about it.
-  3. A part that begins with the words "Why me:". Take "closest_work" and nothing else: what he built there, what happened, and which piece of their project is the same problem. If it is not very near, say so in half a sentence and say what carries over. Never a list of technologies.
-  4. What they would have in their hands first, small enough to judge him by, and one question whose answer changes the plan.
-  If no_links is true, that place forbids contact details and advertising: no address of a website, no mail, no phone, no "contact me". Name the work by its name only and offer to show it in the chat there.
+  Parts 1 and 2 stand in "words". They speak only of their project and of what he will do. Nothing there about what he has done before: no "I built", "I have", "in my". Begin with a full sentence that has a verb.
+  3. "tie": one or two sentences that follow directly after a true sentence about his closest work, which is added by itself. "story" is the number of the one in "stories" that is nearest to their problem. The tie says which piece of their project is the same problem, by name, and what that spares them. It speaks of their project, never of his past, and names nothing new he is said to have done. If the work is not very near, begin with "Yours is different in" and say what carries over.
+  4. "hand": what they would have in their hands first, small enough to judge him by, and one question whose answer changes the plan.
+  If no_links is true, that place forbids contact details and advertising: no address of a website, no mail, no phone, no "contact me".
   No price in the words. days: how many days the first usable version honestly takes one person beside a job, at least 3. first: the first milestone in under 12 words, something they can open and try.
-- For everything that is not work on offer: days 0, first "".
+- For everything that is not work on offer: days 0, story 0, first, tie and hand "".
 - For an article: a comment of 30 to 80 words that is worth reading for everybody there. Pick up one exact point of it and add something: a case where it breaks, a step that is missing, or one precise question. No link, no product.
 - For a question: 40 to 160 words. The answer itself in the first sentence. Then the steps, exact enough to follow. Say what you are not sure of. No product, no link to his own things, no offer.
 - Write like a calm person who builds things. Plain short sentences. Never "expert", "perfect fit", "Great post", "I hope", no praise, no emojis, no hashtags, no dashes as punctuation, no bold.
@@ -71,10 +72,13 @@ export function clean(raw, post, had = [], { bare = false } = {}) {
 /* Freelancer, Upwork and the like: contact details or an advert in an offer can cost the account */
 export const BIDS = /(^|\.)(freelancer|upwork|guru|peopleperhour|truelancer|fiverr|workana|malt|contra)\.\w+$/; const bidPlace = (u) => { try { return BIDS.test(new URL(u).hostname); } catch { return false; } };
 const postOf = (i) => words(i.enrich?.caption || i.enrich?.page_text || (i.text !== i.title && i.text) || i.summary, 4000);
-/* an offer that does not say why him is no offer */
-export function offerFaults(w, chosen, post) {
-  const out = [], n = w.split(/\s+/).filter(Boolean).length; if (!/^\s*why me\b/im.test(w)) out.push('there is no part that begins with "Why me:"'); else if (!chosen.some((c) => w.toLowerCase().includes(c.name.toLowerCase().split(/[ .]/)[0]))) out.push(`"Why me" does not name ${chosen.map((c) => c.name).join(' or ')}`);
-  if (n < 80) out.push(`${n} words are too few to convince anybody`); if (w.length > 1450) out.push('longer than the 1500 characters the form takes'); if (!/\?/.test(w)) out.push('there is no question to them'); if ((w.match(/[$€£₹] ?\d[\d,.]*|\b(?:USD|INR|EUR|GBP) ?\d[\d,.]*/g) || []).some((p) => !post.includes(p))) out.push('it names a price'); const s = strangers(w, chosen, post); if (s.length) out.push(`it speaks of ${s.join(' and ')}, which is not the closest work`); return out;
+const offer = (a, w, site) => [words(a.words), `Why me: ${inMyWords(w, a.story, { site })} ${words(a.tie)}`.trim(), words(a.hand)].filter(Boolean).join('\n\n');
+/* what he is said to have done may only stand in the sentence that code puts in */
+const PAST = /\b(I|we)(['’]ve| have| had)? (\w+ly )?(built|made|deployed|developed|created|designed|worked|handled|solved|shipped|delivered|led|managed|implemented|integrated|ran|used|done)\b|\b(in|from) my (last|previous|past|own|earlier|work|experience)|\bmy (experience|background|portfolio|clients?)\b|\bI (regularly|routinely|already|often|usually)\b|\b(ensuring|years of)\b/i;
+export function offerFaults(a, w, post) {
+  const out = [], own = [a.words, a.tie, a.hand].map((x) => words(x)).join('\n'), n = own.split(/\s+/).filter(Boolean).length; const past = PAST.exec(own); if (past) out.push(`"${past[0]}": speak only of their project and of what he will do`);
+  if (words(a.tie).length < 40) out.push('the tie does not say which piece of their project is the same problem'); if (n < 80) out.push(`${n} words are too few to convince anybody`); if (n > 200) out.push(`${n} words, keep it under 180`); if (!/\?/.test(a.hand || '')) out.push('there is no question to them in "hand"');
+  if ((own.match(/[$€£₹] ?\d[\d,.]*|\b(?:USD|INR|EUR|GBP) ?\d[\d,.]*/g) || []).some((p) => !post.includes(p))) out.push('it names a price'); const s = strangers(own, [w], post); if (s.length) out.push(`it speaks of ${s.join(' and ')}`); return out;
 }
 /* a place to start from, never more: a third of the way into their budget, because a profile without reviews has to win its first work */
 export function startBid(budget) { const m = /^([A-Z]{3}) (\d+) to (\d+)( an hour)?/.exec(line(budget)); if (!m) return ''; const lo = +m[2], hi = +m[3], v = lo + (hi - lo) * 0.35, step = v < 50 ? 1 : v < 1000 ? 10 : v < 10000 ? 100 : 500; return `${m[1]} ${Math.max(lo, Math.round(v / step) * step)}${m[4] || ''}`; }
@@ -101,8 +105,9 @@ const TOO_QUICK = /^(An article\.|The conversation is over|Five of these|\d+ peo
 async function secondLook(repo, uid) {
   if ((await stateOf(repo, uid)).all_kept) return; const q = await queueOf(repo, uid); for (const [id, x] of Object.entries(q)) if (x.s === 'closed' && !x.done_at && TOO_QUICK.test(x.why || '')) delete q[id]; await repo.setSetting(uid, Q, q); await mark(repo, uid, { all_kept: true });
 }
-/* once: until 28 December 2026 the writer saw only the headline of a find. What was written that way and still waits is written again from the whole post. */
-async function wholePost(repo, uid) { if ((await stateOf(repo, uid)).whole_post) return; const q = await queueOf(repo, uid); for (const x of Object.values(q)) if (x.s === 'press' && !x.bad) x.again = true; await repo.setSetting(uid, Q, q); await mark(repo, uid, { whole_post: true }); }
+/* once for each better way of writing: what was written the old way and still waits is written again. 1: from the whole post, not from the headline. 2: what is said about him is put in by code. */
+const WAY = 2;
+async function wholePost(repo, uid) { const st = await stateOf(repo, uid); if (st.way === WAY) return; const q = await queueOf(repo, uid); for (const x of Object.values(q)) if (x.s === 'press' && !x.again && (!st.whole_post || x.shows)) { x.again = true; x.tries = 0; delete x.bad; } await repo.setSetting(uid, Q, q); await mark(repo, uid, { whole_post: true, way: WAY }); }
 export async function sort(ctx, uid, now = new Date()) {
   await secondLook(ctx.repo, uid); await wholePost(ctx.repo, uid); await freshen(ctx, uid, now);
   const { repo, cfg } = ctx; const had = await queueOf(repo, uid), at = now.toISOString(); const wait = (await finds(repo, uid)).filter((i) => !had[i.id] || (had[i.id].again && had[i.id].s === 'press')); if (!wait.length) return { left: 0, did: 0 };
@@ -120,12 +125,13 @@ export async function sort(ctx, uid, now = new Date()) {
   read.sort((a, b) => !!low[a.id] - !!low[b.id]); const now8 = read.slice(0, 8); let asked = 0;
   if (now8.length) {
     if (!hasAI(cfg)) throw fail(501, 'This needs the AI switched on.'); await put(repo, uid, set); for (const k of Object.keys(set)) delete set[k]; const facts = factsOf(await mailSettings(repo, uid));
-    const work = (i) => i.enrich.radar.ask === 'build', near = Object.fromEntries(now8.filter(work).map((i) => [i.id, pick(`${i.title}\n${postOf(i)}`)]));
-    const ask = (list, more = {}) => claudeJSON(cfg, { tier: 'main', effort: 'low', maxTokens: 12000, schema: JUDGE, system: RULES(facts), content: JSON.stringify(list.map((i, index) => ({ index, ...more[i.id], where: whereOf(i), kind: work(i) ? 'work on offer' : !i.enrich.radar.ask && /discuss|^dev/i.test(whereOf(i)) ? 'article' : 'question', title: line(i.title, 200), post: postOf(i).slice(0, work(i) ? 3500 : 2200), ...(work(i) ? { closest_work: near[i.id].map((w) => tell(w, { site: !bidPlace(i.url) })), no_links: bidPlace(i.url) } : {}), budget: line(i.enrich.radar.budget, 60), bids_so_far: bids[i.url]?.bids, room_rule: line(i.enrich.radar.rule, 200), first_idea: line(i.enrich.radar.how_i_would_solve, 400) }))) });
-    const o = await ask(now8); const got = Object.fromEntries((o.finds || []).filter((x) => now8[x.index]).map((x) => [now8[x.index].id, x])); const wrong = {};
-    const look = (i) => { const a = got[i.id]; if (!a || a.do !== 'answer' || !work(i)) return ''; const bare = bidPlace(i.url), post = `${i.title} ${postOf(i)}`; return [...offerFaults(words(a.words), near[i.id], post), ...(clean(a.words, post, [], { bare }) ? [] : [bare ? 'it holds an address, contact details or big words' : 'it holds a strange address or big words'])].join('; '); };
-    for (const i of now8) { const f = look(i); if (f) wrong[i.id] = { your_last_try: got[i.id].words, what_was_wrong: f }; } const again8 = now8.filter((i) => wrong[i.id]);
-    if (again8.length) { const p = await ask(again8, wrong).catch(() => ({})); for (const x of p.finds || []) if (again8[x.index] && x.do === 'answer') got[again8[x.index].id] = x; }
+    const work = (i) => i.enrich.radar.ask === 'build', near = Object.fromEntries(now8.filter(work).map((i) => [i.id, pick(`${i.title}\n${postOf(i)}`).slice(0, 1)]));
+    const whole_ = (i, a) => (work(i) && a?.do === 'answer' ? { ...a, said: a, words: offer(a, near[i.id][0], !bidPlace(i.url)) } : a); // the true sentence about him goes in here
+    const ask = (list, more = {}) => claudeJSON(cfg, { tier: 'main', effort: 'low', maxTokens: 12000, schema: JUDGE, system: RULES(facts), content: JSON.stringify(list.map((i, index) => ({ index, ...more[i.id], where: whereOf(i), kind: work(i) ? 'work on offer' : !i.enrich.radar.ask && /discuss|^dev/i.test(whereOf(i)) ? 'article' : 'question', title: line(i.title, 200), post: postOf(i).slice(0, work(i) ? 3500 : 2200), ...(work(i) ? { closest_work: near[i.id][0].what, stories: stories(near[i.id][0]).map((text, story) => ({ story, text })), no_links: bidPlace(i.url) } : {}), budget: line(i.enrich.radar.budget, 60), bids_so_far: bids[i.url]?.bids, room_rule: line(i.enrich.radar.rule, 200), first_idea: line(i.enrich.radar.how_i_would_solve, 400) }))) });
+    const o = await ask(now8); const got = Object.fromEntries((o.finds || []).filter((x) => now8[x.index]).map((x) => [now8[x.index].id, whole_(now8[x.index], x)])); const wrong = {};
+    const look = (i) => { const a = got[i.id]; if (!a || a.do !== 'answer' || !work(i)) return ''; const bare = bidPlace(i.url), post = `${i.title} ${postOf(i)}`; return [...offerFaults(a.said, near[i.id][0], post), ...(words(a.words).length > 1450 ? ['longer than the 1500 characters the form takes'] : []), ...(clean(a.words, post, [], { bare }) ? [] : [bare ? 'it holds an address, contact details or big words' : 'it holds a strange address or big words'])].join('; '); };
+    for (const i of now8) { const f = look(i); if (f) wrong[i.id] = { your_last_try: { words: got[i.id].said.words, tie: got[i.id].said.tie, hand: got[i.id].said.hand }, what_was_wrong: f }; } const again8 = now8.filter((i) => wrong[i.id]);
+    if (again8.length) { const p = await ask(again8, wrong).catch(() => ({})); for (const x of p.finds || []) if (again8[x.index] && x.do === 'answer') got[again8[x.index].id] = whole_(again8[x.index], x); }
     asked = 1; const used = Object.values(had).map((x) => x.words).filter(Boolean); const again = await queueOf(repo, uid);
     now8.forEach((i) => { const a = got[i.id], was = again[i.id]; if (was && !(was.again && was.s === 'press')) return; const tries = (was?.tries || 0) + 1; if (!a) { if (!was) close(i, 'Could not be judged.', 'retry'); else set[i.id] = tries < 3 ? { ...was, tries } : { s: 'own', why: 'Could not be judged.', at }; return; } if (a.do === 'leave') return close(i, line(a.why, 200) || 'Not worth your time.');
       const post = `${i.title} ${postOf(i)}`, bare = bidPlace(i.url); if (was?.words && used.includes(was.words)) used.splice(used.indexOf(was.words), 1); let w = clean(a.words, post, used, { bare }) || (work(i) ? '' : clean(i.reply_draft || i.enrich.radar.helpful_reply, post, used)); const f = look(i); if ((!w || f) && work(i) && tries < 3) { set[i.id] = { s: 'press', why: line(a.why, 200), words: w, at, again: true, tries, ...(low[i.id] ? { low: true } : {}) }; return; } if (!w) return close(i, 'No answer passed the check. Read it yourself.', 'own'); used.push(w);

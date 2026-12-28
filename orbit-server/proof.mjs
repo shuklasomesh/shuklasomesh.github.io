@@ -62,3 +62,18 @@ export function strangers(text, chosen, theirs = '') { const ok = new Set(chosen
 /* eight words in a row that already stood in another mail: the sign of a form letter */
 const run = (t) => { const w = line(t).toLowerCase().replace(/[^\p{L}\d ]/gu, '').split(' ').filter(Boolean); return w.slice(0, -7).map((_, i) => w.slice(i, i + 8).join(' ')); };
 export function repeated(text, earlier) { const had = new Set(earlier.flatMap(run)); return run(text).find((x) => had.has(x)) || ''; }
+
+/* The same works in his own words, for offers. These sentences are put in by code and never by a model: what is said about his past is true by construction. */
+const MINE = {
+  aicoworkerr: ['I built aicoworkerr{at}, AI coworkers that each do one job and wait for a yes before anything goes out.', ['Before a mail leaves it is written down as leaving, so a broken connection never sends it twice.', 'Its chat answers visitors from the notes it was given, and when they do not cover a question it says so and passes the person on.', 'Every text is checked by plain rules first, for invented numbers or links nobody gave, and by a second model after that.']],
+  shikshasync: ['I built ShikshaSync{at}, a school platform that a government school with 200+ students uses every school day.', ['When the attendance machine did not talk to my server, I read the raw network traffic and found that it had no way to look up an address.', 'Parents do not install another app, so everything reaches them on WhatsApp, in Hindi or English.']],
+  acunexa: ['I built AcuNexa{at}, a live marketplace where institutions find trainers, book them and pay, with 671 backend tests.', ['The payment service sends some events twice, so each one is stored under its own ID first and a second arrival can never book twice.', 'Visitors, institutions and admins each get their own answer from the server, so a private field never travels to somebody who should not see it.', 'Matching runs in two steps, hard rules first and then a score over ten points, so anybody can see why somebody was suggested.', 'Every day of a trainer is free, blocked, held or booked, so two institutions cannot take the same day.']],
+  photoalbum: ['I built Photoalbum, an open source search over photos by meaning, with embeddings in PostgreSQL.', ['I fixed the limits for good and bad results before I looked at any result, so a change is measured and not guessed.', 'Its AI jobs can be repeated without doing the work twice, and one that keeps failing is set aside for a person.']],
+  connectors: ['I have built connectors between apps such as HubSpot, Slack, Notion and Zoho, with sign-in by OAuth2 or a key and regular looks for something new.', []],
+  agents: ['I have built Python agents that collect data from websites and work through a Gmail inbox by themselves.', []],
+  dharmsetu: ['I built the backend of DharmSetu{at} for a client and delivered it on the agreed day.', ['I measured the slow queries first, then set indexes on the ones used most, then rewrote joins. Query latency went down by 25%.']],
+  saffroot: ['I redesigned the company website of Saffroot{at} in Next.js, in 9 merged pull requests.', []],
+  teamvow: ['I built Teamvow{at}, five agents that turn short spoken updates into the daily report of a team.', ['One of them does nothing but check each line against real commits, tasks and meetings, because a sentence can sound right and be wrong.']],
+};
+export const stories = (w) => MINE[w.key][1];
+export const inMyWords = (w, n = 0, { site = true } = {}) => [MINE[w.key][0].replace('{at}', site && w.site ? ` (${w.site})` : ''), stories(w)[n] || stories(w)[0] || ''].filter(Boolean).join(' ');

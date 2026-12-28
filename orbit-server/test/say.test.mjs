@@ -30,5 +30,6 @@ test('by itself: off at the start, three mornings a week, once a day, and never 
 });
 test('the numbers of a list are no claims, a number nobody gave is', async () => {
   const { sayFaults } = await import('../say.mjs'); const b = { facts: 'Checks a website.', url: 'https://aicoworkerr.si' }, say = (w) => sayFaults(w + ' ' + 'Open your site on a phone and read the first line aloud. '.repeat(2), b).filter((x) => /number/.test(x));
+  for (const l of ['1\\. a\n2\\. b\n3\\. c', '`1` a\n`2` b', 'Do this: 1. open 2. read 3. fix', '1 - open\n2 - read', '1\nopen\n2\nread', '1, open\n2, read']) assert.deepEqual(say(l), [], l); assert.equal(say('It took 2. Then 1. So it goes.').length, 2);
   assert.deepEqual(say('**1.** Open it.\n**2)** Read it.\n3\uFE0F\u20E3 Fix it. Step 4: rest. (5) Done.'), []); assert.deepEqual(say('We have 3. It helped 40 shops.'), ['the number 3 was not given', 'the number 40 was not given']);
 });

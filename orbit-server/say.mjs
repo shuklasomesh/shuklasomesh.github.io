@@ -21,11 +21,15 @@ const OUT = { type: 'object', additionalProperties: false, required: ['words'], 
 const TRUE = { type: 'object', additionalProperties: false, required: ['claims'], properties: { claims: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['claim', 'stands_in_facts'], properties: { claim: { type: 'string' }, stands_in_facts: { type: 'boolean' } } } } } };
 const BIG = /\b(best|revolutioni\w+|game[- ]chang\w+|cutting[- ]edge|world[- ]class|guarantee[ds]?|unlock|supercharge|10x|seamless\w*|limited time|act now)\b/i;
 const tidy = (s) => text(s, 1800).replace(/\s*[—–]\s*/g, ', ').replace(/`(https?:\/\/[^`\s]+)`/g, '$1'); // an address in code marks cannot be pressed
+/* 1, 2, 3 in order at the head of its points is a list, however it is dressed: "1.", "1\.", `1`, "1 -", "1,". A lone "3." stays a number */
+const uncount = (w) => { const at = [...w.matchAll(/(?<![\w.,])\d(?=\\?[.):,](?:\s|[*_`])|[*_`]|\s*[-–:]\s|[ \t]*\n)/g)], out = []; let run = [];
+  const end = () => { if (run.length > 1) out.push(...run); run = []; }; for (const m of at) { if (+m[0] === run.length + 1) run.push(m.index); else { end(); if (m[0] === '1') run = [m.index]; } } end();
+  return w.split('').map((c, i) => (out.includes(i) ? ' ' : c)).join(''); };
 /* what plain rules can see */
 export function sayFaults(w, brand, about = '') {
   const out = [], given = `${brand.facts} ${brand.url} ${about}`; if (w.length < 60) out.push('too short'); if (w.length > 1500) out.push('longer than 1500 characters'); if (/@(everyone|here)\b|<@/.test(w)) out.push('it calls people by @'); const big = BIG.exec(w); if (big && !given.includes(big[0])) out.push(`"${big[0]}" sounds like an advert`);
   for (const h of w.match(/\b(?:[a-z0-9-]+\.)+(?:com|si|in|ai|io|dev|app|org|net|co)\b/gi) || []) if (!given.toLowerCase().includes(h.toLowerCase())) out.push(`the address ${h} was not given`);
-  const nums = (t) => t.match(/\d[\d,.]*\d|\d/g) || [], has = new Set(nums(given)); for (const n of nums(w.replace(/\d\uFE0F?\u20E3/g, '').replace(/^[\s*_#>-]*\d(?:[.):]|\*\*)/gm, '').replace(/(^|\s)\(?\d\)(?=\s)/g, '$1').replace(/\bsteps? ?#?\d\b/gi, '').replace(/\b\d+ ?(minutes?|seconds?|steps?)\b/gi, ''))) if (!has.has(n)) out.push(`the number ${n} was not given`); return [...new Set(out)];
+  const nums = (t) => t.match(/\d[\d,.]*\d|\d/g) || [], has = new Set(nums(given)); for (const n of nums(uncount(w).replace(/\d\uFE0F?\u20E3/g, '').replace(/^[\s*_#>-]*\d(?:[.):]|\*\*)/gm, '').replace(/(^|\s)\(?\d\)(?=\s)/g, '$1').replace(/\bsteps? ?#?\d\b/gi, '').replace(/\b\d+ ?(minutes?|seconds?|steps?)\b/gi, ''))) if (!has.has(n)) out.push(`the number ${n} was not given`); return [...new Set(out)];
 }
 export async function draft(ctx, uid, { brand = 'own', kind = 'tip', about = '' } = {}) {
   if (!hasAI(ctx.cfg)) throw fail(501, 'This needs the AI switched on.'); const s = await stateOf(ctx.repo, uid), b = (await brandsOf(s)).find((x) => x.id === brand); if (!b) throw fail(404, 'That brand is not on the list.'); about = text(about, 1500);

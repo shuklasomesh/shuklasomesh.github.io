@@ -20,7 +20,7 @@ export function card(r, app = '') {
   return { embeds: [{ color: stop ? 0xD64545 : n ? 0xE2541B : 0x11804F, title: line(n ? `${r.host}: ${n === 1 ? 'one thing is' : n + ' things are'} in the way` : `${r.host}: nothing is in the way`, 200), url: more,
     description: n ? (stop ? 'At least one keeps people or Google out.' : 'People can come in, but these cost visitors.') : 'People and Google can come in. If nobody comes yet, the site is not the reason.',
     fields: r.problems.slice(0, 4).map((p) => ({ name: `${MARK[p.level] || '🟡'} ${plain(p.title, 200)}`, value: plain(p.saw, 220) || 'See the page.' })), footer: { text: `${n > 4 ? `and ${n - 4} more. ` : ''}Checked by aicoworkerr. Yours: /check` } }],
-    components: [{ type: 1, components: [{ type: 2, style: 5, label: n ? 'How to fix it, free' : 'See the whole check', url: more }, ...(app ? [{ type: 2, style: 5, label: 'Add this to my Discord', url: 'https://aicoworkerr.si/discord/' }] : [])] }] };
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: n ? 'How to fix it, free' : 'See the whole check', url: more }, ...(app && n ? [{ type: 2, style: 1, label: 'Have it repaired', custom_id: 'build:' + line(r.host, 80) }] : []), ...(app ? [{ type: 2, style: 5, label: 'Add this to my Discord', url: 'https://aicoworkerr.si/discord/' }] : [])] }] };
 }
 export async function checkReply(ctx, bot, said) {
   const link = linkIn(said); if (!link) return ASK_LINK;

@@ -2,7 +2,7 @@
 // and the coworkers can take it from there. The work is in site/static/brand/check.js and orbit-server/site.mjs.
 import { brandPage } from './brand.mjs';
 const CSS = `<link rel="stylesheet" href="/orbit/bots.css"><link rel="stylesheet" href="/orbit/site.css"><style>
-.ck{padding:64px 0 0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px 72px;align-items:center}.ck h1{font-size:clamp(50px,7.6vw,92px);line-height:.94;margin:0 0 20px}.ck .lede{margin-bottom:28px;max-width:30em}
+.ck{padding:64px 0 0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px 72px;align-items:center}.ck h1{font-size:clamp(38px,5.4vw,66px);line-height:1.04;margin:0 0 20px}.ck .lede{margin-bottom:28px;max-width:30em}
 .ck form.go{display:flex;gap:10px;max-width:560px}.ck form.go input{flex:1;min-width:0;min-height:58px;padding:0 18px;border:1px solid var(--muted);border-radius:14px;background:#fff;color:var(--ink);font:400 18px var(--sans)}.ck form.go .btn{min-height:58px;font-size:17px;border-radius:14px;white-space:nowrap}.ck-l{display:block;font-weight:600;margin:0 0 8px}.ck-n{margin:12px 0 0;color:var(--muted)}.ck-e{color:var(--bad);margin:12px 0 0;max-width:36em}.ck-e:empty{display:none}
 .ck-shop{position:relative;margin:0}.ck-shop svg{display:block;width:100%;height:auto}.ck-shop .look{animation:ck-look 5s ease-in-out infinite}@keyframes ck-look{0%,18%,100%{transform:none}28%,58%{transform:translateX(-7px)}70%,90%{transform:translateX(6px)}}
 .ck-wait{padding:96px 0 40px;text-align:center}.ck-wait .bot{width:128px;margin:0 auto 10px;display:block}.ck-wait h2{font-size:clamp(34px,5vw,54px);line-height:1.05;margin:0 0 8px}.ck-wait p{margin:0;color:var(--muted);min-height:1.7em}

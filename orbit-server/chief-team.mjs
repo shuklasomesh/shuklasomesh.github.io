@@ -57,7 +57,6 @@ export async function threeOf(ctx, uid, { xs, deals, forms, post, press }) {
   const wait = xs.filter((x) => x.state === 'replied' && !x.answer?.sent && !x.answer?.go); if (wait.length) add(`Answer ${line(wait[0].name || wait[0].company, 60)}${wait.length > 1 ? ` and ${wait.length - 1} more` : ''}`, 'They wrote back. The answer is written, it only needs what you alone can decide.', 'people');
   const hot = deals.people.find((x) => ['call', 'offer'].includes(x.stage)); if (hot) add(`${hot.next}: ${line(hot.name, 60)}`, 'This one is the nearest to money.', 'deals');
   const paid = press.filter((x) => !x.low && x.item?.enrich?.radar?.ask === 'build'); if (paid.length) add(`Send ${n(Math.min(5, paid.length), 'offer')} to people who pay`, `Best first: ${line(paid[0].item.title, 90)}. The words are ready.`, 'chief-q');
-  if (post && !post.used?.page && !post.used?.linkedin) add('Put today\'s post on the aicoworkerr page', 'The text and the hashtags are ready.', 'grow');
   if (forms) add(`Fill in ${n(Math.min(3, forms), 'application form')}`, 'The resume for each is made. Companies want this step from you.', 'desk');
   const hand = xs.filter((x) => x.state === 'hand').length; if (hand) add(`Write to ${n(Math.min(3, hand), 'employer')} yourself`, 'Their posts sort out mails written by AI.', 'people');
   const own = press.length ? 0 : 1; if (own && out.length < 3) add('Comment on three posts of founders', 'Your own name under a good thought brings more followers than a post.', 'grow');

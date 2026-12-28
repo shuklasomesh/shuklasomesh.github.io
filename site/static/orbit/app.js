@@ -2,7 +2,7 @@
 // sign-in, transcripts, job reviews, tailored resumes, Ask, reminders and the radar.
 import { triage, playbookFor, KINDS, sameLink } from './triage.js';
 import { makeShare } from './share.js';
-import { makeRooms, roomOf, takerOf, LOOP } from './rooms.js';
+import { makeRooms, roomOf, takerOf, LOOP, ROOMS } from './rooms.js';
 import { CHIEF_VIEW } from './chief.js';
 import { makeDesk } from './desk.js';
 import { bot, mountBots, wakeBots } from './bots.js';
@@ -296,8 +296,16 @@ async function watch() {
 
 /* ================= views ================= */
 /* the tabs are rooms: one per coworker; each opens on its first view */
-const TABS = [['team', 'Team', 'team'], ['jobs', 'Orbit', 'jobs', 'orbit'], ['radar', 'Radar', 'radar', 'radar'], ['builder', 'Builder', 'ideas', 'builder'], ['writer', 'Writer', 'writer', 'writer'], ['mingle', 'Mingle', 'mingle', 'mingle'], ['relay', 'Relay', 'relay', 'relay'], ['penny', 'Penny', 'penny', 'penny'], ['patch', 'Patch', 'patch', 'patch'], ['inbox', 'Inbox', 'today', 'inbox']];
-const ON_BAR = ['team', 'jobs', 'radar', 'builder', 'writer'];
+/* [key, what it is, first view, face, only the owner has it]. The name of the coworker stands beside it in small letters */
+const TOP = [['chief', 'Chief', 'chief', 'chief', 1], ['team', 'New work', 'team']];
+const PLACES = {
+  make: [['builder', 'First versions', 'ideas', 'builder'], ['patch', 'Website and code', 'patch', 'patch'], ['tasks', 'Whole jobs', 'tasks', 'mkt', 1], ['lab', 'Ideas', 'lab', 'custom', 1]],
+  show: [['writer', 'Articles', 'writer', 'writer'], ['grow', 'Daily post', 'grow', 'spark', 1]],
+  find: [['people', 'Mails', 'people', 'ping', 1], ['radar', 'People who ask', 'radar', 'radar'], ['mingle', 'Conversations', 'mingle', 'mingle'], ['jobs', 'Jobs', 'jobs', 'orbit']],
+  answer: [['relay', 'Chat bots', 'relay', 'relay'], ['inbox', 'Inbox', 'today', 'inbox'], ['penny', 'Open in chats', 'penny', 'penny'], ['wa', 'WhatsApp', 'wa', 'knot', 1]],
+};
+const allowed = (x) => !x[4] || server?.owner;
+const placeOf = (v) => (/^run_/.test(v) ? 'tasks' : ['tasks', 'people', 'grow', 'lab', 'wa'].includes(v) ? v : { crew: 'team', hire: 'team' }[roomOf(v)] || roomOf(v));
 const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']];
 const open = (i) => !['done', 'archived'].includes(i.status);
 const isJob = (i) => i.kind === 'job' || i.kind === 'lead';
@@ -328,51 +336,40 @@ let query = '', serverHits = null;
 
 const ICON = {"team":"<circle cx=\"9\" cy=\"8.5\" r=\"3.2\"/><path d=\"M3.5 19c.3-3.3 2.6-5 5.5-5s5.200 1.700 5.500 5\"/><path d=\"M15.500 5.700a3 3 0 0 1 0 5.700M17 14.300c2 .5 3.300 2.100 3.500 4.700\"/>","today":"<path d=\"M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4\"/><circle cx=\"12\" cy=\"12\" r=\"3.2\"/>","inbox":"<path d=\"M4 13l2.5-7h11L20 13v5H4z\"/><path d=\"M4 13h4.5l1 2h5l1-2H20\"/>","jobs":"<rect x=\"4\" y=\"8\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2\"/>","library":"<path d=\"M5 5h4v14H5zM10 5h4v14h-4z\"/><path d=\"M15.5 5.5l3.4-.8 2.6 13.6-3.4.8z\"/>","radar":"<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M12 12l5.5-5.5\"/>","outreach":"<path d=\"M20.5 3.5L10 14\"/><path d=\"M20.5 3.5l-6.6 17-3.9-6.5-6.5-3.9z\"/>","more":"<circle cx=\"6\" cy=\"12\" r=\"1.3\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\"/><circle cx=\"18\" cy=\"12\" r=\"1.3\"/>"};
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
-/* only the rooms somebody uses stand in the bar; the others wait in the menu */
-let tabsFor = '';
-const ROOM_OF = { mingle: () => mingle.ready(), relay: () => relay.ready(), penny: () => penny.ready(), patch: () => patch.ready(), inbox: () => items.length > 0 };
-const inLoop = (xs) => { const o = LOOP.flatMap((x) => x[3]); return [...xs].sort((a, b) => o.indexOf(a[0]) - o.indexOf(b[0])); };
-const inUse = () => TABS.slice(1).map(([k]) => k).filter((k) => !ROOM_OF[k] || k === roomOf(current) || ROOM_OF[k]());
+/* on a computer everything stands at the side, grouped; on a phone the four that matter most stand at the bottom */
 function buildTabs() {
-  const nav = $('#tabs'); $$('button, .tabpart', nav).forEach((b) => b.remove()); let part = '';
-  tabsFor = inUse().join(); [TABS[0], ...(server?.owner ? [['chief', 'Chief', 'chief', 'chief']] : []), ...inLoop(TABS.slice(1).filter(([k]) => inUse().includes(k))), ['more', 'More']].forEach(([k, label, view, face]) => { // Chief is the owner's until it is opened to everyone
-    const g = LOOP.find((x) => x[3].includes(k)); if (g && g[0] !== part) { part = g[0]; const t = document.createElement('span'); t.className = 'tabpart'; t.role = 'presentation'; t.textContent = g[1]; nav.insertBefore(t, $('#ink-bar')); }
-    const b = document.createElement('button');
-    b.role = 'tab'; b.dataset.k = k; b.setAttribute('aria-selected', String(k === roomOf(current)));
-    b.innerHTML = `<i class="ti">${face ? `<span class="bot">${bot(face)}</span>` : svg(k)}</i><span class="tl">${label}</span><span class="n"></span>`;
-    b.onclick = () => (k === 'more' ? openMore() : select(view));
-    nav.insertBefore(b, $('#ink-bar'));
-    if (k === 'radar' && !$('.gap', nav)) { const g = document.createElement('span'); g.className = 'gap'; g.setAttribute('aria-hidden', 'true'); nav.insertBefore(g, $('#ink-bar')); } // on phones the + sits here, in the middle of the bar
-  });
-  $('.gap', nav) && $('button[data-k="radar"]', nav).after($('.gap', nav));
+  const nav = $('#tabs'); nav.replaceChildren(); const bar = server?.owner ? ['chief', 'people', 'team', 'more'] : ['team', 'radar', 'builder', 'more'];
+  const add = ([k, label, view, face]) => {
+    const b = document.createElement('button'), name = ROOMS[k]?.name; b.role = 'tab'; b.dataset.k = k;
+    b.innerHTML = `<i class="ti">${face ? `<span class="bot">${bot(face)}</span>` : svg(k)}</i><span class="tl">${label}</span>${name && name !== label ? `<em class="tn">${name}</em>` : ''}<span class="n"></span>`;
+    const at = bar.indexOf(k); if (at >= 0) { b.classList.add('bar'); b.style.setProperty('--o', at < 2 ? at : at + 1); } b.onclick = () => (k === 'more' ? openMore() : select(view)); nav.append(b);
+  };
+  const title = (t) => { const s = document.createElement('span'); s.className = 'tabpart'; s.role = 'presentation'; s.textContent = t; nav.append(s); };
+  TOP.filter(allowed).forEach(add); LOOP.forEach(([id, name]) => { title(name); PLACES[id].filter(allowed).forEach(add); }); add(['more', 'Menu']);
+  const g = document.createElement('span'); g.className = 'gap'; g.setAttribute('aria-hidden', 'true'); nav.append(g); mark();
 }
+function mark() { const at = placeOf(current); $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === at || (b.dataset.k === 'more' && !$(`#tabs .bar[data-k="${at}"]`) && isPhone())))); }
 function openMore() {
   const acct = useApi() && server ? [['phone', 'Share from any app'], ['num', 'Count views and likes'], ['hands', 'Hands-free'], ['auto', 'When they work'], ['conn', 'Your accounts'], ['page', 'My page'], ...(server.owner ? [['users', 'Users']] : [])] : [];
   const n = (k) => rooms.countFor(k) || '';
-  const off = isPhone() ? ['mingle', 'penny', 'patch', 'relay', 'inbox'] : Object.keys(ROOM_OF).filter((x) => !inUse().includes(x)), say = { mingle: 'Mingle, comments and answers', penny: 'Penny, money in your chats', patch: 'Patch, your tech work', relay: 'Relay, your chat bots', inbox: 'Inbox' };
-  openSheet(`<div class="sheet-list">${isPhone() && server?.owner ? `<button data-go="chief"><span>Chief</span><b>${n('chief')}</b></button><button data-go="people"><span>People: mails and answers</span><b></b></button><button data-go="grow"><span>Grow: your daily post</span><b></b></button><button data-go="lab"><span>Ideas panel</span><b></b></button><button data-go="wa"><span>WhatsApp to many</span><b></b></button>` : ''}${off.map((x) => `<button data-go="${x === 'inbox' ? 'today' : x}"><span>${say[x]}</span><b>${n(x)}</b></button>`).join('')}${isPhone() ? rooms.crew().map((c) => `<button data-go="${esc(c.id)}"><span>${esc(c.name)}</span><b></b></button>`).join('') : ''}<button data-go="hire"><span>Hire someone new</span></button></div>
+  const line = ([k, label, view]) => `<button data-go="${view}"><span>${label}${ROOMS[k] && ROOMS[k].name !== label ? ` <small>${ROOMS[k].name}</small>` : ''}</span><b>${n(k)}</b></button>`;
+  openSheet(`<div class="sheet-list">${isPhone() ? TOP.filter(allowed).map(line).join('') + LOOP.map(([id, name]) => `<h4 class="sl-h">${name}</h4>${PLACES[id].filter(allowed).map(line).join('')}`).join('') + rooms.crew().map((c) => `<button data-go="${esc(c.id)}"><span>${esc(c.name)}</span><b></b></button>`).join('') : ''}<button data-go="hire"><span>Hire someone new</span></button></div>
     <div class="sheet-list sl2"><button data-go="all"><span>Everything you saved</span><b>${items.length || ''}</b></button><button data-m="resume"><span>Your resume</span></button>${acct.map(([k, l]) => `<button data-m="${k}"><span>${l}</span></button>`).join('')}<button data-m="settings"><span>Settings</span></button><button data-m="lock" class="danger"><span>Sign out</span></button></div>`, (body) => {
     $$('[data-go]', body).forEach((b) => (b.onclick = () => { closeSheet(); select(b.dataset.go); }));
     $$('[data-m]', body).forEach((b) => (b.onclick = () => { closeSheet(); ({ resume: () => (location.href = '/orbit/resume.html'), page: openMyPage, conn: openConnections, phone: () => setTimeout(share.sheet, 0), num: () => setTimeout(reach.numbersSheet, 0), auto: openAutopilot, hands: free.sheet, users: openUsers, settings: openSettings, lock: signOut })[b.dataset.m](); }));
   });
 }
 function badges() {
-  if (tabsFor && inUse().join() !== tabsFor) { buildTabs(); moveInk(); }
   $$('#tabs button').forEach((b) => { const k = b.dataset.k; b.querySelector('.n').textContent = (k === 'team' ? rooms.countFor('crew') : k === 'more' ? 0 : rooms.countFor(k)) || ''; });
-}
-function moveInk() {
-  const b = $(`#tabs button[data-k="${roomOf(current)}"]`); $('#ink-bar').hidden = !b; if (!b) return;
-  const bar = $('#ink-bar'); bar.style.left = b.offsetLeft + 'px'; bar.style.width = b.offsetWidth + 'px';
-  const nav = $('#tabs'); if (b.offsetLeft < nav.scrollLeft || b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: b.offsetLeft - 24, behavior: 'smooth' });
 }
 function select(k) {
   if (location.hash.slice(1) !== k) history[location.hash ? 'pushState' : 'replaceState'](null, '', '#' + k); // so the phone's Back goes to the last room
   current = k;
   const room = roomOf(k); document.documentElement.dataset.room = room;
-  $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === room || (b.dataset.k === 'more' && !ON_BAR.includes(room)))));
+  mark();
   $('#search-wrap').hidden = !['all', 'library'].includes(k) || items.filter(FILTERS[k]).length < 4; // nothing much to search yet
   $('#search').placeholder = k === 'library' ? 'Search reels, videos, articles and tools (words in the video count too)' : 'Search everything you saved';
-  render(); moveInk();
+  render();
 }
 
 function dueChip(i) {
@@ -2004,7 +2001,7 @@ async function enter(later) {
   if (later) { const ok = await later; if (ok === null || !token()) return; if (ok) { for (const i of items) if (applyAI(i)) store.put(i); $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn(); $('#cap-intents').hidden = !aiOn(); render(true); rooms.load(true); } }
   await rooms.adopt(); site.adopt();
   if (items.some(working)) watch();
-  if (useApi() && server) api('/api/agent/settings').then((s) => { server.publish = !!s.publish; const was = !!server.owner; server.owner = !!s.owner; warm.set('server', server); if (server.owner !== was) { buildTabs(); moveInk(); } if (server.owner) { rooms.chief.load(); if (current === 'team') renderSoon(); badges(); } }).catch(() => {});
+  if (useApi() && server) api('/api/agent/settings').then((s) => { server.publish = !!s.publish; const was = !!server.owner; server.owner = !!s.owner; warm.set('server', server); if (server.owner !== was) { buildTabs(); } if (server.owner) { rooms.chief.load(); if (current === 'team') renderSoon(); badges(); } }).catch(() => {});
   if (useApi() && server) api('/api/google/status').then(mailFlags).catch(() => {});
   runIntent();
   checkReminders(); setInterval(checkReminders, 30000);
@@ -2018,7 +2015,7 @@ takeIntent();
 share.take();
 if (location.search && sessionStorage.getItem('desk.intent')) history.replaceState(null, '', location.pathname + location.hash);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
-window.addEventListener('resize', moveInk);
+window.addEventListener('resize', mark);
 window.addEventListener('hashchange', () => { const k = viewFrom(location.hash.slice(1)); if (k !== current && !$('#app').hidden) select(k); });
 wakeBots();
 (async () => {

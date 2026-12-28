@@ -1,7 +1,7 @@
 // aicoworkerr's own pages besides the home page: /hire/ and the product blog. The portfolio keeps src/templates.mjs.
 import { esc } from './markdown.mjs';
 import { jsonLd } from './templates.mjs';
-const FONTS = 'https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Sans:wght@400;500;600&display=swap';
+const FONTS = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap';
 const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#14161B"/><rect x="18" y="21" width="9" height="17" rx="4.5" fill="#fff"/><rect x="37" y="21" width="9" height="17" rx="4.5" fill="#fff"/><circle cx="51" cy="12" r="5" fill="#7D9BFF"/></svg>';
 const fmtDate = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 

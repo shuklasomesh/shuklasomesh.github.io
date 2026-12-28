@@ -126,7 +126,7 @@ export async function decide(ctx, uid, b = {}) {
 const ALONE = 3, WAITS = 60 * MIN;
 async function alone(ctx, uid, now, day, notify) {
   const { repo } = ctx; if (!(await may(repo, uid, 'talk'))) return ''; const st = await stateOf(repo, uid), n = st.alone_day === day ? st.alone_n || 0 : 0; if (n >= ALONE || now - Date.parse(st.alone_at || 0) < 90 * MIN) return '';
-  const q = await queueOf(repo, uid), items = new Map((await repo.list(uid)).map((i) => [i.id, i])); for (const [id, x] of Object.entries(q)) { const i = items.get(id); if (x.s !== 'press' || x.low || x.bad || x.kept || !i || !door(i) || i.enrich?.radar?.ask !== 'question' || !(await isConnected(repo, uid, 'forum-' + door(i)))) continue;
+  const q = await queueOf(repo, uid), items = new Map((await repo.list(uid)).map((i) => [i.id, i])); for (const [id, x] of Object.entries(q).sort((a, b) => !!a[1].low - !!b[1].low)) { const i = items.get(id); if (x.s !== 'press' || x.bad || x.kept || !i || !door(i) || i.enrich?.radar?.ask !== 'question' || !(await isConnected(repo, uid, 'forum-' + door(i)))) continue;
     const at = new Date(+now + WAITS); await mark(repo, uid, { alone_day: day, alone_n: n + 1, alone_at: now.toISOString() }); await put(repo, uid, { [id]: { ...x, s: 'yes', place: whereOf(i), yes: at.toISOString(), alone: true } }); await order(repo, uid, 'Radar', `Goes out in an hour on ${whereOf(i)}: ${line(i.title, 100)}`, '/orbit/#chief', now);
     await notify(ctx, uid, { title: 'This answer goes out in an hour', body: `${line(i.title, 120)}\n\n${x.words}`.slice(0, 1200), url: '/orbit/#chief', tag: 'chief-' + id, act: [{ label: 'Stop', kind: 'cf', id, act: 'stop' }] }); return 'chief:alone'; }
   return '';

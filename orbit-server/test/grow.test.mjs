@@ -17,13 +17,14 @@ test('settings are kept in bounds, every search is a real address, every day has
 });
 
 const here = path.dirname(fileURLToPath(import.meta.url)), realFetch = globalThis.fetch, O = 'https://orbit.test'; const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
-let dir, db, env, worker, owner, other, uid; const net = { down: false, talk: {}, heard: 'What time do you open?' }, seen = { ai: [], posted: [], push: [] };
+let dir, db, env, worker, owner, other, uid; const net = { down: false, talk: {}, heard: 'What time do you open?' }, seen = { ai: [], posted: [], push: [], pass: [] };
 const idOf = (days) => String((BigInt(Date.now() - days * 864e5) << 22n) + 5n); const NEW = `https://www.linkedin.com/posts/asha_x-activity-${idOf(2)}-abcd`, OLD = `https://www.linkedin.com/posts/old_x-activity-${idOf(90)}-abcd`;
 const call = async (M, p, body, token = owner) => { const w = []; const r = await worker.fetch(new Request(O + p, { method: M, headers: { 'cf-connecting-ip': '1.1.1.1', 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body && JSON.stringify(body) }), env, { waitUntil: (x) => w.push(x), passThroughOnException() {} }); await Promise.allSettled(w); const t = await r.text(); let b; try { b = JSON.parse(t); } catch { b = t; } return { status: r.status, body: b }; };
 const person = (index, name, more = {}) => ({ index, name, role: 'Founder, ' + name, kind: 'hiring', says: 'Looks for an agent builder.', why: 'Hires directly', fit: 90, comment: 'You said the agent must hand over bugs — how do you test that?', note: 'I build agents. Your post about handing over bugs is why I write.', ...more });
 before(async () => {
   globalThis.fetch = async (input, init = {}) => {
     const u = input instanceof Request ? input.url : String(input); if (u.includes('/models?')) return J({ models: [{ name: 'models/gemini-3-flash', supportedGenerationMethods: ['generateContent'] }] });
+    if (u.endsWith('/auth_tokens')) { if (net.nopass) return J({ error: { message: 'busy' } }, 429); seen.pass.push(JSON.parse(init.body)); return J({ name: 'auth_tokens/p1' }); }
     if (u.includes(':generateContent')) {
       if (net.down) return J({ error: { message: 'quota', code: 429 } }, 429); const b = JSON.parse(init.body), sys = b.systemInstruction?.parts?.[0]?.text || '', parts = b.contents.at(-1).parts, q = parts.map((x) => x.text || '').join(''); seen.ai.push({ sys, q }); const say = (o) => J({ candidates: [{ content: { parts: [{ text: typeof o === 'string' ? o : JSON.stringify(o) }] }, finishReason: 'STOP' }] });
       if (parts.some((x) => x.inline_data)) return say({ text: net.heard, language: 'en' });
@@ -63,6 +64,11 @@ test('spoken words become the right thing, and it says when the AI is away', asy
   let r = await call('POST', '/api/grow/talk', { text: 'What is on today?', before: [{ me: true, t: 'Hello' }] }); assert.equal(r.body.say, 'Your post is ready.'); assert.match(seen.ai.at(-1).sys, /cannot send, publish, buy or delete/); assert.match(seen.ai.at(-1).sys, /Asha Rao|new people wait/);
   net.talk = { do: 'job', words: 'Find ten coaching centres in Indore', say: 'I have started it.' }; r = await call('POST', '/api/grow/talk', { text: 'find ten coaching centres' }); assert.match(r.body.go, /^run_[0-9a-f]{12}$/); net.talk = { do: 'save', words: 'Call Ravi tomorrow', say: 'Kept.' }; r = await call('POST', '/api/grow/talk', { text: 'call Ravi tomorrow' }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok((await call('GET', '/api/items')).body.some((i) => /Ravi/.test(i.title + i.text)));
   net.down = true; r = await call('POST', '/api/grow/talk', { text: 'hello there' }); assert.ok(r.status >= 400 && r.body.error); net.down = false; await db.prepare("DELETE FROM hits WHERE key LIKE 'aiout:%'").run();
+});
+test('the open line: a pass for one talk, never the key; what is asked for is started', async () => {
+  assert.equal((await call('POST', '/api/grow/line', {}, other)).status, 403); let r = await call('POST', '/api/grow/line', { hindi: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.pass, 'auth_tokens/p1');
+  const b = seen.pass.at(-1); assert.equal(b.uses, 1); assert.deepEqual(b.bidiGenerateContentSetup, r.body.setup); assert.match(r.body.setup.systemInstruction.parts[0].text, /cannot send, publish, buy or delete[\s\S]*Today is/); assert.doesNotMatch(JSON.stringify(r.body), /goog-api-key|"g"/);
+  assert.match((await call('POST', '/api/grow/do', { what: 'job', words: 'Find ten clinics' })).body.go, /^run_/); assert.equal((await call('POST', '/api/grow/do', { what: 'send', words: 'Mail everybody' })).body.go, ''); net.nopass = true; assert.equal((await call('POST', '/api/grow/line', {})).status, 502); net.nopass = false;
 });
 test('the clock: off means off; on means one post and one search a day', async () => {
   const mem = new Map([['grow', { on: false }]]); const repo = { getSetting: async (_, k, d) => (mem.has(k) ? mem.get(k) : d), setSetting: async (_, k, v) => void mem.set(k, v) }; const now = new Date(); assert.equal(await growTick({ repo, cfg: { geminiKey: 'g' } }, uid, { now, day: '2026-12-25', hm: '08:00' }, () => {}), ''); assert.equal(mem.size, 1);

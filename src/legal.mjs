@@ -32,7 +32,7 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 
 <h2>Who else handles it</h2>
 <ul><li><b>Cloudflare</b> runs the server and the database, and receives emails you forward. Its own AI steps in when Google's is used up.</li>
-<li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. When Chief speaks, it also turns the words into sound. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
+<li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. When Chief speaks, it also turns the words into sound. When you talk to Chief, your voice goes straight from your browser to Google while the talk is open, and Google sends the spoken answer back. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
 <li><b>Anthropic or Meta</b>, only if you connect your own Claude or Muse key.</li>
 <li><b>Tavily</b>, only if you connect your own search key: it gets the words that are searched for when Google's free search is used up.</li>
 <li><b>GitHub</b> hosts this website, and <b>Google Fonts</b> supplies its letters.</li>

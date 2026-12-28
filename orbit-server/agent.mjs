@@ -359,10 +359,11 @@ async function userTick(ctx, uid, now) {
   const ago = (k) => (st[k] ? now - Date.parse(st[k]) : Infinity);
 
   // new jobs first thing in the morning, so the brief can count them
-  if (st.jobs_day !== day && hm >= '07:00' && hm <= '22:00') {
-    await mark('jobs_day', day);
+  const awake = hm >= '07:00' && hm <= '22:00';
+  if ((st.jobs_day !== day && awake) || ago('jobs_at') >= 6 * 3600e3) { // and again every six hours, day and night
+    if (awake) st.jobs_day = day; await mark('jobs_at', now.toISOString());
     const { dailyJobs } = await import('./jobs.mjs');
-    try { const r = await dailyJobs(ctx, uid, now, notify); await logActivity(repo, uid, [r], now); if (/^jobs:[1-9]/.test(r)) return [r]; } catch (e) { ctx.log?.('daily jobs: ' + e.message); }
+    try { const r = await dailyJobs(ctx, uid, now, awake ? notify : async () => {}); await logActivity(repo, uid, [r], now); if (/^jobs:[1-9]/.test(r)) return [r]; } catch (e) { ctx.log?.('daily jobs: ' + e.message); }
   }
   if (s.brief_on && st.brief_day !== day && hm >= s.brief_time && hm < addHM(s.brief_time, 180)) {
     await mark('brief_day', day);

@@ -205,22 +205,47 @@ async function act(ctx, uid, id, b) {
 
 /* ---------------- "Talk to Chief": say it, and it is done ---------------- */
 const TALK = { type: 'object', additionalProperties: false, required: ['do', 'words', 'say', 'speak'], properties: { do: { type: 'string', enum: ['job', 'save', 'find', 'post', 'today', 'talk'] }, words: { type: 'string', description: 'The task, the note or the question in full, in plain words' }, say: { type: 'string', description: 'What to say back, at most two short spoken sentences, in the language they spoke (Hindi in Latin letters)' }, speak: { type: 'string', description: 'The same sentences for a voice to read aloud: Hindi in Devanagari, English words as they are, numbers written out as words, no links, no symbols' } } };
+async function picture(ctx, uid, day) {
+  const { repo } = ctx; const [p, ps, runs, own] = await Promise.all([post(repo, uid, day), people(repo, uid), repo.settingsLike(uid, 'runh:'), isOwner(repo, uid)]); const fresh = ps.filter((x) => x.state === 'new');
+  const state = `Today is ${day}. ${p ? `Today's post is ready: ${p.idea}. Used on: ${Object.keys(p.used).filter((k) => p.used[k]).join(', ') || 'nowhere yet'}.` : 'Today has no post yet.'} ${fresh.length} new people wait. Best: ${fresh.slice(0, 3).map((x) => `${x.name} (${x.says})`).join('; ') || 'none'}. Jobs: ${runs.map((x) => x.value).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4).map((r) => `${r.title}: ${r.state}`).join('; ') || 'none'}.`;
+  if (!own) return state;
+  try { const t = await (await import('./chief.mjs')).today(ctx, uid); return `${state}\nThe day so far: ${t.plan.map((x) => `${x.title}: ${x.done}${x.of ? ' of ' + x.of : ''}${x.note ? ` (${x.note})` : ''}`).join('; ')}. Results: ${t.works.map((x) => `${x.name}: ${x.sent} sent, ${x.answered} answered`).join('; ') || 'none'}. Best next: ${t.three.map((x) => x.title).join('; ') || 'nothing'}. Done lately: ${(t.orders || []).slice(0, 5).map((o) => `${o.to}: ${o.text}`).join('; ') || 'nothing'}.`; } catch { return state; } // the talk goes on without the numbers
+}
+const MANNERS = `You cannot send, publish, buy or delete anything by voice; say that they do it with one press on the screen. Never say that something is done when it is not: a job is "started", not finished.
+How you talk: the answer first, then at most one next step. Short, everyday words, whole sentences. No lists, no headings, no filler such as "Sure" or "Great question". Name the thing itself ("three mails went out"), never only "it".`;
+/* what a talk may set going */
+export async function carry(ctx, uid, what, raw, now = new Date()) {
+  const { repo } = ctx, words = text(raw, 4000), out = { go: '' }; if (!words) return out;
+  if (what === 'job') { const { startRun } = await import('./work.mjs'); const r = await startRun(ctx, uid, { recipe: 'free', values: { job: words } }); out.go = 'run_' + r.id; }
+  else if (what === 'save') { await ctx.capture(uid, words, 'voice'); out.go = 'today'; }
+  else if (what === 'find') { const { ask } = await import('./brain.mjs'); const r = await ask(ctx.cfg, repo, uid, words); out.say = line(r.answer || 'Nothing you saved matches that yet.', 700); }
+  else if (what === 'post') { await writeDay(ctx, uid, { day: dayOf(now), told: words, now }); out.go = 'grow'; }
+  return out;
+}
 export async function hear(ctx, uid, raw, before = []) {
-  const said = text(raw, 4000); if (!said) throw fail(400, 'I heard nothing.'); const { repo } = ctx; const now = new Date(), day = dayOf(now); const [p, ps, runs] = await Promise.all([post(repo, uid, day), people(repo, uid), repo.settingsLike(uid, 'runh:')]);
-  const state = `Today is ${day}. ${p ? `Today's post is ready: ${p.idea}. Used on: ${Object.keys(p.used).filter((k) => p.used[k]).join(', ') || 'nowhere yet'}.` : 'Today has no post yet.'} ${ps.filter((x) => x.state === 'new').length} new people wait. Best: ${ps.filter((x) => x.state === 'new').slice(0, 3).map((x) => `${x.name} (${x.says})`).join('; ') || 'none'}. Jobs: ${runs.map((x) => x.value).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4).map((r) => `${r.title}: ${r.state}`).join('; ') || 'none'}.`;
-  let more = ''; try { if (await isOwner(repo, uid)) { const c = await import('./chief.mjs'), t = await c.today(ctx, uid); more = `\nThe day so far: ${t.plan.map((x) => `${x.title}: ${x.done}${x.of ? ' of ' + x.of : ''}${x.note ? ` (${x.note})` : ''}`).join('; ')}. Results: ${t.works.map((x) => `${x.name}: ${x.sent} sent, ${x.answered} answered`).join('; ') || 'none'}. Best next: ${t.three.map((x) => x.title).join('; ') || 'nothing'}.`; } } catch { /* the talk goes on without the numbers */ }
+  const said = text(raw, 4000); if (!said) throw fail(400, 'I heard nothing.'); const now = new Date();
   const o = await claudeJSON(await brain(ctx, uid), { tier: 'fast', effort: 'low', schema: TALK, system: `You are Chief, the person's own helper, in a spoken talk. Decide what they want.
 job: a piece of work that takes research or making something. save: a thought, a link or a reminder to keep. find: they ask about something they saved earlier. post: they tell you something that happened and it should become today's post. today: they ask what is on today. talk: anything else, answer it yourself.
-You cannot send, publish, buy or delete anything by voice; say that they do it with one press on the screen. Never say that something is done when it is not: a job is "started", not finished.
-How you talk: the answer first, then at most one next step. Short, everyday words, whole sentences. No lists, no headings, no filler such as "Sure" or "Great question". Name the thing itself ("three mails went out"), never only "it".
-${state}${more}`, content: [...[].concat(before).slice(-6).map((x) => `${x?.me ? 'You' : 'Person'}: ${line(x?.t, 400)}`), `Person: ${said}`].join('\n') });
-  const out = { heard: said, did: o.do, say: line(o.say, 500), speak: line(o.speak || o.say, 700), go: '' }; const words = text(o.words, 4000) || said;
-  if (o.do === 'job') { const { startRun } = await import('./work.mjs'); const r = await startRun(ctx, uid, { recipe: 'free', values: { job: words } }); out.go = 'run_' + r.id; }
-  else if (o.do === 'save') { await ctx.capture(uid, words, 'voice'); out.go = 'today'; }
-  else if (o.do === 'find') { const { ask } = await import('./brain.mjs'); const r = await ask(ctx.cfg, repo, uid, words); out.say = out.speak = line(r.answer || 'Nothing you saved matches that yet.', 700); }
-  else if (o.do === 'post') { await writeDay(ctx, uid, { day, told: words, now }); out.go = 'grow'; }
-  else if (o.do === 'today') out.go = 'grow';
-  return out;
+${MANNERS}
+${await picture(ctx, uid, dayOf(now))}`, content: [...[].concat(before).slice(-6).map((x) => `${x?.me ? 'You' : 'Person'}: ${line(x?.t, 400)}`), `Person: ${said}`].join('\n') });
+  const out = { heard: said, did: o.do, say: line(o.say, 500), speak: line(o.speak || o.say, 700), go: '' }; const r = await carry(ctx, uid, o.do, o.words || said, now);
+  out.go = r.go || (o.do === 'today' ? 'grow' : ''); if (r.say) out.say = out.speak = r.say; return out;
+}
+/* The open line: the browser talks straight to the voice model, so the answer begins at once and can be interrupted. Our key stays here;
+   the browser gets a pass for one talk, tied to exactly this setup. */
+const LIVE = 'models/gemini-live-1';
+export async function openLine(ctx, uid, { voice, hindi } = {}) {
+  const cfg = await brain(ctx, uid); if (!cfg.geminiKey) throw fail(501, 'The open line needs a Gemini key.'); const { VOICES } = await import('./ai.mjs'); const now = Date.now(), at = (ms) => new Date(now + ms).toISOString().replace(/\.\d+Z$/, 'Z');
+  const setup = { model: LIVE, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] || VOICES.clear } } }, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
+    systemInstruction: { parts: [{ text: `You are Chief, the person's own helper, on the phone with them. You sound warm, awake and clear, at a natural pace, like a good colleague.
+Speak the language they speak: everyday Hindi with the usual English words if they speak Hindi, Indian English if they speak English. Begin in ${hindi ? 'Hindi' : 'English'}. One or two short sentences each time, then listen.
+When they want work done, something kept, something found or a post written, call carry_out at once and say that it has started. For everything else answer yourself from what stands below. If it does not stand there, say that you do not know.
+${MANNERS}
+${await picture(ctx, uid, dayOf(new Date()))}` }] },
+    tools: [{ functionDeclarations: [{ name: 'carry_out', description: 'Starts work for the person', parameters: { type: 'OBJECT', required: ['what', 'words'], properties: { what: { type: 'STRING', enum: ['job', 'save', 'find', 'post'], description: 'job: research or making something. save: keep a thought, link or reminder. find: look in what they saved. post: something that happened becomes the post of today' }, words: { type: 'STRING', description: 'The task, note or question in full, in plain words' } } } }] }],
+    realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 450 } }, inputAudioTranscription: {}, outputAudioTranscription: {} };
+  const r = await (cfg.fetchImpl || fetch)('https://generativelanguage.googleapis.com/v1beta/auth_tokens', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ uses: 1, expireTime: at(20 * 60e3), newSessionExpireTime: at(60e3), bidiGenerateContentSetup: setup }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.name) { ctx.log?.('open line: ' + (j.error?.message || r.status)); throw fail(502, 'The open line is busy.'); } return { pass: j.name, setup };
 }
 
 /* ---------------- the clock: the post early, the people a little later ---------------- */
@@ -248,6 +273,8 @@ export async function growRoute(ctx, { p, M, uid, json }) {
     if (p === '/api/grow/post') { await limited(); await writeDay(ctx, uid, { told: b.told }); return ok(await whole()); }
     if (p === '/api/grow/people') { await limited(); await findPeople(ctx, uid); return ok(await whole()); }
     if (p === '/api/grow/paste') { await limited(); const r = await fromPaste(ctx, uid, b.text); return ok({ ...(await whole()), made: r.made }); }
+    if (p === '/api/grow/line') { if (repo.limited && (await repo.limited('line:' + uid, 40, 60 * 60_000))) throw fail(429, 'The line rests for a while.'); return ok(await openLine(ctx, uid, b)); }
+    if (p === '/api/grow/do') { await limited(); return ok(await carry(ctx, uid, b.what, b.words)); }
     if (p === '/api/grow/talk') { await limited(); return ok(await hear(ctx, uid, b.text, b.before)); }
     let m = /^\/api\/grow\/hold\/(20\d\d-\d\d-\d\d)$/.exec(p); if (m) { await hold(ctx, uid, m[1], b.act === 'go' ? 'go' : 'stop'); return ok(await whole()); }
     m = /^\/api\/grow\/post\/(20\d\d-\d\d-\d\d)(\/medium)?$/.exec(p); if (m) { if (m[2]) { await limited(); await longer(ctx, uid, m[1]); } else await use(ctx, uid, m[1], b); return ok(await whole()); }

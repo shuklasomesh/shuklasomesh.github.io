@@ -2014,7 +2014,11 @@ async function enter(later) {
 takeIntent();
 share.take();
 if (location.search && sessionStorage.getItem('desk.intent')) history.replaceState(null, '', location.pathname + location.hash);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
+if ('serviceWorker' in navigator) {
+  // a new build arrived while the old one was on the screen: show the new one at once, unless somebody is already writing
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (performance.now() < 20000 && !$$('textarea, input:not([type=hidden])').some((x) => x === document.activeElement && x.value)) location.reload(); }, { once: true });
+  navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
+}
 window.addEventListener('resize', mark);
 window.addEventListener('hashchange', () => { const k = viewFrom(location.hash.slice(1)); if (k !== current && !$('#app').hidden) select(k); });
 wakeBots();

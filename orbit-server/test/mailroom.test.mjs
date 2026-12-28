@@ -122,6 +122,14 @@ test('a client: one fault that was seen, and only an address of their own site',
   const line = () => mem.set('mailroom_sites', [{ url: 'https://nicetool.dev', says: 'Show HN: Nice Tool', post: 'https://news.ycombinator.com/item?id=5', by: 'z' }]); line(); const x = await lookAtNext(ctx, uid, NOW); assert.equal(x.email, 'hello@nicetool.dev'); assert.ok(x.faults.some((f) => f.id === 'noindex')); assert.equal(x.group, 'client');
   mem.delete('mr:' + x.id); body = '<p>joe@gmail.com</p>'; line(); assert.equal(await lookAtNext(ctx, uid, NOW), false); assert.equal(await lookAtNext(ctx, uid, NOW), null);
 });
+test('new clients are looked for every six hours, also at night, and the day has an end', async () => {
+  let asked = 0; ctx.cfg.fetchImpl = async (u) => { const s = String(u?.url || u); if (s.includes('search_by_date') && s.includes('show_hn')) { asked++; return Response.json({ hits: [{ title: 'Show HN: A', url: `https://site${asked}a.dev/x`, author: 'a', objectID: '1' }, { title: 'Show HN: B', url: `https://site${asked}b.dev`, author: 'b', objectID: '2' }] }); } return new Response('', { status: 404 }); };
+  const night = new Date('2026-12-27T21:00:00Z'), day = '2026-12-28', at = (h) => new Date(+night + h * 36e5); mem.set('mailroom', cleanSettings({ on: true, alone: true })); const quiet = { day_t: day, day_e: day, look_e: at(24).toISOString() }; mem.set('mailroom_state', { ...quiet });
+  await connectTick(ctx, uid, night); assert.equal(asked, 1); assert.equal(mem.get('mailroom_sites').length, 2); assert.equal(mem.get('mailroom_state').sites.n, 2);
+  await connectTick(ctx, uid, at(0.1)); assert.equal(mem.get('mailroom_sites').length, 0, 'two sites are read at once'); await connectTick(ctx, uid, at(0.5)); assert.equal(asked, 1, 'an empty list is not asked for again within the hour'); await connectTick(ctx, uid, at(1.1)); assert.equal(asked, 2);
+  mem.set('mailroom_sites', [{ url: 'https://left.dev', says: '', post: '', by: '' }]); mem.set('mailroom_state', { ...mem.get('mailroom_state'), look_s: night.toISOString() }); await connectTick(ctx, uid, at(6.1)); assert.equal(asked, 3, 'six hours later it looks again');
+  mem.set('mailroom_state', { ...mem.get('mailroom_state'), got_c: 15 }); await connectTick(ctx, uid, at(13)); assert.equal(asked, 3, 'enough for one day');
+});
 test('the page belongs to the owner, and holds no key', async () => {
   const go = (id, p, M = 'GET', b = {}) => mailroomRoute(ctx, { p, M, uid: id, json: async () => b }); assert.equal((await go(2, '/api/people')).status, 403); assert.equal((await go(1, '/api/other')), null); const r = await go(1, '/api/people', 'PUT', { on: true, per_day: 99, alone: 'yes' }); assert.equal(r.body.settings.per_day, 25); assert.equal(r.body.settings.alone, false); assert.doesNotMatch(JSON.stringify(await whole(ctx, 1)), /refresh_token|secret-token/); assert.equal((await go(1, '/api/people/p/00000000000000', 'POST', { act: 'no' })).status, 404);
 });

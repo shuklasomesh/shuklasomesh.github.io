@@ -25,7 +25,7 @@ const tidy = (s) => text(s, 1800).replace(/\s*[—–]\s*/g, ', ').replace(/`(ht
 export function sayFaults(w, brand, about = '') {
   const out = [], given = `${brand.facts} ${brand.url} ${about}`; if (w.length < 60) out.push('too short'); if (w.length > 1500) out.push('longer than 1500 characters'); if (/@(everyone|here)\b|<@/.test(w)) out.push('it calls people by @'); const big = BIG.exec(w); if (big && !given.includes(big[0])) out.push(`"${big[0]}" sounds like an advert`);
   for (const h of w.match(/\b(?:[a-z0-9-]+\.)+(?:com|si|in|ai|io|dev|app|org|net|co)\b/gi) || []) if (!given.toLowerCase().includes(h.toLowerCase())) out.push(`the address ${h} was not given`);
-  const nums = (t) => t.match(/\d[\d,.]*\d|\d/g) || [], has = new Set(nums(given)); for (const n of nums(w.replace(/^\s*\d[.)]\s/gm, '').replace(/\b\d+ ?(minutes?|seconds?|steps?)\b/gi, ''))) if (!has.has(n)) out.push(`the number ${n} was not given`); return [...new Set(out)];
+  const nums = (t) => t.match(/\d[\d,.]*\d|\d/g) || [], has = new Set(nums(given)); for (const n of nums(w.replace(/\d\uFE0F?\u20E3/g, '').replace(/^[\s*_#>-]*\d(?:[.):]|\*\*)/gm, '').replace(/(^|\s)\(?\d\)(?=\s)/g, '$1').replace(/\bsteps? ?#?\d\b/gi, '').replace(/\b\d+ ?(minutes?|seconds?|steps?)\b/gi, ''))) if (!has.has(n)) out.push(`the number ${n} was not given`); return [...new Set(out)];
 }
 export async function draft(ctx, uid, { brand = 'own', kind = 'tip', about = '' } = {}) {
   if (!hasAI(ctx.cfg)) throw fail(501, 'This needs the AI switched on.'); const s = await stateOf(ctx.repo, uid), b = (await brandsOf(s)).find((x) => x.id === brand); if (!b) throw fail(404, 'That brand is not on the list.'); about = text(about, 1500);

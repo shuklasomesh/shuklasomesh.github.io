@@ -28,3 +28,7 @@ test('by itself: off at the start, three mornings a week, once a day, and never 
   const T = (day) => sayTick(ctx, uid, { now: new Date(day + 'T06:00:00Z'), day }); assert.equal(await T('2026-12-28'), null); await sayAct(ctx, uid, { act: 'auto', on: true, ext: '77', channel: 'c2' }); assert.equal((await T('2026-12-28')).where, 'Makers, #general'); assert.equal(await T('2026-12-28'), null); assert.equal(await T('2026-12-29'), null); net.words = ['See evil.com', 'See evil.com']; assert.match((await T('2026-12-30')).left, /evil\.com/); assert.equal(net.sent.length, 1);
   await sayAct(ctx, uid, { act: 'auto', on: false }); assert.equal(await T('2027-01-01'), null); const no = await chiefRoute(ctx, { p: '/api/chief/say', M: 'POST', uid: 2, json: async () => ({}) }); assert.equal(no.status, 403);
 });
+test('the numbers of a list are no claims, a number nobody gave is', async () => {
+  const { sayFaults } = await import('../say.mjs'); const b = { facts: 'Checks a website.', url: 'https://aicoworkerr.si' }, say = (w) => sayFaults(w + ' ' + 'Open your site on a phone and read the first line aloud. '.repeat(2), b).filter((x) => /number/.test(x));
+  assert.deepEqual(say('**1.** Open it.\n**2)** Read it.\n3\uFE0F\u20E3 Fix it. Step 4: rest. (5) Done.'), []); assert.deepEqual(say('We have 3. It helped 40 shops.'), ['the number 3 was not given', 'the number 40 was not given']);
+});

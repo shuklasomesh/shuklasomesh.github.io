@@ -76,4 +76,4 @@ const MINE = {
   teamvow: ['I built Teamvow{at}, five agents that turn short spoken updates into the daily report of a team.', ['One of them does nothing but check each line against real commits, tasks and meetings, because a sentence can sound right and be wrong.']],
 };
 export const stories = (w) => MINE[w.key][1];
-export const inMyWords = (w, n = 0, { site = true } = {}) => [MINE[w.key][0].replace('{at}', site && w.site ? ` (${w.site})` : ''), stories(w)[n] || stories(w)[0] || ''].filter(Boolean).join(' ');
+export const inMyWords = (w, n = 0, { site = true } = {}) => [MINE[w.key][0].replace('{at}', site && w.site ? ` (${w.site})` : ''), stories(w)[n] || ''].filter(Boolean).join(' ');

@@ -66,15 +66,15 @@ export const BIDS = /(^|\.)(freelancer|upwork|guru|peopleperhour|truelancer|five
 const postOf = (i) => words(i.enrich?.caption || i.enrich?.page_text || (i.text !== i.title && i.text) || i.summary, 4000);
 /* An offer is written alone, one call for each: eight at once came out as one text with eight titles. */
 const STR = { type: 'string' }, BID = { type: 'object', additionalProperties: false, required: ['detail', 'opening', 'steps', 'breaks', 'story', 'tie', 'hand', 'question', 'days', 'first'], properties: { detail: STR, opening: STR, steps: { type: 'array', items: STR }, breaks: STR, story: { type: 'integer' }, tie: STR, hand: STR, question: STR, days: { type: 'integer' }, first: STR } };
-const BIDDER = `You write an offer for a project, in the first person, for Somesh Shukla, a developer in India who works alone. The client has fifty offers open and each says "I can do this". They ask one thing: why should I give it to you? They pick the one who understood the job and already knows how to do it.
+const BIDDER = `You write an offer for a project, in the first person, for Somesh Shukla, a developer in India who works alone. The client has many offers open and each says "I can do this". They ask one thing: why should I give it to you? They pick the one who understood the job and already knows how to do it.
 
 Fill the fields in this order. Together 110 to 170 words.
 detail: the one thing in their post that decides whether this job goes well, copied from it.
-opening: one or two sentences to the client ("you", "your"). Say what that detail means for the work, something the other forty-nine did not see. Never describe their project back to them, never say what such projects "require".
+opening: one or two sentences to the client ("you", "your"). Say what that detail means for the work, something that is easy to overlook. Never speak of other bidders or of what others miss. Never describe their project back to them, never say what such projects "require".
 steps: three sentences, in the order he will do them. Each begins with "I'd", "Then I'd" or "After that" and names a real part of THIS job: the file, screen, message, table or service they wrote about.
 breaks: one or two sentences: "What usually goes wrong here is ..." and what he will do about it.
-story: a true sentence about his closest work is put in after this by itself, with one of the "stories". Give the number of the one that is really the same problem as theirs, or -1 if none is.
-tie: one sentence that begins with "In your project" and says where the same care is needed. Do not retell the story. "" if story is -1.
+story: a true sentence about his closest work is put in after this by itself, with one of the "stories". Give the number of the one whose lesson helps most in their project. Another trade is fine: it is the kind of trouble that counts. -1 only if "stories" is empty.
+tie: one sentence that begins with "In your project" and names the exact place of theirs where that lesson saves them trouble, and what would happen there without it. Do not retell the story and do not use its words. "" if story is -1.
 hand: one sentence that begins with "In the first days you'd get", with something they can open and try.
 question: one question whose answer changes the plan. Never which library or framework they like: that is his job to know.
 days: how many days the first usable version honestly takes one person beside a job, at least 3. first: the first milestone in under 12 words, something they can open and try.
@@ -94,10 +94,10 @@ async function writeOffer(cfg, i, w, more) { const bare = bidPlace(i.url), post 
     const bad = [...offerFaults(p, w, post), ...(full.length > 1450 ? ['longer than the 1500 characters the form takes'] : []), ...(clean(full, post, [], { bare }) ? [] : [bare ? 'it holds an address, contact details or big words' : 'it holds a strange address or big words'])].join('; '); if (!best || !bad || bad.length < best.bad.length) best = { raw: o, words: full, days: p.days, first: p.first, bad }; if (!bad) break; } return best; }
 /* what he is said to have done may only stand in the sentence that code puts in */
 const PAST = /\b(I|we)(['’]ve| have| had)? (\w+ly )?(built|made|deployed|developed|created|designed|worked|handled|solved|shipped|delivered|led|managed|implemented|integrated|ran|used|done)\b|\b(in|from) my (last|previous|past|own|earlier|work|experience)|\bmy (experience|background|portfolio|clients?)\b|\bI (regularly|routinely|already|often|usually)\b|\b(ensuring|years of)\b/i;
-const STIFF = /\b(requires?|demands?|robust|seamless\w*|streamlin\w*|leverag\w*|crucial|gracefully|solution)\b/i;
+const STIFF = /\b(requires?|demands?|robust|seamless\w*|streamlin\w*|leverag\w*|crucial|gracefully|solution|forty|other (bidders|freelancers|people miss\w*))\b/i;
 export function offerFaults(a, w, post) {
   const out = [], own = [a.words, a.tie, a.hand, a.question].map((x) => words(x)).join('\n'), n = own.split(/\s+/).filter(Boolean).length; const past = PAST.exec(own); if (past) out.push(`"${past[0]}": speak only of their project and of what he will do`);
-  if ((own.match(/\bI(['’]d|['’]ll| would| will)\b/g) || []).length < 2) out.push('it does not say what he will do: use "I\'d"'); if (n < 70) out.push(`${n} words are too few to convince anybody`); if (n > 200) out.push(`${n} words, keep it under 180`); const st = STIFF.exec(own); if (st && !post.toLowerCase().includes(st[0].toLowerCase())) out.push(`"${st[0]}" sounds like a brochure`); if (!/\?/.test(a.question || '')) out.push('"question" holds no question'); if (!words(a.hand)) out.push('"hand" is empty');
+  if (stories(w).length && !words(a.tie)) out.push('the tie is missing, or only repeats the story: say where in their project that lesson saves them trouble'); if ((own.match(/\bI(['’]d|['’]ll| would| will)\b/g) || []).length < 2) out.push('it does not say what he will do: use "I\'d"'); if (n < 70) out.push(`${n} words are too few to convince anybody`); if (n > 200) out.push(`${n} words, keep it under 180`); const st = STIFF.exec(own); if (st && !post.toLowerCase().includes(st[0].toLowerCase())) out.push(`"${st[0]}" sounds like a brochure`); if (!/\?/.test(a.question || '')) out.push('"question" holds no question'); if (!words(a.hand)) out.push('"hand" is empty');
   if ((own.match(/[$€£₹] ?\d[\d,.]*|\b(?:USD|INR|EUR|GBP) ?\d[\d,.]*/g) || []).some((p) => !post.includes(p))) out.push('it names a price'); const s = strangers(own, [w], post); if (s.length) out.push(`it speaks of ${s.join(' and ')}`); return out;
 }
 /* a place to start from, never more: a third of the way into their budget, because a profile without reviews has to win its first work */
@@ -126,7 +126,7 @@ async function secondLook(repo, uid) {
   if ((await stateOf(repo, uid)).all_kept) return; const q = await queueOf(repo, uid); for (const [id, x] of Object.entries(q)) if (x.s === 'closed' && !x.done_at && TOO_QUICK.test(x.why || '')) delete q[id]; await repo.setSetting(uid, Q, q); await mark(repo, uid, { all_kept: true });
 }
 /* once for each better way of writing: what was written the old way and still waits is written again. 1: from the whole post, not from the headline. 2: what is said about him is put in by code. */
-const WAY = 4;
+const WAY = 5;
 async function wholePost(repo, uid) { const st = await stateOf(repo, uid); if (st.way === WAY) return; const q = await queueOf(repo, uid); for (const x of Object.values(q)) if (x.s === 'press' && !x.again && (!st.whole_post || x.shows)) { x.again = true; x.tries = 0; delete x.bad; } await repo.setSetting(uid, Q, q); await mark(repo, uid, { whole_post: true, way: WAY }); }
 export async function sort(ctx, uid, now = new Date()) {
   await secondLook(ctx.repo, uid); await wholePost(ctx.repo, uid); await freshen(ctx, uid, now);

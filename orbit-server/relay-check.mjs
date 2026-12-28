@@ -12,6 +12,16 @@ export function reportText(r) {
   if (!n) return `${r.host}: nothing is in the way. People and Google can come in.\n\nIf nobody comes yet, the site is not the reason. Check yours: ${HOME}`;
   return `${r.host}: ${n === 1 ? 'one thing is' : n + ' things are'} in the way${stop ? `, ${stop === n ? (n === 1 ? 'and it keeps' : 'and they keep') : stop === 1 ? 'and one keeps' : `and ${stop} keep`} people or Google out` : ''}.\n\n${r.problems.slice(0, 3).map((p, i) => `${i + 1}. ${p.title}. ${p.saw}`).join('\n')}${n > 3 ? `\nand ${n - 3} more` : ''}\n\nHow to fix ${n === 1 ? 'it' : 'each one'}, free: ${more}`;
 }
+/* What the room sees in Discord. Words from the website itself can hold links and marks: they are taken out. */
+const plain = (s, n) => line(String(s || '').replace(/https?:\/\/\S+/gi, 'a link').replace(/discord\.(gg|com)\S*/gi, 'a link').replace(/[[\]()<>*_~`|@#\\]/g, ' '), n);
+const MARK = { stop: '🔴', hurts: '🟠', small: '🟡' };
+export function card(r, app = '') {
+  const n = r.problems.length, stop = r.problems.filter((p) => p.level === 'stop').length, tag = '&from=discord', more = `${HOME}?u=${encodeURIComponent(r.host)}${tag}`;
+  return { embeds: [{ color: stop ? 0xD64545 : n ? 0xE2541B : 0x11804F, title: line(n ? `${r.host}: ${n === 1 ? 'one thing is' : n + ' things are'} in the way` : `${r.host}: nothing is in the way`, 200), url: more,
+    description: n ? (stop ? 'At least one keeps people or Google out.' : 'People can come in, but these cost visitors.') : 'People and Google can come in. If nobody comes yet, the site is not the reason.',
+    fields: r.problems.slice(0, 4).map((p) => ({ name: `${MARK[p.level] || '🟡'} ${plain(p.title, 200)}`, value: plain(p.saw, 220) || 'See the page.' })), footer: { text: `${n > 4 ? `and ${n - 4} more. ` : ''}Checked by aicoworkerr. Yours: /check` } }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: n ? 'How to fix it, free' : 'See the whole check', url: more }, ...(app ? [{ type: 2, style: 5, label: 'Add this to my Discord', url: 'https://aicoworkerr.si/discord/' }] : [])] }] };
+}
 export async function checkReply(ctx, bot, said) {
   const link = linkIn(said); if (!link) return ASK_LINK;
   try {

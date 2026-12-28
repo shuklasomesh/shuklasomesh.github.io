@@ -2,7 +2,7 @@
 import { wakeBots, mountBots } from '/orbit/bots.js';
 import { dots, headline, marks, previews, problems } from '/orbit/sitecard.js';
 const $ = (s, r = document) => r.querySelector(s); const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const safe = (u) => (/^https?:\/\//.test(u) ? esc(u) : '#');
-let base = null, turn = 0; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const FROM = new URLSearchParams(location.search).get('from') === 'discord' ? 'discord' : ''; let base = null, turn = 0; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(path, body) {
   let r; try { base ??= (await (await fetch('/orbit/config.json')).json()).api.replace(/\/+$/, ''); r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('No connection right now. Try again in a minute.'); }
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That did not work. Try again.'); return j;
@@ -13,7 +13,7 @@ const LINES = ['Knocking on the door', 'Reading what it says', 'Trying the links
 async function look(raw) {
   const me = ++turn, box = $('#ck-r'); $('#ck-e').textContent = ''; $('#ck').hidden = true; box.hidden = false;
   box.innerHTML = `<div class="ck-wait">${face('patch')}<h2 class="s">${esc(raw.replace(/^https?:\/\//, '').slice(0, 60))}</h2><p id="ck-w" role="status">${LINES[0]}</p></div>`; bots(box); let n = 0; const t = setInterval(() => { const w = $('#ck-w'); if (w && n < LINES.length - 1) w.textContent = LINES[++n]; }, 1500);
-  let r; try { [{ report: r }] = await Promise.all([api('/api/site/check', { url: raw }), wait(900)]); } catch (e) { clearInterval(t); if (me === turn) back(e.message); return; } clearInterval(t); if (me !== turn) return; show(r, me);
+  let r; try { [{ report: r }] = await Promise.all([api('/api/site/check', { url: raw, from: FROM }), wait(900)]); } catch (e) { clearInterval(t); if (me === turn) back(e.message); return; } clearInterval(t); if (me !== turn) return; show(r, me);
 }
 /* what this browser saw the last time, so a repair can be shown as before and now. It stays in the browser */
 function lastLook(r, ms) {
@@ -39,7 +39,7 @@ function shareable(r, ms, was) {
 }
 function show(r, me) {
   history.replaceState(null, '', '?u=' + encodeURIComponent(r.url.replace(/^https:\/\//, '').replace(/\/$/, ''))); const ms = marks(r), was = lastLook(r, ms), box = $('#ck-r'), fix = r.problems.filter((p) => p.who === 'patch').length;
-  box.innerHTML = `<section class="cr"><p class="cr-h"><span>${esc(r.host)}, ${r.looked === 1 ? 'one page' : r.looked + ' pages'} looked at just now</span><button class="ln" id="ck-b">Look at another one</button></p><h2 class="s t" id="ck-t" tabindex="-1">${headline(r)}</h2><div class="mk">${was ? row(was, 'Before') : ''}${row(ms, was ? 'Now' : '')}<p><button class="btn" id="mk-p">Share as a picture</button><button class="ln" id="mk-c">Copy as text</button><span id="mk-s" role="status"></span></p></div><div class="cr-2${r.problems.length ? '' : ' none'}">${problems(r, esc)}${previews(r, esc)}</div></section>
+  box.innerHTML = `<section class="cr"><p class="cr-h"><span>${esc(r.host)}, ${r.looked === 1 ? 'one page' : r.looked + ' pages'} looked at just now</span><button class="ln" id="ck-b">Look at another one</button></p><h2 class="s t" id="ck-t" tabindex="-1">${headline(r)}</h2><div class="mk">${was ? row(was, 'Before') : ''}${row(ms, was ? 'Now' : '')}<p><button class="btn" id="mk-p">Share as a picture</button><button class="ln" id="mk-c">Copy as text</button><a href="/discord/">Do this in Discord with /check</a><span id="mk-s" role="status"></span></p></div><div class="cr-2${r.problems.length ? '' : ' none'}">${problems(r, esc)}${previews(r, esc)}</div></section>
     <div id="ck-m"><section class="cr-s"><h2 class="s">What your customers search</h2><p role="status">Reading what you offer. This part takes up to a minute.</p></section></div>
     <section class="crew4" aria-labelledby="c4"><h2 class="s" id="c4">Four coworkers can take it from here.</h2><ul>
       <li>${face('patch')}<b>Patch</b><span class="w">${fix && !r.hands ? 'Says what to do for each thing above, looks again every week, and tells you what is repaired.' : fix ? `Repairs ${fix === 1 ? 'this' : `the ${fix} things above`}. You see each change first.` : 'Keeps an eye on it, and tells you when something breaks.'}</span></li>

@@ -204,7 +204,7 @@ async function act(ctx, uid, id, b) {
 }
 
 /* ---------------- "Talk to Chief": say it, and it is done ---------------- */
-const TALK = { type: 'object', additionalProperties: false, required: ['do', 'words', 'say'], properties: { do: { type: 'string', enum: ['job', 'save', 'find', 'post', 'today', 'talk'] }, words: { type: 'string', description: 'The task, the note or the question in full, in plain words' }, say: { type: 'string', description: 'What to say back, at most two short spoken sentences, in the language they spoke (Hindi in Latin letters)' } } };
+const TALK = { type: 'object', additionalProperties: false, required: ['do', 'words', 'say', 'speak'], properties: { do: { type: 'string', enum: ['job', 'save', 'find', 'post', 'today', 'talk'] }, words: { type: 'string', description: 'The task, the note or the question in full, in plain words' }, say: { type: 'string', description: 'What to say back, at most two short spoken sentences, in the language they spoke (Hindi in Latin letters)' }, speak: { type: 'string', description: 'The same sentences for a voice to read aloud: Hindi in Devanagari, English words as they are, numbers written out as words, no links, no symbols' } } };
 export async function hear(ctx, uid, raw, before = []) {
   const said = text(raw, 4000); if (!said) throw fail(400, 'I heard nothing.'); const { repo } = ctx; const now = new Date(), day = dayOf(now); const [p, ps, runs] = await Promise.all([post(repo, uid, day), people(repo, uid), repo.settingsLike(uid, 'runh:')]);
   const state = `Today is ${day}. ${p ? `Today's post is ready: ${p.idea}. Used on: ${Object.keys(p.used).filter((k) => p.used[k]).join(', ') || 'nowhere yet'}.` : 'Today has no post yet.'} ${ps.filter((x) => x.state === 'new').length} new people wait. Best: ${ps.filter((x) => x.state === 'new').slice(0, 3).map((x) => `${x.name} (${x.says})`).join('; ') || 'none'}. Jobs: ${runs.map((x) => x.value).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4).map((r) => `${r.title}: ${r.state}`).join('; ') || 'none'}.`;
@@ -212,11 +212,12 @@ export async function hear(ctx, uid, raw, before = []) {
   const o = await claudeJSON(await brain(ctx, uid), { tier: 'fast', effort: 'low', schema: TALK, system: `You are Chief, the person's own helper, in a spoken talk. Decide what they want.
 job: a piece of work that takes research or making something. save: a thought, a link or a reminder to keep. find: they ask about something they saved earlier. post: they tell you something that happened and it should become today's post. today: they ask what is on today. talk: anything else, answer it yourself.
 You cannot send, publish, buy or delete anything by voice; say that they do it with one press on the screen. Never say that something is done when it is not: a job is "started", not finished.
+How you talk: the answer first, then at most one next step. Short, everyday words, whole sentences. No lists, no headings, no filler such as "Sure" or "Great question". Name the thing itself ("three mails went out"), never only "it".
 ${state}${more}`, content: [...[].concat(before).slice(-6).map((x) => `${x?.me ? 'You' : 'Person'}: ${line(x?.t, 400)}`), `Person: ${said}`].join('\n') });
-  const out = { heard: said, did: o.do, say: line(o.say, 500), go: '' }; const words = text(o.words, 4000) || said;
+  const out = { heard: said, did: o.do, say: line(o.say, 500), speak: line(o.speak || o.say, 700), go: '' }; const words = text(o.words, 4000) || said;
   if (o.do === 'job') { const { startRun } = await import('./work.mjs'); const r = await startRun(ctx, uid, { recipe: 'free', values: { job: words } }); out.go = 'run_' + r.id; }
   else if (o.do === 'save') { await ctx.capture(uid, words, 'voice'); out.go = 'today'; }
-  else if (o.do === 'find') { const { ask } = await import('./brain.mjs'); const r = await ask(ctx.cfg, repo, uid, words); out.say = line(r.answer || 'Nothing you saved matches that yet.', 700); }
+  else if (o.do === 'find') { const { ask } = await import('./brain.mjs'); const r = await ask(ctx.cfg, repo, uid, words); out.say = out.speak = line(r.answer || 'Nothing you saved matches that yet.', 700); }
   else if (o.do === 'post') { await writeDay(ctx, uid, { day, told: words, now }); out.go = 'grow'; }
   else if (o.do === 'today') out.go = 'grow';
   return out;

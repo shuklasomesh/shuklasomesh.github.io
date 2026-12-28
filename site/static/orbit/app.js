@@ -2,7 +2,7 @@
 // sign-in, transcripts, job reviews, tailored resumes, Ask, reminders and the radar.
 import { triage, playbookFor, KINDS, sameLink } from './triage.js';
 import { makeShare } from './share.js';
-import { makeRooms, roomOf, takerOf } from './rooms.js';
+import { makeRooms, roomOf, takerOf, LOOP } from './rooms.js';
 import { CHIEF_VIEW } from './chief.js';
 import { makeDesk } from './desk.js';
 import { bot, mountBots, wakeBots } from './bots.js';
@@ -331,10 +331,12 @@ const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 /* only the rooms somebody uses stand in the bar; the others wait in the menu */
 let tabsFor = '';
 const ROOM_OF = { mingle: () => mingle.ready(), relay: () => relay.ready(), penny: () => penny.ready(), patch: () => patch.ready(), inbox: () => items.length > 0 };
+const inLoop = (xs) => { const o = LOOP.flatMap((x) => x[3]); return [...xs].sort((a, b) => o.indexOf(a[0]) - o.indexOf(b[0])); };
 const inUse = () => TABS.slice(1).map(([k]) => k).filter((k) => !ROOM_OF[k] || k === roomOf(current) || ROOM_OF[k]());
 function buildTabs() {
-  const nav = $('#tabs'); $$('button', nav).forEach((b) => b.remove());
-  tabsFor = inUse().join(); [TABS[0], ...(server?.owner ? [['chief', 'Chief', 'chief', 'chief']] : []), ...TABS.slice(1).filter(([k]) => inUse().includes(k)), ['more', 'More']].forEach(([k, label, view, face]) => { // Chief is the owner's until it is opened to everyone
+  const nav = $('#tabs'); $$('button, .tabpart', nav).forEach((b) => b.remove()); let part = '';
+  tabsFor = inUse().join(); [TABS[0], ...(server?.owner ? [['chief', 'Chief', 'chief', 'chief']] : []), ...inLoop(TABS.slice(1).filter(([k]) => inUse().includes(k))), ['more', 'More']].forEach(([k, label, view, face]) => { // Chief is the owner's until it is opened to everyone
+    const g = LOOP.find((x) => x[3].includes(k)); if (g && g[0] !== part) { part = g[0]; const t = document.createElement('span'); t.className = 'tabpart'; t.role = 'presentation'; t.textContent = g[1]; nav.insertBefore(t, $('#ink-bar')); }
     const b = document.createElement('button');
     b.role = 'tab'; b.dataset.k = k; b.setAttribute('aria-selected', String(k === roomOf(current)));
     b.innerHTML = `<i class="ti">${face ? `<span class="bot">${bot(face)}</span>` : svg(k)}</i><span class="tl">${label}</span><span class="n"></span>`;

@@ -58,7 +58,8 @@ export async function assistant(ctx, uid, raw, voice) {
 }
 
 /* ---------------- two bots, ready to be switched on: Chief for the owner, and one for everybody who asks about aicoworkerr ---------------- */
-export const FACTS = `aicoworkerr turns an idea into work that starts at once. You write the idea in one line; coworkers make a first version, look for the people it is for, and write the messages. You approve what leaves.
+export const FACTS = `aicoworkerr is one AI team for people who build things alone, from making it to selling it. Four steps, each begins with what the one before made: Make, Show, Find, Answer.
+It turns an idea into work that starts at once. You write the idea in one line; coworkers make a first version, look for the people it is for, and write the messages. You approve what leaves.
 It is a web app that also installs on a phone: https://aicoworkerr.si/orbit/
 Made and run by Somesh Shukla, Indore, India. His work: https://somesh.aicoworkerr.si
 It is for people with an idea who never get past the notes, makers who launched a website or app and got no visitors, freelancers and service providers who look for clients, and small teams with repeated work.

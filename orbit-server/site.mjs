@@ -42,13 +42,13 @@ export async function whoAsks(cfg, read, { web = false } = {}) {
 
 /* ---------------- anyone, without an account ---------------- */
 const forPublic = (r) => ({ url: r.url, host: r.host, title: r.title, description: r.description, picture: r.picture, looked: r.looked, count: r.count, problems: r.problems });
-async function count(repo, owner, what, now) { if (owner == null) return; const d = now.toISOString().slice(0, 10), s = await repo.getSetting(owner, 'site_stats', {}); s[d] = { ...(s[d] || {}), [what]: ((s[d] || {})[what] || 0) + 1 }; await repo.setSetting(owner, 'site_stats', Object.fromEntries(Object.entries(s).sort().slice(-60))); }
+export async function count(repo, owner, what, now) { if (owner == null) return; const d = now.toISOString().slice(0, 10), s = await repo.getSetting(owner, 'site_stats', {}); s[d] = { ...(s[d] || {}), [what]: ((s[d] || {})[what] || 0) + 1 }; await repo.setSetting(owner, 'site_stats', Object.fromEntries(Object.entries(s).sort().slice(-60))); }
 export async function siteOpenRoute(ctx, { p, M, json, limit, now = new Date() }) {
   if (!p.startsWith('/api/site/') || M !== 'POST') return null; const { repo, cfg } = ctx;
   try {
     if (p === '/api/site/check') {
       if (await limit('site', 12, HOUR)) throw fail(429, 'That is a lot of websites. Try again in an hour.'); if (await limit('site-all', 800, DAY, true)) throw fail(429, 'Too many websites were checked today. Try again tomorrow.');
-      const r = await checkSite(cfg, (await json())?.url); await count(repo, await repo.firstUserId(), 'checks', now); return { status: 200, body: { report: { ...forPublic(r), hands: !!(await appOf(ctx, 'github')) } } }; // hands: Patch can really reach people's code
+      const b = (await json()) || {}; const r = await checkSite(cfg, b.url); const own = await repo.firstUserId(); await count(repo, own, 'checks', now); if (b.from === 'discord') await count(repo, own, 'from_discord', now); return { status: 200, body: { report: { ...forPublic(r), hands: !!(await appOf(ctx, 'github')) } } }; // hands: Patch can really reach people's code
     }
     if (p === '/api/site/read') {
       const { url } = siteUrl((await json())?.url); const owner = await repo.firstUserId(), key = 'sr:' + url.hostname.replace(/^www\./, '') + url.pathname.slice(0, 80);

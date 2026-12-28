@@ -4,7 +4,7 @@
 // The way of one person:  found -> ready (words written and checked) -> approved -> sent -> replied -> won | closed
 // What is built in:
 //   - nothing goes to a stranger until the owner said yes to that text, or switched on "by itself" (off by default). Even then only a mail that passed every check goes.
-//   - a yes covers the mail and one short reminder in the same thread, both shown before. An answer to a reply is written, and always waits for a press.
+//   - a yes covers the mail and one short reminder in the same thread, both shown before. An answer to a reply is written; a simple one goes by itself after half an hour, one about money, time or terms waits for the owner.
 //   - one first mail per address for good, a small number a day, working hours only, and nobody who asked to be left alone. The lists are shared with Outreach.
 //   - LinkedIn has no door for messages by an app, so for people without an address the words are ready and the person sends them.
 //   - a post that sets a test for AI writers is left to the person.

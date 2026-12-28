@@ -28,10 +28,11 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 
 <h2>Your other accounts</h2>
 <p>GitHub, LinkedIn, Instagram, Threads, Bluesky, Discord, Telegram, Slack and the others work the same way. You sign in on their page, they tell you what you allow, and you can end it in the app or with them. Nothing is posted or changed there without your yes. If you switch on Hands-free, your coworkers also finish the kinds of work you chose there without asking each time. If you link your own private bot on Telegram or Discord, what is new is sent to you there as well, so it passes through that company until you remove the bot.</p>
+<p>The website check in Discord (/check) sees the address you type and your Discord number. The number is used only to count how often you ask, for one hour. We keep how many checks were made in a day, not who made them.</p>
 
 <h2>Who else handles it</h2>
 <ul><li><b>Cloudflare</b> runs the server and the database, and receives emails you forward. Its own AI steps in when Google's is used up.</li>
-<li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
+<li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. When Chief speaks, it also turns the words into sound. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
 <li><b>Anthropic or Meta</b>, only if you connect your own Claude or Muse key.</li>
 <li><b>Tavily</b>, only if you connect your own search key: it gets the words that are searched for when Google's free search is used up.</li>
 <li><b>GitHub</b> hosts this website, and <b>Google Fonts</b> supplies its letters.</li>

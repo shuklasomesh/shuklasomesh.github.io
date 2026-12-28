@@ -318,6 +318,18 @@ export async function transcribeVideo(cfg, { bytes, mime = 'video/mp4', youtubeU
   return geminiJSON(cfg, [media, { text: MEDIA_PROMPT }], MEDIA_SCHEMA, { thinking: 'low' });
 }
 
+/* Text to a clear spoken voice, Hindi and English alike. A whole WAV file comes back; nothing is kept. */
+export const VOICES = { clear: 'Erinome', calm: 'Iapetus' }; const TTS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+export async function speakText(cfg, text, voice = 'clear') {
+  if (!cfg.geminiKey) throw new NoAI('AI (add GEMINI_API_KEY)'); const out = await outList(cfg); let last;
+  for (const model of TTS.filter((m) => !isOut(out, m))) try {
+    const r = await fetch(`${G(cfg)}/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(25_000),
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text, speech_metadata: { style: 'clear and friendly, unhurried, like a helpful colleague' } }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: VOICES[voice] || VOICES.clear } } } }) });
+    const j = await r.json().catch(() => ({})); if (r.status === 429) await markOut(cfg, model, outUntil(j)); const d = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData; if (!r.ok || !d) throw Object.assign(new Error('Voice: ' + (j.error?.message || r.status)), { status: r.ok ? 502 : r.status }); return { audio: d.data };
+  } catch (e) { last = e; cfg.log?.(`${model}: ${e.message}`); }
+  throw last || Object.assign(new Error('The voice is used up for today.'), { status: 429 });
+}
+
 const VOICE_SCHEMA = { type: 'OBJECT', properties: { text: { type: 'STRING' }, language: { type: 'STRING' } }, required: ['text', 'language'] };
 /* A voice note -> text, exactly as said (Hindi, English or a mix). */
 export async function transcribeVoice(cfg, { bytes, mime }) {

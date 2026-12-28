@@ -9,7 +9,7 @@ import { importResume, normalizeResume, tailorResume, newVersionId } from './res
 import { runRadar, DEFAULT_RADAR } from './radar.mjs';
 import { reachRoute } from './reach.mjs';
 import { createTelegram, createReminders } from './telegram.mjs';
-import { transcribeVoice, explainAIError, hasAI } from './ai.mjs';
+import { transcribeVoice, speakText, explainAIError, hasAI } from './ai.mjs';
 import { triage } from '../site/static/orbit/triage.js';
 import { mailRoute, mailIn } from './mail-in.mjs';
 import { agentRoute, agentTick, keyedCapture, notify } from './agent.mjs';
@@ -407,6 +407,10 @@ export default {
         const { question } = await readJson(req);
         if (!String(question || '').trim()) return fail(400, 'ask something');
         return aiCall(() => ask(cfg, repo, uid, question));
+      }
+      if (p === '/api/say' && M === 'POST') { // Chief speaks: text in, sound out
+        const b = await readJson(req, 8 * 1024), t = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 900); if (!t) return fail(400, 'nothing to say'); if (await repo.limited('say:' + uid, 60, 60 * 60_000)) return fail(429, 'The voice rests for a while');
+        return aiCall(() => speakText(cfg, t, b.voice));
       }
       if (p === '/api/voice' && M === 'POST') {
         if (await aiLimited()) return fail(429, 'AI limit reached for this hour');

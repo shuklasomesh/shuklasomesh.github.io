@@ -15,6 +15,8 @@ export const ROOMS = {
   writer: { key: 'writer', bot: 'writer', name: 'Writer', role: 'Drafts your posts', views: [['writer', '']] },
   inbox: { key: 'inbox', bot: 'inbox', name: 'Inbox', role: 'Runs your day', views: [['today', 'Today'], ['inbox', 'New'], ['decisions', 'Decisions'], ['all', 'Everything']] },
 };
+/* one idea, four jobs, each begins with what the one before it made. The menu, the floor and the home page show the same four */
+export const LOOP = [['make', 'Make', 'the thing itself', ['builder', 'patch']], ['show', 'Show', 'it to people', ['writer']], ['find', 'Find', 'who needs it', ['radar', 'mingle', 'jobs']], ['answer', 'Answer', 'whoever writes', ['relay', 'inbox', 'penny']]];
 export const roomOf = (v) => (v === 'team' || v === 'hire' ? v : v === 'site' || v === 'idea' ? 'team' : CHIEF_VIEW.test(v) ? 'chief' : /^c_/.test(v) ? 'crew' : Object.keys(ROOMS).find((r) => ROOMS[r].views.some(([x]) => x === v)) || 'inbox');
 /* who picks up something you hand over */
 export const takerOf = (kind) => (['job', 'lead'].includes(kind) ? 'jobs' : ['pain', 'outreach'].includes(kind) ? 'radar' : ['idea', 'learn', 'read', 'tool'].includes(kind) ? 'builder' : 'inbox');
@@ -88,6 +90,11 @@ export function makeRooms(k) {
   }
   const refreshHand = (id) => { const el = $(`[data-hand="${CSS.escape(id)}"]`); const i = k.byId(id); if (!el || !i) return; const t = document.createElement('div'); t.innerHTML = handCard(i); mountBots(t); el.replaceWith(t.firstElementChild); wireHands($('#view')); };
 
+  /* ---------- the four jobs, and where each one stands ---------- */
+  const keyOf = (w) => (w.who === 'Orbit' ? 'jobs' : w.bot);
+  function loopStrip(wait) {
+    return `<ol class="lp" aria-label="From making it to selling it">${LOOP.map(([id, name, what, who]) => { const w = wait.filter((x) => who.includes(keyOf(x))), n = w.reduce((a, x) => a + x.n, 0); const last = (act?.items || []).find((x) => who.includes(x.who)); return `<li class="lp-${id}"><button data-loop="${id}"><b>${name}</b><em>${what}</em><span>${w.length ? esc(w[0].text) : last ? `${esc(last.text)}, ${esc(ago(last.at))}` : who.map((x) => ROOMS[x].name).join(', ')}</span>${n ? `<i>${n} for you</i>` : ''}</button></li>`; }).join('')}</ol>`;
+  }
   /* ---------- the team floor ---------- */
   const START = { jobs: ['Give Orbit your resume', 'has it, it checks new roles every morning'], radar: ['Tell Radar what you offer', ''], builder: ['Give Builder an idea', ''], writer: ['Give Writer a topic', ''], mingle: ['Tell Mingle your topics', ''], relay: ['Make your first bot', ''], penny: ['Give Penny a chat', ''], patch: ['Give Patch a job', ''], inbox: ['Open your day', ''] };
   const ONE = { penny: 'Reads WhatsApp chats you export. Finds who still owes you, who was never answered and who is due to order again.', patch: 'Finds out why a build failed, fixes code, checks websites. Works in GitHub, Vercel, Supabase, Notion and more.', relay: 'Makes bots for Discord, Telegram, WhatsApp, Slack and your website. They answer people from your notes.', mingle: 'Finds posts worth answering, writes the comment, and brings back what people say under yours.', jobs: 'Finds roles you fit, tailors your resume and gets each application ready.', radar: 'Finds people asking for what you do, and drafts a reply that helps first.', builder: 'Turns an idea into something people can open. Reads the websites a reel talks about.', writer: 'Drafts posts in your voice from questions people really ask.', inbox: 'Morning brief, reminders in plain words, starred email turned into tasks.' };
@@ -96,14 +103,15 @@ export function makeRooms(k) {
     const fresh = !k.items().length && !(crew || []).length && !wait.length; const hands = taking.map(k.byId).filter(Boolean);
     const who = NEEDS.find((n) => n[0] === need)[2], owner = k.server()?.owner, mkt = need === 'marketing';
     const okList = wait.length ? `<ul class="oks">${wait.slice(0, 7).map((w, n) => `<li><button data-ok="${n}">${face(w.bot, w)}<span><b>${esc(w.who)}</b>${esc(w.text)}</span><i aria-hidden="true">→</i></button></li>`).join('')}</ul>` : ''; const next = mkt || (fresh && !hands.length) ? '' : k.reach.movesBlock(okList, wait.reduce((n, w) => n + w.n, 0));
-    const cards = Object.values(ROOMS).filter((r) => !who || who.includes(r.key)).map((r) => {
+    const cardOf = (r) => {
       const a = act?.coworkers.find((c) => c.key === r.key); const set = r.key === 'jobs' ? has.resume : r.key === 'radar' ? has.radar : r.key === 'inbox' ? true : r.key === 'mingle' ? k.mingle.ready() : r.key === 'relay' ? k.relay.ready() : r.key === 'penny' ? k.penny.ready() : r.key === 'patch' ? k.patch.ready() : k.items().some((i) => (r.key === 'builder' ? i.build || i.found || i.kind === 'idea' : i.blog));
       const line = a?.last ? `${esc(a.last.text)} <time>${esc(ago(a.last.at))}</time>` : esc(ONE[r.key]);
       return `<article class="mate r-${r.key}"><button class="mate-in" data-mate="${r.key}"><span class="mate-b">${face(r.bot)}</span><span class="mate-t"><b>${r.name}</b><em>${r.role}</em></span><span class="mate-l">${line}</span><span class="mate-go${set === false ? '' : ' plain'}">${set === false ? START[r.key][0] : 'Open'}</span></button>${a && !['builder', 'relay', 'penny', 'patch'].includes(r.key) ? `<label class="cw-sw" title="${a.on ? 'Working' : 'Stopped'}"><input type="checkbox" role="switch" data-on="${r.key}" ${a.on ? 'checked' : ''} aria-label="${r.name} works on its own"><span></span></label>` : ''}</article>`;
-    }).join('');
+    };
+    const cards = who ? Object.values(ROOMS).filter((r) => who.includes(r.key)).map(cardOf).join('') : LOOP.map(([, name, what, list]) => `<h3 class="mates-h">${name} <span>${what}</span></h3>${list.map((x) => cardOf(ROOMS[x])).join('')}`).join('') + '<h3 class="mates-h">Your own <span>made for your work</span></h3>';
     const own = (crew || []).map((c) => `<article class="mate r-own lk-${esc(c.look)} ${c.on ? '' : 'off'}"><button class="mate-in" data-mate="${c.id}"><span class="mate-b">${face('custom', { look: c.look, letter: c.name[0] })}</span><span class="mate-t"><b>${esc(c.name)}</b><em>${esc(c.role)}</em></span><span class="mate-l">${c.runs[0] ? `${esc(c.runs[0].summary)} <time>${esc(ago(c.runs[0].at))}</time>` : esc(c.job)}</span><span class="mate-go">${waitingOf(c).length ? plural(waitingOf(c).length, 'draft') + ' for you' : c.on ? 'Give it work' : 'Stopped'}</span></button></article>`).join('');
     const front = k.idea.box(), wide = need !== 'all' || !front || everyone; // the idea box comes first; who does what is there for whoever wants to look
-    return `${front || k.share.bar()}${hands.length ? `<section class="hands" aria-label="Just handed over" aria-live="polite">${hands.map(handCard).join('')}</section>` : ''}
+    return `${front || k.share.bar()}${mkt ? '' : loopStrip(wait)}${hands.length ? `<section class="hands" aria-label="Just handed over" aria-live="polite">${hands.map(handCard).join('')}</section>` : ''}
       ${mkt || (front && !next && !okList) ? '' : fresh && !hands.length ? k.share.first(face)
         : `<section class="floor-top${front ? ' id-ok' : ''}"><h2>${hello}. ${next ? 'Start here.' : !wait.length ? 'Nothing is waiting for you.' : wait.every((w) => w.bot === 'inbox') ? 'Here is today.' : wait.reduce((n, w) => n + w.n, 0) === 1 ? 'One thing needs your OK.' : 'These need your OK.'}</h2></section>
       ${next || okList}
@@ -118,6 +126,7 @@ export function makeRooms(k) {
   }
   function wireTeam(root) {
     load(); k.idea.wireBox(root); $('.id-all', root)?.addEventListener('toggle', (e) => { everyone = e.target.open; }); k.free.wire(root); k.mingle.load(); k.relay.load(); k.penny.load(); k.patch.load(); k.site.wireCard(root); if (k.server()?.owner) { chief.load(); if (need === 'marketing') chief.wireMarketing(root); } $$('[data-need]', root).forEach((b) => (b.onclick = () => { need = b.dataset.need; k.render(); $(`[data-need="${need}"]`)?.focus(); })); wireHands(root); k.reach.wireMoves(root); k.share.wire(root); const wait = waiting();
+    $$('[data-loop]', root).forEach((b) => (b.onclick = () => { const who = LOOP.find((x) => x[0] === b.dataset.loop)[3], w = wait.find((x) => who.includes(keyOf(x))); if (w) return w.go(); k.select({ builder: 'ideas', inbox: 'today' }[who[0]] || who[0]); }));
     $$('[data-ok]', root).forEach((b) => (b.onclick = () => wait[+b.dataset.ok].go()));
     $$('[data-mate]', root).forEach((b) => (b.onclick = () => {
       const w = b.dataset.mate; if (w === 'chief') return k.select('chief'); if (w === 'jobs' && has.resume === false) return (location.href = '/orbit/resume.html');

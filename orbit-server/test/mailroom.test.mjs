@@ -45,6 +45,10 @@ test('each person sees the work closest to them, and no other', async () => {
 test('a story about the past that the facts do not give stops the mail', async () => {
   net.past = [{ sentence: 'I ran it for three hospitals.', stands_in_facts: false }, { sentence: 'I built aicoworkerr.', stands_in_facts: true }]; mem.set('mailroom', cleanSettings({ on: true, alone: true })); const x = await ready(); assert.equal(x.mail.problems.length, 1); assert.match(x.mail.problems[0], /three hospitals/); mem.set('mailroom_state', { day_e: '2026-12-28', day_c: '2026-12-28', got_c: 9, day_t: '2026-12-28' }); await connectTick(ctx, uid, NOW); assert.equal(net.sent.length, 0);
 });
+test('a name asked for in the subject is his name, and the signature stands there once', async () => {
+  const x = { group: 'employer', says: 'Mail us with subject line "GTM Application - [Your Name]"' }; assert.ok(!faults({ subject: 'GTM Application - Somesh Shukla', body: BODY }, x).some((f) => /they ask/.test(f))); assert.ok(faults({ subject: 'Hello', body: BODY }, x).some((f) => /they ask/.test(f)));
+  mem.set('mailroom', cleanSettings({})); net.words = [{ body: BODY + '\n\nThank you for reading,\nSomesh Shukla' }]; const y = await ready(); assert.equal(y.mail.body.split('Somesh Shukla').length, 2); assert.match(y.mail.body, /reading\.\n\nSomesh/);
+});
 test('words that stood in another mail are refused, and a shut post gets no mail', async () => {
   assert.match(faults({ subject: 'x', body: BODY }, { group: 'employer' }, undefined, { earlier: [BODY] }).join(), /stood in another mail/); assert.ok(SHUT.test('Update: this round is full. Thank you')); assert.ok(SHUT.test('APPLICATIONS CLOSED Acme')); assert.ok(SHUT.test("so please don't send one")); assert.ok(!SHUT.test('We are hiring a full-stack engineer. The role is remote.'));
   net.posts = [{ id: 1, author: 'asha', text: POST + ' This position has been filled.', created_at: '2026-12-20T00:00:00Z' }]; assert.equal(await findEmployers(ctx, uid, NOW), 0);

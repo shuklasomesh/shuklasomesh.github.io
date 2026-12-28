@@ -6,6 +6,7 @@ import { claudeJSON, hasAI } from './ai.mjs';
 import { readLink } from './fetchers.mjs';
 import { fail, line, rid, text, placesOf } from './relay.mjs';
 import { dc, dcApp } from './relay-places.mjs';
+import { book, bookAct } from './discord-book.mjs';
 
 const KEY = 'say', host = (u) => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
 const stateOf = async (repo, uid) => ({ brands: [], log: [], auto: null, ...(await repo.getSetting(uid, KEY, {})) }); const keep = (repo, uid, s) => repo.setSetting(uid, KEY, { ...s, log: (s.log || []).slice(0, 60) });
@@ -49,13 +50,14 @@ export async function post(ctx, uid, { ext, channel, words, brand = 'own', alone
   const fresh = await stateOf(ctx.repo, uid); await keep(ctx.repo, uid, { ...fresh, log: [{ at: now.toISOString(), ext, channel, where: `${room.name}, #${c.name}`, words: w, brand, alone, url: `https://discord.com/channels/${ext}/${channel}/${r.j.id}` }, ...fresh.log] }); return { where: `${room.name}, #${c.name}` };
 }
 export async function look(ctx, uid) { const s = await stateOf(ctx.repo, uid), { a, rooms } = await roomsOf(ctx, uid); const [r, st] = await Promise.all([ctx.repo.getSetting(uid, 'dc_reach', {}), ctx.repo.getSetting(uid, 'site_stats', {})]); const since = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10), week = Object.entries(st).filter(([d]) => d >= since);
-  const sum = (k) => week.reduce((n, [, x]) => n + (x[k] || 0), 0); return { reach: { open: !!r.open, problem: r.problem || '', servers: r.servers || 0, people: r.people || 0, at: r.at || '', checks: sum('discord'), came: sum('from_discord') }, on: !!a, rooms, brands: (await brandsOf(s)).map(({ id, name, url, facts }) => ({ id, name, url, facts, own: id === 'own' })), log: s.log.slice(0, 12), auto: s.auto, kinds: Object.keys(KINDS) }; }
+  const sum = (k) => week.reduce((n, [, x]) => n + (x[k] || 0), 0); return { book: await book(ctx, uid), reach: { open: !!r.open, problem: r.problem || '', servers: r.servers || 0, people: r.people || 0, at: r.at || '', checks: sum('discord'), came: sum('from_discord') }, on: !!a, rooms, brands: (await brandsOf(s)).map(({ id, name, url, facts }) => ({ id, name, url, facts, own: id === 'own' })), log: s.log.slice(0, 12), auto: s.auto, kinds: Object.keys(KINDS) }; }
 export async function sayAct(ctx, uid, b = {}) {
   const { repo } = ctx, s = await stateOf(repo, uid);
   if (b.act === 'brand') { const name = line(b.name, 40), h = host(b.url); if (!name || !/\.[a-z]{2,}$/.test(h)) throw fail(400, 'Give a name and an address, like example.com.'); if (s.brands.length >= 12 && !b.id) throw fail(400, 'Twelve brands is the most.'); const url = 'https://' + h; let facts = text(b.facts, 5000);
     if (facts.length < 40) { const p = await readLink(url, { fetchImpl: ctx.cfg.fetchImpl || fetch, allowPrivate: ctx.cfg.allowPrivateFetch, resolveHost: ctx.cfg.resolveHost }).catch(() => null); facts = text([facts, p?.title, p?.description, p?.page_text].filter(Boolean).join('\n'), 4000); } if (facts.length < 40) throw fail(422, 'That site shows us no text. Write a few lines about it yourself.');
     const x = { id: s.brands.find((y) => y.id === b.id)?.id || rid(4), name, url, facts }; await keep(repo, uid, { ...s, brands: [...s.brands.filter((y) => y.id !== x.id), x] }); }
   else if (b.act === 'remove') { const x = s.log.find((y) => y.url === b.url); if (!x) throw fail(404, 'That post is not on the list.'); const a = await dcApp(ctx), id = x.url.split('/').pop(), r = await dc(ctx, a.token, `/channels/${x.channel}/messages/${id}`, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw fail(502, 'Discord did not take it back. Try again in a minute.'); await keep(repo, uid, { ...s, log: s.log.filter((y) => y !== x) }); }
+  else if (b.act === 'book') await bookAct(ctx, uid, b);
   else if (b.act === 'forget') await keep(repo, uid, { ...s, brands: s.brands.filter((y) => y.id !== b.id) });
   else if (b.act === 'auto') { if (b.on) { const { rooms } = await roomsOf(ctx, uid); if (!rooms.find((x) => x.ext === b.ext)?.channels.some((c) => c.id === b.channel)) throw fail(404, 'The bot is not in that channel.'); } await keep(repo, uid, { ...s, auto: b.on ? { ext: String(b.ext), channel: String(b.channel) } : null }); }
   else if (b.act === 'write') return { ...(await look(ctx, uid)), draft: await draft(ctx, uid, b) };

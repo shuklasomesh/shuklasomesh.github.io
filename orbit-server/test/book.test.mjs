@@ -1,0 +1,21 @@
+// The Discord book: people are counted without their number, the owner is not counted, and nobody is asked more than three times.
+import { test, beforeEach } from 'node:test'; import assert from 'node:assert/strict'; import { used, ordered, book, bookAct, bookTick, moved } from '../discord-book.mjs';
+const DAY = 864e5, T = Date.parse('2026-12-28T06:00:00Z'), uid = 1; let mem, items, told, ctx;
+beforeEach(() => { mem = new Map(); items = new Map(); told = [];
+  const repo = { getSetting: async (_, k, d) => (mem.has(k) ? structuredClone(mem.get(k)) : d), setSetting: async (_, k, v) => void mem.set(k, structuredClone(v)), delSetting: async (_, k) => void mem.delete(k), settingsLike: async (_, p) => [...mem].filter(([k]) => k.startsWith(p)).map(([key, value]) => ({ key, value: structuredClone(value) })), firstUserId: async () => 1, get: async (_, id) => items.get(id) || null };
+  ctx = { repo, sign: async (t) => Buffer.from('k' + t).toString('base64').split('').reverse().join(''), notify: async (_, u, n) => void told.push(n) }; mem.set('botat:b1:discord:77', { place: 'discord', me: 'OWNER' }); });
+test('people, days and servers are counted; the owner is not, and no Discord number is kept', async () => {
+  await used(ctx, { user: '555001', guild: '99999', what: 'check' }, T); await used(ctx, { user: '555001', guild: '99999', what: 'check' }, T + 1000); await used(ctx, { user: '555001', guild: '99999', what: 'order' }, T + 2 * DAY); await used(ctx, { user: '555002', what: 'check' }, T); await used(ctx, { user: 'OWNER', guild: '77', what: 'check' }, T);
+  const b = await book(ctx, uid, T + 3 * DAY); assert.deepEqual(b.people, { week: 2, all: 2, back: 1 }); assert.equal(b.more[0].checks, 2); assert.equal(b.more[0].orders, 1); assert.equal(b.more.length, 1); assert.ok(![...mem].some(([k, v]) => /55500/.test(k + JSON.stringify(v)))); assert.equal((await book(ctx, uid, T + 20 * DAY)).people.week, 0);
+  await bookTick(ctx, uid, T + 90 * DAY); assert.equal((await book(ctx, uid, T + 90 * DAY)).people.all, 0, 'forgotten after sixty days');
+});
+test('asked: again after three days, a last time after seven, then left alone', async () => {
+  await bookAct(ctx, uid, { op: 'add', name: 'Makers', url: 'https://discord.com/channels/12345678/9', state: 'asked' }, T); await assert.rejects(bookAct(ctx, uid, { op: 'add', name: 'makers' }, T), /already/); await assert.rejects(bookAct(ctx, uid, { op: 'add', name: 'X', url: 'https://evil.example/' }, T), /starts with/);
+  const id = (await book(ctx, uid, T)).rows[0].id; assert.equal((await book(ctx, uid, T + 2 * DAY)).due, 0); assert.equal((await bookTick(ctx, uid, T + 3 * DAY)).due, 1); assert.match(told[0].title, /Ask again in Makers/); assert.equal((await bookTick(ctx, uid, T + 4 * DAY)).due, 0, 'told once'); assert.match((await book(ctx, uid, T + 4 * DAY)).rows[0].words, /short reminder/);
+  await bookAct(ctx, uid, { op: 'again', id }, T + 4 * DAY); let r = (await book(ctx, uid, T + 11 * DAY)).rows[0]; assert.ok(r.due); assert.match(r.words, /last message/); await bookAct(ctx, uid, { op: 'again', id }, T + 11 * DAY); r = (await book(ctx, uid, T + 60 * DAY)).rows[0]; assert.equal(r.state, 'quiet'); assert.equal(r.due, false);
+  await moved(ctx, '12345678', 'Makers', true, T); assert.equal((await book(ctx, uid, T)).rows[0].state, 'live'); await moved(ctx, '12345678', '', false, T); assert.equal((await book(ctx, uid, T)).rows[0].state, 'joined'); await bookAct(ctx, uid, { op: 'remove', id }, T); assert.equal((await book(ctx, uid, T)).rows.length, 0); await assert.rejects(bookAct(ctx, uid, { op: 'state', id, state: 'live' }, T), /not on the list/);
+});
+test('an order nobody answered for a day is said once; one that is done is not', async () => {
+  items.set('a', { status: 'inbox', summary: 'An agent' }); items.set('b', { status: 'done', summary: 'A site' }); await ordered(ctx, { id: 'a', name: 'Noor' }, T); await ordered(ctx, { id: 'b', name: 'Mia' }, T); assert.equal((await bookTick(ctx, uid, T + 1000)).late, 0); assert.equal((await bookTick(ctx, uid, T + 2 * DAY)).late, 1); assert.match(told[0].title, /Noor/); assert.equal((await bookTick(ctx, uid, T + 3 * DAY)).late, 0);
+  const o = (await book(ctx, uid, T)).orders; assert.equal(o.all, 2); assert.equal(o.list.filter((x) => x.open).length, 1);
+});

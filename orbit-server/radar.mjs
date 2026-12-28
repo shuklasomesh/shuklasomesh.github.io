@@ -91,9 +91,11 @@ export async function fromBoards(cfg, s) {
 /* Freelancer.com: open projects with their budget, from its public API. Bids are placed there, by the person. */
 export async function fromFreelancer(cfg, s) {
   const posts = [], errors = []; if (s.freelancer === false) return { posts, errors };
-  for (const q of ['automation n8n', 'AI agent']) {
+  // three searches a round, so that in a day all kinds of work he has really done come by. Newest first: an early offer is read
+  const LOOK = ['automation n8n', 'AI agent', 'WhatsApp API', 'Spring Boot', 'Razorpay Stripe payment integration', 'Next.js web app', 'booking platform', 'school management', 'API integration', 'RAG chatbot', 'PostgreSQL backend', 'website redesign']; const from = (Math.floor(Date.now() / 36e5) * 3) % LOOK.length;
+  for (const q of [0, 1, 2].map((n) => LOOK[(from + n) % LOOK.length])) {
     try {
-      const r = await fetch(`${cfg.freelancerBase || 'https://www.freelancer.com'}/api/projects/0.1/projects/active/?query=${encodeURIComponent(q)}&limit=20&sort_field=time_updated&full_description=true`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      const r = await fetch(`${cfg.freelancerBase || 'https://www.freelancer.com'}/api/projects/0.1/projects/active/?query=${encodeURIComponent(q)}&limit=20&sort_field=time_submitted&full_description=true`, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
       if (!r.ok) { errors.push('Freelancer: ' + r.status); break; }
       for (const p of (await r.json()).result?.projects || []) {
         if (!SKILLS.test(p.title) || !p.seo_url || p.deleted) continue; const b = p.budget || {}, c = p.currency?.code || '';
@@ -333,7 +335,7 @@ Return one result per post, using its index. For irrelevant posts set relevant f
   for (const { post: p, index: _, ...r } of analysed) {
     if (!p || !r.relevant) continue;
     const build = (r.ask || (p.hire ? 'build' : 'question')) === 'build';
-    const reply = build && connect ? `${String(r.helpful_reply || '').trim()}\n\nI build this kind of thing. For more, you can connect with me directly at ${connect.replace(/^https?:\/\//, '')}` : r.helpful_reply;
+    const reply = build && connect && p.source !== 'freelancer' ? `${String(r.helpful_reply || '').trim()}\n\nI build this kind of thing. For more, you can connect with me directly at ${connect.replace(/^https?:\/\//, '')}` : r.helpful_reply;
     const item = {
       id: 'r' + crypto.randomBytes(8).toString('hex'), url: p.url, text: p.title, title: build ? p.title : r.blog_title || r.pain, kind: 'pain', source: p.source,
       summary: r.pain, next_action: build ? 'Answer today: the first good reply usually wins' : 'Post the helpful reply, then write the article that answers it in full',

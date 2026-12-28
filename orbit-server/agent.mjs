@@ -371,13 +371,16 @@ async function userTick(ctx, uid, now) {
     await notify(ctx, uid, { title: b.title, body: b.body, url: '/orbit/#today', tag: 'brief' });
     return ['brief'];
   }
+  // people worth writing to: found, written, sent, answered. Every tick does one thing, so mails take their turn first when they waited nine minutes; otherwise the others push them aside all day
+  const mails = async () => (await import('./mailroom.mjs')).connectTick({ ...ctx, notify }, uid, now).catch((e) => { ctx.log?.('connect: ' + e.message); return ''; });
+  const mailed = now - Date.parse((await repo.getSetting(uid, 'mailroom_state', {})).tick || 0) >= 9 * 60_000; if (mailed) { const c = await mails(); if (c) return [c]; }
   // whole jobs: carry on what was waiting, start what repeats; and a WhatsApp round that paused for Meta's daily limit
   if (ctx.startWork) { const w = (await workTick(ctx, uid, { now, day, hm })) || (await squadTick(ctx, uid, { now, hm })) || (await waTick(ctx, uid, now)); if (w) return [w]; }
   // comments that were approved go out one by one; what people said under your posts comes in
   { const { mingleTick } = await import('./mingle.mjs'); const m = await mingleTick(ctx, uid, { now, day, hm, on: s.mingle_on }, notify).catch((e) => { ctx.log?.('mingle: ' + e.message); return ''; }); if (m) return [m]; }
   { const { growTick } = await import('./grow.mjs'); const g = await growTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('grow: ' + e.message); return ''; }); if (g) return [g]; } // the post of the day, and people worth talking to
   { const { chiefTick } = await import('./chief.mjs'); const c = await chiefTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('chief: ' + e.message); return ''; }); if (c) return [c]; } // the owner's plan of the day
-  { const { connectTick } = await import('./mailroom.mjs'); const c = await connectTick({ ...ctx, notify }, uid, now).catch((e) => { ctx.log?.('connect: ' + e.message); return ''; }); if (c) return [c]; } // people worth writing to: found, written, sent after a yes, answered
+  if (!mailed) { const c = await mails(); if (c) return [c]; }
   { const f = await freeTick(ctx, uid, now).catch((e) => { ctx.log?.('hands: ' + e.message); return ''; }); if (f) return [f]; } // what may go out without a yes
   await import('./relay.mjs').then((m) => m.relayTidy(ctx, uid, now)).catch((e) => ctx.log?.('relay: ' + e.message)); await import('./penny.mjs').then((m) => m.pennyTidy(ctx, uid, now)).catch((e) => ctx.log?.('penny: ' + e.message));
   { const { patchTick } = await import('./patch.mjs'); if (await patchTick(ctx, uid, now, notify).catch((e) => { ctx.log?.('patch: ' + e.message); return 0; })) return ['patch']; } // a job goes on when its page is closed

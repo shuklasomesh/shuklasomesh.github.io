@@ -34,10 +34,10 @@ export class DiscordLine {
   track(p) { const q = Promise.resolve(p).catch((e) => this.ctx.log?.('discord line: ' + e.message)).finally(() => this.work.delete(q)); this.work.add(q); return q; }
   async hear(raw) {
     const m = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); if (m.s != null) this.s.seq = m.s;
-    if (m.op === 10) { this.beat = m.d.heartbeat_interval; this.lastBeat = this.now(); return this.s.session ? this.send(6, { token: this.app.token, session_id: this.s.session, seq: this.s.seq ?? null }) : this.send(2, { token: this.app.token, intents: this.s.base ? BASE : BASE | MORE, properties: { os: 'linux', browser: 'aicoworkerr', device: 'aicoworkerr' }, presence: { status: 'online', afk: false, since: null, activities: [{ name: 'Type /ask', type: 4, state: 'Type /ask' }] } }); }
+    if (m.op === 10) { this.beat = m.d.heartbeat_interval; this.lastBeat = this.now(); return this.s.session ? this.send(6, { token: this.app.token, session_id: this.s.session, seq: this.s.seq ?? null }) : this.send(2, { token: this.app.token, intents: this.s.base ? BASE : BASE | MORE, properties: { os: 'linux', browser: 'aicoworkerr', device: 'aicoworkerr' }, presence: { status: 'online', afk: false, since: null, activities: [{ name: 'Type /check and a website', type: 4, state: 'Type /check and a website' }] } }); }
     if (m.op === 11) { this.acked = true; return; } if (m.op === 1) { this.lastBeat = this.now(); return this.send(1, this.s.seq ?? null); } if (m.op === 7) { this.drop(); this.later(1000); return; } if (m.op === 9) { this.drop(); if (!m.d) this.s = { base: this.s.base }; this.later(3000); return; } if (m.op !== 0) return;
     if (m.t === 'READY') { this.s = { base: this.s.base, session: m.d.session_id, resume: m.d.resume_gateway_url, me: m.d.user.id, seq: m.s }; this.tries = 0; await this.save(this.s); if (!this.s.base) await this.why(null); return; } if (m.t === 'RESUMED') { this.tries = 0; return; }
-    if (['MESSAGE_CREATE', 'GUILD_MEMBER_ADD', 'GUILD_DELETE'].includes(m.t)) await this.track(discordEvent(this.ctx, m.t, m.d, this.s.me));
+    if (['MESSAGE_CREATE', 'GUILD_CREATE', 'GUILD_MEMBER_ADD', 'GUILD_DELETE'].includes(m.t)) await this.track(discordEvent(this.ctx, m.t, m.d, this.s.me));
   }
 }
 

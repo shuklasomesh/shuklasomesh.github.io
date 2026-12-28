@@ -31,6 +31,10 @@ const COMMANDS = [
 ];
 /* /check is for everybody: a person adds it once and has it in every server and private chat, and the room sees the answer */
 export const CHECK = { name: 'check', type: 1, description: 'See what keeps visitors away from a website', integration_types: [0, 1], contexts: [0, 1, 2], options: [{ type: 3, name: 'site', description: 'The address, like example.com', required: true, max_length: 300 }] };
+/* in a server that added the bot: whoever manages it picks the channels where websites are looked at without being asked */
+const WATCH = { name: 'watch', type: 1, description: 'Look at every website people post in this channel', integration_types: [0], contexts: [0], default_member_permissions: '32', options: [{ type: 3, name: 'mode', description: 'On or off in this channel', required: true, choices: [{ name: 'on', value: 'on' }, { name: 'off', value: 'off' }] }] };
+// see channels, send, embed links, read history, answer in threads. Nothing that could change a server
+export const DC_JOIN = String((1n << 10n) | (1n << 11n) | (1n << 14n) | (1n << 16n) | (1n << 38n));
 const dcCommands = (ctx, a, guild) => dc(ctx, a.token, `/applications/${a.id}/guilds/${guild}/commands`, { method: 'PUT', body: '[]' }).catch(() => {}); // the shared commands are enough; an old one of the server's own would show twice
 const tgCommands = (bot) => (bot.job === 'me' ? [{ command: 'today', description: 'What is on today' }, { command: 'next', description: 'The next answer that is ready' }, { command: 'replies', description: 'Who wrote back' }, { command: 'freelance', description: 'Profiles and offers' }, { command: 'ask', description: 'Search what you saved' }, { command: 'help', description: 'All I can do' }] : bot.job === 'check' ? [{ command: 'check', description: 'Look at a website, like /check example.com' }] : [{ command: 'ask', description: 'Ask a question' }, { command: 'help', description: 'What this bot can do' }]);
 async function dcSetup(ctx, uid, b, origin) {
@@ -39,20 +43,20 @@ async function dcSetup(ctx, uid, b, origin) {
   const redirect = back(origin, 'discord'); if (Array.isArray(me.j.redirect_uris) && !me.j.redirect_uris.includes(redirect)) throw fail(400, 'The address is not saved in Discord yet. Open OAuth2, add it under Redirects and press Save Changes.', { step: 'redirect' });
   if (me.j.bot_public === false) throw fail(400, 'Turn on "Public Bot" on the Bot page in Discord. Without it only you could add the bot.');
   await saveApp(ctx, uid, 'discord', { id: me.j.id, key: me.j.verify_key, name: line(me.j.name, 60), secret: JSON.stringify({ token, client: String(b.client_secret || '').trim() }) });
-  const cmds = await dc(ctx, token, `/applications/${me.j.id}/commands`, { method: 'PUT', body: JSON.stringify([...COMMANDS, CHECK]) }); if (!cmds.ok) throw fail(502, 'Discord did not take the commands: ' + said(cmds)); await dcForAll(ctx, token);
+  const cmds = await dc(ctx, token, `/applications/${me.j.id}/commands`, { method: 'PUT', body: JSON.stringify([...COMMANDS, CHECK, WATCH]) }); if (!cmds.ok) throw fail(502, 'Discord did not take the commands: ' + said(cmds)); await dcForAll(ctx, token);
   // Discord checks our address while it saves it, so this also proves the whole way works. A local test server cannot be reached
   if (/^https:/.test(origin)) { const h = await dc(ctx, token, '/applications/@me', { method: 'PATCH', body: JSON.stringify({ interactions_endpoint_url: origin + '/api/relay/discord' }) }); if (!h.ok) throw fail(502, 'Discord could not reach the bot: ' + said(h)); }
   // reading a chosen channel and greeting new people need these two switches. Without them /ask and @mentions still work
   const f = await dc(ctx, token, '/applications/@me', { method: 'PATCH', body: JSON.stringify({ flags: (Number(me.j.flags) || 0) | DC_BITS.members | DC_BITS.content }) });
   await ctx.repo.setSetting(uid, 'dc_gate', null); await ctx.wakeGate?.(true); await relayRecord(ctx.repo, uid, 'Discord is ready'); return { ok: true, name: me.j.name, limited: !f.ok };
 }
-const FOR_ALL = { integration_types_config: { 0: { oauth2_install_params: { scopes: ['applications.commands'], permissions: '0' } }, 1: { oauth2_install_params: { scopes: ['applications.commands'], permissions: '0' } } } };
+const FOR_ALL = { description: 'Somebody shares a website, the room sees what keeps visitors away and how to repair it. Type /check example.com. For a feedback channel: /watch on.\nhttps://aicoworkerr.si/discord/', tags: ['website', 'seo', 'feedback', 'startup', 'makers'], integration_types_config: { 0: { oauth2_install_params: { scopes: ['applications.commands', 'bot'], permissions: DC_JOIN } }, 1: { oauth2_install_params: { scopes: ['applications.commands'], permissions: '0' } } } };
 const dcForAll = (ctx, token) => dc(ctx, token, '/applications/@me', { method: 'PATCH', body: JSON.stringify(FOR_ALL) });
 /* once after an update the commands are handed in again; once a day Discord says how many servers and people have added them */
-const OPEN = 1;
+const OPEN = 2;
 export async function dcReach(ctx, uid, now = new Date()) {
   const { repo } = ctx, was = await repo.getSetting(uid, 'dc_reach', {}); if (now - Date.parse(was.tried || 0) < (was.open === OPEN && !was.problem ? 6 : 1) * 3600e3) return was; const a = await dcApp(ctx); if (!a) return was; const s = { ...was, tried: now.toISOString(), problem: '' };
-  if (s.open !== OPEN) { const p = await dcForAll(ctx, a.token), c = p.ok ? await dc(ctx, a.token, `/applications/${a.id}/commands`, { method: 'PUT', body: JSON.stringify([...COMMANDS, CHECK]) }) : p; if (c.ok) { s.open = OPEN; for (const m of (await repo.settingsLike(uid, 'botmap:discord:')).slice(0, 20)) await dcCommands(ctx, a, m.key.slice(15)); } else s.problem = said(c); }
+  if (s.open !== OPEN) { const p = await dcForAll(ctx, a.token), c = p.ok ? await dc(ctx, a.token, `/applications/${a.id}/commands`, { method: 'PUT', body: JSON.stringify([...COMMANDS, CHECK, WATCH]) }) : p; if (c.ok) { s.open = OPEN; for (const m of (await repo.settingsLike(uid, 'botmap:discord:')).slice(0, 20)) await dcCommands(ctx, a, m.key.slice(15)); } else s.problem = said(c); }
   const me = await dc(ctx, a.token, '/applications/@me'); if (me.ok) { s.servers = me.j.approximate_guild_count || 0; s.people = me.j.approximate_user_install_count || 0; s.at = now.toISOString(); } await repo.setSetting(uid, 'dc_reach', s); return s;
 }
 const pkce = async (ctx, state) => (await ctx.sign('pkce:' + state)).replace(/[^\w-]/g, '').slice(0, 43).padEnd(43, 'a');
@@ -98,7 +102,7 @@ export async function discordHook(ctx, raw, sig, stamp) {
   const a = await dcApp(ctx); if (!a) return { status: 404, body: { error: 'not found' } }; let good = false;
   try { const k = await crypto.subtle.importKey('raw', unhex(a.key), { name: 'Ed25519' }, false, ['verify']); const msg = new Uint8Array([...te.encode(String(stamp || '')), ...raw]); good = /^[0-9a-f]{128}$/i.test(sig || '') && (await crypto.subtle.verify({ name: 'Ed25519' }, k, unhex(sig), msg)); } catch { good = false; }
   if (!good) return { status: 401, body: { error: 'bad signature' } }; const i = JSON.parse(new TextDecoder().decode(raw)); if (i.type === 1) return { status: 200, body: { type: 1 } }; if (i.type !== 2) return { status: 200, body: { type: 6 } };
-  const now = (content) => ({ status: 200, body: { type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } } }); const u = i.member?.user || i.user || {}; if (i.data?.name === 'check') return dcCheck(ctx, a, i, u, now); const w = i.guild_id ? await whose(ctx, 'discord:' + i.guild_id) : await dcPrivate(ctx, u.id);
+  const now = (content) => ({ status: 200, body: { type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } } }); const u = i.member?.user || i.user || {}; if (i.data?.name === 'check') return dcCheck(ctx, a, i, u, now); if (i.data?.name === 'watch') return dcWatch(ctx, a, i, now); const w = i.guild_id ? await whose(ctx, 'discord:' + i.guild_id) : await dcPrivate(ctx, u.id);
   if (!w) return now(i.guild_id ? 'This server has no helper of its own yet. You can still use /check with the address of a website.' : 'Ask me in the server where you met me.'); if (!w.bot.on) return now(`${w.bot.name} is switched off right now.`);
   const target = i.data.resolved?.messages?.[i.data.target_id]; const q = target ? target.content : i.data.options?.find((x) => ['question', 'site'].includes(x.name))?.value; if (!text(q)) return now('There are no words in that message.');
   later(ctx, (async () => {
@@ -106,19 +110,48 @@ export async function discordHook(ctx, raw, sig, stamp) {
     await dc(ctx, '', `/webhooks/${a.id}/${i.token}/messages/@original`, { method: 'PATCH', body: dcSay({ content: `${target || i.data.name === 'check' ? '' : `> ${line(q, 200)}\n`}${out?.text || 'I could not answer that. Please try again in a minute.'}`.slice(0, 2000), allowed_mentions: { parse: [] } }) });
   })()); return { status: 200, body: { type: 5, data: w.bot.job === 'me' ? { flags: 64 } : {} } };
 }
+/* ---------- servers of other people: the bot was added with one press, nobody there has an account with us ---------- */
+const roomKey = (g) => 'dcroom:' + g;
+async function dcWatch(ctx, a, i, now) {
+  if (!i.guild_id) return now('Use this in a server.'); if (!(BigInt(i.member?.permissions || 0) & 0x28n)) return now('Only somebody who manages this server can switch that.');
+  const { repo } = ctx, o = await repo.firstUserId(), on = i.data.options?.find((x) => x.name === 'mode')?.value !== 'off', ch = String(i.channel_id || i.channel?.id || '');
+  if (on) { const c = await dc(ctx, a.token, `/channels/${ch}`); if (!c.ok) return now('I cannot see this channel. Add me to the server as a bot first, or let me into this channel: https://aicoworkerr.si/discord/'); if (i.app_permissions && !(BigInt(i.app_permissions) & 0x808n)) return now('I may not write in this channel. Allow me to send messages here, then try again.'); }
+  const r = (await repo.getSetting(o, roomKey(i.guild_id), null)) || { at: new Date().toISOString() }; r.watch = [...(r.watch || []).filter((x) => x !== ch), ...(on ? [ch] : [])].slice(-20); await repo.setSetting(o, roomKey(i.guild_id), r);
+  return { status: 200, body: { type: 4, data: { content: on ? 'From now on I look at every website posted here and say what keeps its visitors away. Post a link that starts with https:// to try it. `/watch off` ends it.' : 'I am quiet here now. `/check` still works.', allowed_mentions: { parse: [] } } } };
+}
+/* the bot came into a server: one hello, once, with what it can do. The owner hears of it */
+async function dcJoined(ctx, d) {
+  if (d.unavailable) return; const { repo } = ctx, o = await repo.firstUserId(); if (await repo.getSetting(o, roomKey(d.id), null)) return; await repo.setSetting(o, roomKey(d.id), { name: line(d.name, 80), people: d.member_count || 0, at: d.joined_at || new Date().toISOString() });
+  if (Date.now() - Date.parse(d.joined_at || 0) > 10 * 60e3) return; await new Promise((r) => setTimeout(r, ctx.cfg.joinWait ?? 4000)); if (await mapGet(repo, 'discord:' + d.id)) return; // a bot somebody made with us says its own hello
+  const a = await dcApp(ctx), rooms = [d.system_channel_id, ...(d.channels || []).filter((c) => c.type === 0).sort((x, y) => x.position - y.position).map((c) => c.id)].filter((x, k, l) => x && l.indexOf(x) === k).slice(0, 3);
+  for (const c of rooms) { const r = await dc(ctx, a.token, `/channels/${c}/messages`, { method: 'POST', body: dcSay({ content: '**Thanks for having me.** Somebody shares a website, I show what keeps its visitors away and how to repair it.\n\n- `/check example.com` looks at one website, anybody can use it\n- `/watch on` in your feedback channel looks at every website posted there (for people who manage this server)\n- or mention me with a link\n\nI only look at links in channels you switch on, and at messages that mention me.' }) }); if (r.ok) break; }
+  await relayRecord(repo, o, `The Discord bot was added to ${line(d.name, 60)}, ${d.member_count || 0} people`); await ctx.notify?.(ctx, o, { title: `Your bot is in a new server: ${line(d.name, 60)}`, body: `${d.member_count || 0} people can use it now.`, url: '/orbit/#relay', tag: 'dc-' + d.id });
+}
+const NOT_THEIRS = /(^|\.)(discord\.(com|gg)|discordapp\.(com|net)|youtu\.be|youtube\.com|x\.com|twitter\.com|tenor\.com|giphy\.com|github\.com|google\.com|reddit\.com|linkedin\.com|instagram\.com|tiktok\.com|facebook\.com|imgur\.com|figma\.com|loom\.com|medium\.com|wikipedia\.org|spotify\.com|twitch\.tv|aicoworkerr\.si)$/i;
+async function dcGuest(ctx, d, me, called) {
+  const { linkIn, ASK_LINK, card } = await import('./relay-check.mjs'), { checkSite, siteUrl } = await import('./sitecheck.mjs'), a = await dcApp(ctx), said_ = String(d.content || '').replace(new RegExp(`<@!?${me}>`, 'g'), ' ');
+  const send = async (o) => { const r = await dc(ctx, a.token, `/channels/${d.channel_id}/messages`, { method: 'POST', body: dcSay({ ...o, message_reference: { message_id: d.id, fail_if_not_exists: false }, allowed_mentions: { parse: [], replied_user: called } }) }); if (!r.ok) ctx.log?.(`discord guest: ${r.status} ${said(r)}`); };
+  const site = called ? linkIn(said_) : linkIn((/https?:\/\/\S+/i.exec(said_) || [''])[0]); if (!site) { if (called && !(await tooMany(ctx, 'dchint:' + d.channel_id, 6, 3600e3))) await send({ content: ASK_LINK }); return; }
+  let host = ''; try { host = siteUrl(site).url.hostname; } catch (e) { if (called) await send({ content: line(e.message, 300) }); return; }
+  if (!called && (NOT_THEIRS.test(host) || (await tooMany(ctx, `dcseen:${d.guild_id}:${host}`, 1, 86400e3)) || (await tooMany(ctx, 'dcwatch:' + d.guild_id, 40, 86400e3)))) return;
+  if ((await tooMany(ctx, 'dccheck:' + d.author.id, 15, 3600e3)) || (await tooMany(ctx, 'dccheck-all', 800, 86400e3))) { if (called) await send({ content: 'That is a lot of websites. Try again in an hour.' }); return; }
+  try { const r = await checkSite(ctx.cfg, site); if (!called && !r.problems.length) return; await send(card(r, a.id)); await (await import('./site.mjs')).count(ctx.repo, await ctx.repo.firstUserId(), 'discord', new Date()); } catch (e) { if (!e.status) ctx.log?.('discord guest: ' + e.message); if (called) await send({ content: e.status ? line(e.message, 400) : 'I could not look at that one. Please try again in a minute.' }); }
+}
 /* what the always-open line brings: mentions, private messages, chosen channels, new members */
 export async function discordEvent(ctx, type, d, me) {
-  if (type === 'GUILD_DELETE' && !d.unavailable) { const m = await mapGet(ctx.repo, 'discord:' + d.id); if (m) { await ctx.repo.delSetting(m.uid, `botat:${m.bot}:discord:${d.id}`); await mapSet(ctx.repo, 'discord:' + d.id, null); } return; }
+  if (type === 'GUILD_CREATE') return dcJoined(ctx, d);
+  if (type === 'GUILD_DELETE' && !d.unavailable) { await ctx.repo.delSetting(await ctx.repo.firstUserId(), roomKey(d.id)); const m = await mapGet(ctx.repo, 'discord:' + d.id); if (m) { await ctx.repo.delSetting(m.uid, `botat:${m.bot}:discord:${d.id}`); await mapSet(ctx.repo, 'discord:' + d.id, null); } return; }
   if (type === 'GUILD_MEMBER_ADD') { if (d.user?.bot) return; const w = await whose(ctx, 'discord:' + d.guild_id); const hi = w?.at?.welcome; if (!w?.bot.on || !hi?.channel || !hi.text || (await tooMany(ctx, 'dcwel:' + d.guild_id, 30, 3600e3))) return; const a = await dcApp(ctx); await dc(ctx, a.token, `/channels/${hi.channel}/messages`, { method: 'POST', body: JSON.stringify({ content: hi.text.replace(/\{name\}/gi, `<@${d.user.id}>`).slice(0, 1900), allowed_mentions: { users: [d.user.id] } }) }); return; }
   if (type !== 'MESSAGE_CREATE' || d.author?.bot || d.webhook_id || ![0, 19].includes(d.type ?? 0)) return;
-  const called = !d.guild_id || (d.mentions || []).some((x) => x.id === me) || d.referenced_message?.author?.id === me; const w = d.guild_id ? await whose(ctx, 'discord:' + d.guild_id) : await dcPrivate(ctx, d.author.id); if (!w?.bot.on) return;
+  const called = !d.guild_id || (d.mentions || []).some((x) => x.id === me) || (!!me && d.referenced_message?.author?.id === me); const w = d.guild_id ? await whose(ctx, 'discord:' + d.guild_id) : await dcPrivate(ctx, d.author.id);
+  if (d.guild_id && (called ? !w : ((await ctx.repo.getSetting(await ctx.repo.firstUserId(), roomKey(d.guild_id), null))?.watch || []).includes(d.channel_id) && !(w?.at?.listen || []).includes(d.channel_id))) return dcGuest(ctx, d, me, called); if (!w?.bot.on) return;
   const listening = !called && (w.at?.listen || []).includes(d.channel_id); if (!called && !listening) return; const said_ = text(String(d.content || '').replace(new RegExp(`<@!?${me}>`, 'g'), ' ')); const a = await dcApp(ctx); if (!said_) { if (!called) return; }
   if (await tooMany(ctx, 'dcmsg:' + (d.guild_id || d.author.id), 60, 10 * 60e3)) return; if (called) await dc(ctx, a.token, `/channels/${d.channel_id}/typing`, { method: 'POST' }).catch(() => {});
   const out = await dcAnswer(ctx, w, { guild: d.guild_id, channel: d.channel_id, user: d.author.id, who: d.member?.nick || d.author.global_name || d.author.username, text: said_ || '/help', message: d.id, listening }); if (!out?.text) return;
   const r = await dc(ctx, a.token, `/channels/${d.channel_id}/messages`, { method: 'POST', body: dcSay({ content: out.text, message_reference: { message_id: d.id, fail_if_not_exists: false } }) }); if (!r.ok) ctx.log?.(`discord send: ${r.status} ${said(r)}`);
 }
 /* is there anything the open line is needed for? */
-export async function discordBusy(ctx) { const o = await ctx.repo.firstUserId(); return o != null && !!(await appOf(ctx, 'discord')) && (await ctx.repo.settingsLike(o, 'botmap:discord:')).length > 0; }
+export async function discordBusy(ctx) { const o = await ctx.repo.firstUserId(); return o != null && !!(await appOf(ctx, 'discord')); } // open as soon as there is a bot: strangers add it at any hour
 
 /* ================= Telegram ================= */
 async function tg(ctx, token, method, body = {}) {

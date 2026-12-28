@@ -51,7 +51,7 @@ function cfgFrom(env) {
     geminiKey: env.GEMINI_API_KEY || '', geminiPaid: env.ORBIT_GEMINI_PAID === '1', // set this once billing is on: Google then no longer learns from what is sent
     geminiModel: env.GEMINI_MODEL || '', geminiMainModel: env.GEMINI_MAIN_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
     cfAI: env.AI || null, log: console.log, // Cloudflare's own AI: takes over when the free Gemini questions are used up
-    telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '',
+    telegramToken: env.TELEGRAM_BOT_TOKEN || '', telegramOwner: env.TELEGRAM_OWNER_ID || '', telegramBase: env.TELEGRAM_BASE_URL || '', joinWait: env.JOIN_WAIT == null ? 4000 : Number(env.JOIN_WAIT),
     redditId: env.REDDIT_CLIENT_ID || '', redditSecret: env.REDDIT_CLIENT_SECRET || '', redditSkipPublic: true,
     ownSite: env.ORBIT_OWN_SITE === 'on', portfolioUrl: env.ORBIT_PORTFOLIO_URL || 'https://aicoworkerr.si', connectOpen: env.ORBIT_CONNECT_OPEN || '', socialWait: env.ORBIT_SOCIAL_WAIT ? Number(env.ORBIT_SOCIAL_WAIT) : undefined, museModel: env.MUSE_MODEL || '',
     pageDomain: env.ORBIT_PAGE_DOMAIN || 'aicoworkerr.si',

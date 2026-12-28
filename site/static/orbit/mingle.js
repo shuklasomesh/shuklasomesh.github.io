@@ -33,7 +33,7 @@ export function makeMingle(k) {
       <div class="row"><button class="btn accent">${s.topics.length ? 'Save' : 'Save and find conversations'}</button>${s.topics.length ? '<button class="btn line" type="button" id="mg-fx">Close</button>' : ''}</div></form>`;
   }
   function view() {
-    const head = (extra = '') => `<header class="room rm-mingle">${face}<div class="rm-t"><h2>Mingle</h2><p>Finds conversations worth joining and writes the comment. You say yes to each one.</p></div>${extra}</header>`;
+    const head = (extra = '') => `<header class="room rm-mingle">${face}<div class="rm-t"><h2>Conversations</h2><p>Mingle finds the ones worth joining and writes the comment. You say yes to each one.</p></div>${extra}</header>`;
     if (!k.remote()) return head() + '<p class="ms-none">Mingle needs an account. Sign in first.</p>'; if (!d) return head() + '<p class="ms-none">Opening…</p>';
     const one = `<form class="mg-one" id="mg-one"><label for="mg-u">Seen a post you want to comment on?</label><textarea id="mg-u" rows="2" maxlength="6000" placeholder="Paste its link or its words. LinkedIn, Instagram, anywhere."></textarea><button class="btn line">Write me three</button></form>`;
     if (!d.settings.topics.length) return head() + settings() + one;

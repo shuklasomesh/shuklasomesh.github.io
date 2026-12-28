@@ -48,8 +48,9 @@ export function makeChief(k, { face, plural, openVersion, inMarketing, toMarketi
   const grow = makeGrow(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
   const folk = makePeople(k, { plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
   const day = makeDay(k, { face, grow, plural: (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}` });
+  const FACE = { tasks: 'mkt', people: 'ping', grow: 'spark', wa: 'knot', lab: 'chief' };
   const TITLE = { chief: 'Chief', tasks: 'Whole jobs', people: 'Mails', grow: 'Daily post', lab: 'Ideas', wa: 'WhatsApp' };
-  const head = (v, p) => `<header class="room rm-chief"><div class="rm-t"><h2>${TITLE[v]}</h2><p>${p}</p></div>${['tasks', 'grow'].includes(v) ? `<div class="rm-k">${grow.talkBtn()}</div>` : ''}</header>`;
+  const head = (v, p) => `<header class="room rm-chief rm-v-${v}">${FACE[v] ? face(FACE[v]) : ''}<div class="rm-t"><h2>${TITLE[v]}</h2><p>${p}</p></div>${['tasks', 'grow'].includes(v) ? `<div class="rm-k">${grow.talkBtn()}</div>` : ''}</header>`;
 
   /* ---------- jobs ---------- */
   const rowOf = (r) => `<li><button class="job s-${r.state}" data-run="${r.id}"><span class="job-s">${r.state === 'done' && r.waiting ? plural(r.waiting, 'draft') + ' for you' : STATE[r.state]}</span><b>${esc(r.title)}</b><span class="job-n">${live(r) && r.now ? esc(r.now) : esc(ago(r.done_at || r.at))}</span></button></li>`;

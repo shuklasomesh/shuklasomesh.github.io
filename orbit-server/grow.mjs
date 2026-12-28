@@ -244,7 +244,7 @@ ${MANNERS}
 ${await picture(ctx, uid, dayOf(new Date()))}` }] },
     tools: [{ functionDeclarations: [{ name: 'carry_out', description: 'Starts work for the person', parameters: { type: 'OBJECT', required: ['what', 'words'], properties: { what: { type: 'STRING', enum: ['job', 'save', 'find', 'post'], description: 'job: research or making something. save: keep a thought, link or reminder. find: look in what they saved. post: something that happened becomes the post of today' }, words: { type: 'STRING', description: 'The task, note or question in full, in plain words' } } } }] }],
     realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 450 } }, inputAudioTranscription: {}, outputAudioTranscription: {} };
-  const r = await (cfg.fetchImpl || fetch)('https://generativelanguage.googleapis.com/v1beta/auth_tokens', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ uses: 1, expireTime: at(20 * 60e3), newSessionExpireTime: at(60e3), bidiGenerateContentSetup: setup }) });
+  const r = await (cfg.fetchImpl || fetch)('https://generativelanguage.googleapis.com/v1beta/auth_tokens', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ uses: 1, expireTime: at(29 * 60e3), newSessionExpireTime: at(9 * 60e3), bidiGenerateContentSetup: setup }) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.name) { ctx.log?.('open line: ' + (j.error?.message || r.status)); throw fail(502, 'The open line is busy.'); } return { pass: j.name, setup };
 }
 

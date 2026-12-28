@@ -56,7 +56,7 @@ export function makeRelay(k) {
       ${chats?.id === b.id ? (chats.list.length ? `<div class="rl-l">${chats.list.map((c) => `<details><summary><b>${esc(c.who)}</b> ${SAY[c.place]} <time>${esc(ago(c.at))}</time></summary>${c.turns.map((t) => `<p class="${t.me ? 'i' : 'm'}">${t.human ? '<small>You</small>' : ''}${esc(t.t)}</p>`).join('')}</details>`).join('')}<p class="sheet-note">Chats are deleted after 30 days.</p></div>` : '<p class="ms-none">Nobody has written yet.</p>') : ''}</section>`;
   }
   function view() {
-    const head = (x = '') => `<header class="room rm-mingle rm-relay">${face}<div class="rm-t"><h2>Relay</h2><p>Makes chat bots that answer people for you, and brings you what they could not answer.</p></div>${x}</header>`;
+    const head = (x = '') => `<header class="room rm-mingle rm-relay">${face}<div class="rm-t"><h2>Chat bots</h2><p>Relay makes chat bots that answer people for you, and brings you what they could not answer.</p></div>${x}</header>`;
     if (!k.remote()) return head() + '<p class="ms-none">Relay needs an account. Sign in first.</p>'; if (!d) return head() + '<p class="ms-none">Opening…</p>'; if (!bots().length) return head() + editor(null);
     const b = one(); if (form === 'new') return head() + editor(null); const more = bots().length < 10 ? '<div class="rm-a"><button class="btn small accent" id="rl-new">Make another bot</button></div>' : '';
     return `${head(more)}${d.asks.length ? `<section class="mg-s"><h3>${d.asks.length === 1 ? 'One person waits' : `${d.asks.length} people wait`} for you</h3><ul>${d.asks.slice(0, 12).map(askCard).join('')}</ul></section>` : ''}

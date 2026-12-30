@@ -14,12 +14,23 @@ textarea, input { width: 100%; box-sizing: border-box; font: inherit; padding: 1
 button, a.btn { font: inherit; font-weight: 600; display: inline-block; margin: 8px 8px 0 0; padding: 9px 18px; border-radius: 99px; border: 1px solid #8888; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
 button.main { background: #2456e6; border-color: #2456e6; color: #fff; }
 button:disabled { opacity: .5; }
+section { margin-top: 36px; }
+canvas { display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid #8884; margin-top: 12px; }
+#photo { width: 260px; border-radius: 50%; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pick button { margin: 0; }
+.pick button[aria-pressed=true] { border-color: #2456e6; box-shadow: 0 0 0 2px #2456e6; }
+input[type=range] { padding: 0; border: 0; }
+.fill { border: 1px solid #8888; border-radius: 16px; padding: 18px 20px; }
+.fill h2 { margin: 0 0 6px; }
+.tick { display: flex; gap: 10px; align-items: center; font-weight: 400; margin: 10px 0; }
+.tick input { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
 <p><a href="/orbit/">← aicoworkerr</a></p>
 <h1>Your LinkedIn and GitHub profile</h1>
-<p>Paste your resume or your profile as it is now. You get new words built only from that. Read them before you use them.</p>
+<p>Tell us about you once. You get the words, a cover image and a clean photo, and they are put into LinkedIn and GitHub for you. You read each one and press Save.</p>
 <label for="text">About you (leave empty to use the resume you saved)</label>
 <textarea id="text" rows="8"></textarea>
 <label for="want">What kind of work or job do you want?</label>
@@ -27,7 +38,44 @@ button:disabled { opacity: .5; }
 <button class="main" id="go">Write my profile</button>
 <p id="say" role="status"></p>
 <div id="out"></div>
+<section id="art" hidden>
+<h2>Cover image</h2>
+<p>This is the picture on top of your LinkedIn page. The left side stays empty for your photo.</p>
+<label for="b-line">Words on it</label><input id="b-line" maxlength="70">
+<label for="b-skills">Skills, separated by commas</label><input id="b-skills" maxlength="100">
+<div class="pick" id="b-looks" role="group" aria-label="Design"></div>
+<canvas id="banner" role="img" aria-label="Your cover image"></canvas>
+<button id="b-get">Download</button>
+</section>
+<section id="shot" hidden>
+<h2>Profile photo</h2>
+<p>Choose a photo of yourself. Your face stays as it is; the background and the light change. The photo stays on your device.</p>
+<label for="p-file">Your photo</label><input type="file" id="p-file" accept="image/jpeg,image/png,image/webp">
+<p id="p-say" role="status"></p>
+<div id="p-tools" hidden>
+<canvas id="photo" role="img" aria-label="Your profile photo"></canvas>
+<div class="pick" id="p-back" role="group" aria-label="Background"></div>
+<label for="p-zoom">Size</label><input type="range" id="p-zoom" min="1" max="3" step="0.02" value="1.2">
+<label for="p-x">Left and right</label><input type="range" id="p-x" min="0" max="1" step="0.01" value="0.5">
+<label for="p-y">Up and down</label><input type="range" id="p-y" min="0" max="1" step="0.01" value="0.2">
+<label for="p-light">Light</label><input type="range" id="p-light" min="0.8" max="1.4" step="0.01" value="1.05">
+<button id="p-get">Download</button>
+</div>
+</section>
+<section id="put" class="fill" hidden>
+<h2>Put it into my profiles</h2>
+<p>A new tab opens LinkedIn and GitHub one after the other, with everything filled in. Nothing is saved until you press Save there.</p>
+<div id="f-list"></div>
+<button class="main" id="f-go">Fill in my profiles</button>
+<div id="f-get" hidden>
+<p>This needs our small helper in Chrome or Edge on a computer. Once:</p>
+<ol><li><a href="/aicoworkerr-helper.zip" download>Download the helper</a> and unpack the file.</li><li>Type <code>chrome://extensions</code> in the address bar and switch on Developer mode, top right.</li><li>Press Load unpacked and choose the unpacked folder. Then reload this page.</li></ol>
+<p>LinkedIn does not like helpers that work by themselves. This one only fills in a form you asked for, and you press Save.</p>
+</div>
+<p id="f-say" role="status"></p>
+</section>
 <script type="module">
+import { LOOKS, drawBanner, drawPhoto, openPhoto } from '/orbit/profile-art.js';
 const token = localStorage.getItem('desk.token');
 if (!token) location.replace('/orbit/');
 let base = JSON.parse(localStorage.getItem('desk.cfg') || '{}').api;
@@ -63,10 +111,50 @@ const show = (o, github) => {
 };
 $('#go').onclick = async () => {
   $('#go').disabled = true; $('#say').textContent = 'Writing, this takes up to a minute…';
-  try { const [o, me] = await Promise.all([api('/api/profile-kit', { text: $('#text').value, want: $('#want').value }), api('/api/profile-kit')]); $('#say').textContent = ''; show(o, me.github); }
+  try { const [o, me] = await Promise.all([api('/api/profile-kit', { text: $('#text').value, want: $('#want').value }), api('/api/profile-kit')]); $('#say').textContent = ''; show(o, me.github); ready(o); }
   catch (e) { $('#say').textContent = e.message; }
   $('#go').disabled = false;
 };
+
+/* ---- cover image ---- */
+let look = LOOKS[0], shot = null, back = 'keep';
+const paint = () => drawBanner($('#banner'), look, $('#b-line').value || $('#p-headline')?.value || '', $('#b-skills').value);
+const choose = (box, list, on, pick) => box.replaceChildren(...list.map(([name, value]) => { const b = make('button', { textContent: name, type: 'button' }); b.setAttribute('aria-pressed', value === on); b.onclick = () => { for (const x of box.children) x.setAttribute('aria-pressed', x === b); pick(value); }; return b; }));
+choose($('#b-looks'), LOOKS.map((l) => [l.name, l]), look, (l) => { look = l; paint(); });
+$('#b-line').oninput = $('#b-skills').oninput = paint;
+const save = (canvas, name) => make('a', { href: canvas.toDataURL('image/png'), download: name }).click();
+$('#b-get').onclick = () => save($('#banner'), 'linkedin-cover.png');
+
+/* ---- photo ---- */
+const BACKS = [['As it is', 'keep'], ['Blurred', 'blur'], ['White', ['#FFFFFF', '#E9ECF2']], ['Blue', ['#A9C4F5', '#5F86CF']], ['Grey', ['#C9CDD6', '#8A909E']], ['Green', ['#BFDCCB', '#6FA489']]];
+const frame = () => shot && drawPhoto($('#photo'), shot, { back, zoom: +$('#p-zoom').value, x: +$('#p-x').value, y: +$('#p-y').value, light: +$('#p-light').value });
+for (const id of ['zoom', 'x', 'y', 'light']) $('#p-' + id).oninput = frame;
+$('#p-file').onchange = async () => {
+  const f = $('#p-file').files[0]; if (!f) return; $('#p-say').textContent = 'Looking at your photo…';
+  try {
+    shot = await openPhoto(f); for (const k of ['zoom', 'x', 'y']) $('#p-' + k).value = shot.start[k]; back = shot.person ? BACKS[2][1] : 'keep'; choose($('#p-back'), shot.person ? BACKS : BACKS.slice(0, 1), back, (b) => { back = b; frame(); });
+    $('#p-say').textContent = shot.person ? '' : 'The background could not be separated here, so it stays.'; $('#p-tools').hidden = false; frame(); list();
+  } catch (e) { $('#p-say').textContent = e.message || 'This picture could not be opened.'; }
+};
+$('#p-get').onclick = () => save($('#photo'), 'profile-photo.png');
+
+/* ---- into LinkedIn and GitHub, through the helper ---- */
+let helper = false; const off = new Set();
+const FILL = [['headline', 'LinkedIn headline', () => $('#p-headline')?.value.trim()], ['about', 'LinkedIn About', () => $('#p-about')?.value.trim()], ['banner', 'LinkedIn cover image', () => $('#banner').toDataURL('image/png')], ['photo', 'LinkedIn photo', () => shot && $('#photo').toDataURL('image/jpeg', 0.92)], ['bio', 'GitHub bio', () => $('#p-bio')?.value.trim()]];
+const list = () => $('#f-list').replaceChildren(...FILL.filter(([, , v]) => v()).map(([k, name]) => { const box = make('input', { type: 'checkbox', checked: !off.has(k) }); box.onchange = () => (box.checked ? off.delete(k) : off.add(k)); const l = make('label', { className: 'tick' }); l.append(box, name); return l; }));
+addEventListener('message', (e) => {
+  if (e.source !== window || e.origin !== location.origin || e.data?.from !== 'acw-helper') return;
+  if (e.data.type === 'here') { helper = true; $('#f-get').hidden = true; }
+  if (e.data.type === 'started') $('#f-say').textContent = e.data.error || 'Go on in the new tab.';
+});
+postMessage({ to: 'acw-helper', type: 'hello' }, location.origin);
+$('#f-go').onclick = () => {
+  if (!helper) { $('#f-get').hidden = false; return; }
+  const steps = FILL.filter(([k]) => !off.has(k)).map(([kind, , v]) => ({ kind, value: v() })).filter((s) => s.value);
+  if (!steps.length) { $('#f-say').textContent = 'Tick at least one.'; return; }
+  postMessage({ to: 'acw-helper', type: 'fill', steps }, location.origin);
+};
+const ready = (o) => { $('#b-line').value = o.banner || ''; $('#b-skills').value = o.skills || ''; for (const id of ['#art', '#shot', '#put']) $(id).hidden = false; paint(); list(); };
 </script>
 </body>
 </html>

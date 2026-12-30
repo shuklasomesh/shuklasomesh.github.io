@@ -39,6 +39,7 @@ import { relayDoor } from './relay-places.mjs';
 import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { profileRoute } from './profile-kit.mjs';
+import { marketOpenRoute, marketRoute } from './market.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
@@ -263,6 +264,8 @@ export function createOrbit(opts = {}) {
       const mc = await mcpRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all) }); if (mc) return mc.body === undefined ? (res.writeHead(mc.status), res.end()) : send(res, mc.status, mc.body); // another AI asks
       const so = await siteOpenRoute(agent, { p, M, json: () => readJson(req, 4 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all) }); // or have a website looked at
       if (so) return send(res, so.status, so.body);
+      const mo = await marketOpenRoute(agent, { p, M }); // the marketplace is open to everybody
+      if (mo) return send(res, mo.status, mo.body);
 
       const uid = readToken(req);
       if (!uid) return fail(res, 401, 'sign in first');
@@ -283,6 +286,8 @@ export function createOrbit(opts = {}) {
       if (pn) return send(res, pn.status, pn.body);
       const pk = await profileRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
       if (pk) return send(res, pk.status, pk.body);
+      const mk = await marketRoute(own, { p, M, uid, json: () => readJson(req, 32 * 1024) });
+      if (mk) return send(res, mk.status, mk.body);
       const pt = await patchRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (pt) return send(res, pt.status, pt.body);
       const st = await siteRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });

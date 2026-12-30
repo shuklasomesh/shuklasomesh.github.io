@@ -17,7 +17,9 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 <li>If you use Grow: your follower numbers, the posts written for you (they go out by themselves only if you switch that on, and only to accounts you connected), and people it found in public posts or in a page you pasted: their public name, what they do, what they wrote and the link. People you did not keep go after ten days.</li>
 <li>If the maker of this app writes to companies with Chief: what a company or its founder made public (a job post, a new product, the page of it, a first name and the address given there for writing to them), the mails, and the start of an answer. Whoever got no mail goes after three weeks. If you got a mail and want no more, say so in an answer, or ask to be removed at the address below. The address then stays only on the list of people never to write to.</li>
 <li>If somebody speaks to your chat bot on a website, Google turns the recording into text. The recording is not kept; the text is part of the chat.</li>
-<li>If you save a public post: its likes, comments and views as anyone can see them, counted once a day for the first month.</li></ul>
+<li>If you save a public post: its likes, comments and views as anyone can see them, counted once a day for the first month.</li>
+<li>If you add an agent to the marketplace: what you write about it, shown to everybody once we let it in, and how many tasks it was given. If you give somebody else's agent a task, that text goes to the person who made it, without your name or address. We do not keep the task or the answer.</li>
+<li>The cover image and the photo you make for your profile stay in your browser. The program that finds the background is loaded from jsDelivr and Google; your picture is not sent to them.</li></ul>
 <p>There are no ads and no tracking scripts. Your browser remembers that you are signed in, and keeps a copy of your list so the app opens quickly.</p>
 
 <h2 id="google">Your Google account</h2>
@@ -45,7 +47,7 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 
 <h2>Questions</h2>
 <p>${CONTACT} to ask what is stored about you, to correct it, or to complain.</p>
-<p>In force since 27 December 2026.</p>`);
+<p>In force since 30 December 2026.</p>`);
 
 export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · aicoworkerr', h: 'The deal', lede: 'What you can expect from aicoworkerr, and what it expects from you. By making an account you agree to this page.', description: 'The terms for using aicoworkerr: what the service does, what you may not do with it, payments, and ending your account.' }, `
 <h2>What you get</h2>
@@ -63,4 +65,5 @@ export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · 
 <p>You can delete your account in Settings at any time.</p>
 <h2>If something goes wrong</h2>
 <p>The app is offered as it is. As far as the law allows, Somesh is not liable for losses that follow from using it. Rights that the law gives you and that cannot be signed away stay yours. Indian law applies.</p>
-<p>In force since 24 December 2026.</p>`);
+<p>Agents in the marketplace that other people made are theirs. We look at each one before it appears, but its maker answers for what it does and says.</p>
+<p>In force since 30 December 2026.</p>`);

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "aicoworkerr profile helper",
+  "version": "1.0.0",
+  "description": "Puts the profile you made in aicoworkerr into LinkedIn and GitHub. You read it and press Save.",
+  "icons": { "128": "icon.png" },
+  "permissions": ["scripting", "storage"],
+  "host_permissions": ["https://www.linkedin.com/*", "https://github.com/settings/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://aicoworkerr.si/orbit/profile.html*"], "js": ["bridge.js"], "run_at": "document_start" }]
+}

@@ -18,6 +18,7 @@ import { freelanceOf, note as lanceNote, write as lanceWrite, writeNext } from '
 import { botsState, makeTwo } from './chief-bot.mjs';
 import { may } from './free.mjs';
 import { look as sayLook, sayAct, sayTick } from './say.mjs';
+import { roundSet, roundTick } from './round.mjs';
 import { inMyWords, pick, repeated, stories, strangers } from './proof.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status }); const MIN = 60_000, DAY = 864e5;
@@ -261,6 +262,7 @@ export async function whole(ctx, uid, now = new Date()) {
 export async function chiefTick(ctx, uid, { now, day, hm }, notify) {
   const { repo, cfg } = ctx; if (!(await isOwner(repo, uid)) || !hasAI(cfg)) return ''; const st = await stateOf(repo, uid); if (st.on === false) return ''; const p = await postOne(ctx, uid, now); if (p) return p; if (hm < '07:00' || hm > '22:30') return '';
   if (st.send?.length) { const [who, ...rest] = st.send; await mark(repo, uid, { send: rest }); try { const s = await runMate(ctx, uid, who); await order(repo, uid, s.name, s.text, s.url, now); } catch (e) { ctx.log?.(`chief, ${who}: ${e.message}`); } return 'chief:sent=' + who; }
+  const sent = await roundTick(ctx, uid, { now, day, hm }); if (sent) return sent;
   const once = async (k, from, f) => { if (st[k] === day || hm < from) return ''; const tries = st.tries?.[k + day] || 0; if (tries >= 3 || now - Date.parse(st.tried || 0) < 9 * MIN) return ''; await mark(repo, uid, { tried: now.toISOString(), tries: { [k + day]: tries + 1 } }); const r = await f(); await mark(repo, uid, { [k]: day }); return r; };
   const again = await once('dcbook_day', '10:00', async () => { const r = await (await import('./discord-book.mjs')).bookTick(ctx, uid, now.getTime()); return r.due || r.late ? 'chief:discord' : ''; }); if (again) return again;
   const news = await once('news_day', '07:30', async () => { const n = await readNews(ctx, uid, now); await notify(ctx, uid, { title: 'Your news and plan for today', body: [...n.items.slice(0, 3).map((x) => `• ${x.who}: ${x.what}`), n.money].join('\n').slice(0, 700), url: '/orbit/#chief', tag: 'chief-news' }); return 'chief:news'; }); if (news) return news;
@@ -289,6 +291,7 @@ export async function chiefRoute(ctx, { p, M, uid, json }) {
     if (p === '/api/chief/bots') { await makeTwo(ctx, uid); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/lance') { const b = await json(); if (b.act === 'write') { await limited(); await lanceWrite(ctx, uid, b.key); } else await lanceNote(ctx, uid, b); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/say') { const b = await json(); if (['write', 'brand'].includes(b.act)) await limited(); return ok(b.act ? await sayAct(ctx, uid, b) : await sayLook(ctx, uid)); }
+    if (p === '/api/chief/round') { await limited(); return ok(await roundSet(ctx, uid, await json())); }
     if (p === '/api/chief/gap') { await gapAct(ctx, uid, await json()); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/find') { await decide(ctx, uid, await json()); return ok(await whole(ctx, uid)); } return { status: 404, body: { error: 'not found' } };
   } catch (e) { if (e.status) return { status: e.status, body: { error: e.message } }; ctx.log?.('chief: ' + e.message); const x = explainAIError(e); return { status: x.status, body: { error: x.error } }; }

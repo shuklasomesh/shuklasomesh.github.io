@@ -20,6 +20,7 @@ import { relayRoute } from './relay.mjs';
 import { relayDoor } from './relay-places.mjs';
 import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
+import { profileRoute } from './profile-kit.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
@@ -340,6 +341,8 @@ export default {
       if (rl) return send(rl.status, rl.body);
       const pn = await pennyRoute(agent, { p, M, uid, json: () => readJson(req, 1024 * 1024) }); // a year of chat is long, and Hindi letters take three bytes each
       if (pn) return send(pn.status, pn.body);
+      const pk = await profileRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (pk) return send(pk.status, pk.body);
       const pt = await patchRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (pt) return send(pt.status, pt.body);
       const st = await siteRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });

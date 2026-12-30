@@ -54,6 +54,11 @@ async function openPull(ctx, uid, c) {
   const pr = await gh(ctx, uid, `${R}/pulls`, { method: 'POST', body: { title: c.title, body: c.body, head: branch, base: c.base } }); c.pr = { repo: c.repo, number: pr.number, sha: commit.sha, url: pr.html_url, title: c.title, at: new Date().toISOString() }; return `Pull request opened: ${pr.html_url}`;
 }
 
+/* one file, put up as a pull request the person merges themself */
+export async function githubFile(ctx, uid, { repo, path, content, title }) {
+  const c = await prepare(ctx, uid, { repo, title, files: [{ path, content }] }); await openPull(ctx, uid, c); return c.pr.url;
+}
+
 /* ---------------- a website, looked at from outside ---------------- */
 async function siteCheck(ctx, raw) {
   const o = { fetchImpl: ctx.cfg.fetchImpl || fetch, allowPrivate: ctx.cfg.allowPrivateFetch, resolveHost: ctx.cfg.resolveHost }; const t0 = Date.now(); let r; try { r = await safeFetch(raw, o); } catch (e) { return `The site did not open: ${line(e.message, 160)}`; } const took = Date.now() - t0, html = r.text(), h = (k) => r.headers.get(k) || ''; const root = new URL(r.url).origin;

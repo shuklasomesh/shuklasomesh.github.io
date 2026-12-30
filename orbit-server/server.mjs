@@ -38,6 +38,7 @@ import { relayRoute } from './relay.mjs';
 import { relayDoor } from './relay-places.mjs';
 import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
+import { profileRoute } from './profile-kit.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
@@ -280,6 +281,8 @@ export function createOrbit(opts = {}) {
       if (rl) return send(res, rl.status, rl.body);
       const pn = await pennyRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 1024 * 1024) });
       if (pn) return send(res, pn.status, pn.body);
+      const pk = await profileRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
+      if (pk) return send(res, pk.status, pk.body);
       const pt = await patchRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (pt) return send(res, pt.status, pt.body);
       const st = await siteRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Profile · aicoworkerr</title>
+<link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; }
+body { font: 16px/1.5 system-ui, "Noto Sans Devanagari", sans-serif; max-width: 680px; margin: 0 auto; padding: 24px 16px 60px; }
+label { display: block; margin: 16px 0 6px; font-weight: 600; }
+textarea, input { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid #8888; border-radius: 10px; background: transparent; color: inherit; }
+button, a.btn { font: inherit; font-weight: 600; display: inline-block; margin: 8px 8px 0 0; padding: 9px 18px; border-radius: 99px; border: 1px solid #8888; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
+button.main { background: #2456e6; border-color: #2456e6; color: #fff; }
+button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<p><a href="/orbit/">← aicoworkerr</a></p>
+<h1>Your LinkedIn and GitHub profile</h1>
+<p>Paste your resume or your profile as it is now. You get new words built only from that. Read them before you use them.</p>
+<label for="text">About you (leave empty to use the resume you saved)</label>
+<textarea id="text" rows="8"></textarea>
+<label for="want">What kind of work or job do you want?</label>
+<input id="want">
+<button class="main" id="go">Write my profile</button>
+<p id="say" role="status"></p>
+<div id="out"></div>
+<script type="module">
+const token = localStorage.getItem('desk.token');
+if (!token) location.replace('/orbit/');
+let base = JSON.parse(localStorage.getItem('desk.cfg') || '{}').api;
+if (typeof base !== 'string') base = (await (await fetch('/orbit/config.json')).json()).api || '';
+const $ = (s) => document.querySelector(s);
+const api = async (path, body) => {
+  const r = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'The server said ' + r.status);
+  return j;
+};
+const PARTS = [['headline', 'LinkedIn headline', 'https://www.linkedin.com/in/me/'], ['about', 'LinkedIn About', 'https://www.linkedin.com/in/me/'], ['experience', 'LinkedIn Experience', 'https://www.linkedin.com/in/me/'], ['bio', 'GitHub bio', 'https://github.com/settings/profile'], ['readme', 'GitHub profile README', '']];
+const make = (tag, props) => Object.assign(document.createElement(tag), props);
+const show = (o, github) => {
+  $('#out').replaceChildren(...PARTS.map(([key, name, link]) => {
+    const box = make('div', {}), area = make('textarea', { id: 'p-' + key, value: o[key], rows: key === 'headline' || key === 'bio' ? 2 : 9 });
+    const copy = make('button', { textContent: 'Copy' });
+    copy.onclick = async () => { await navigator.clipboard.writeText(area.value); copy.textContent = 'Copied'; };
+    box.append(make('label', { htmlFor: area.id, textContent: name }), area, copy);
+    if (link) box.append(make('a', { className: 'btn', href: link, target: '_blank', rel: 'noopener', textContent: 'Open the page' }));
+    if (key === 'readme') {
+      const send = make('button', { textContent: github ? `Send to GitHub (${github})` : 'Connect GitHub first' });
+      send.onclick = async () => {
+        if (!github) return location.assign('/orbit/');
+        send.disabled = true;
+        try { const { url } = await api('/api/profile-kit/readme', { readme: area.value }); send.replaceWith(make('a', { className: 'btn', href: url, target: '_blank', rel: 'noopener', textContent: 'Open the change and merge it' })); }
+        catch (e) { send.disabled = false; $('#say').textContent = `${e.message} You need a public repository named ${github}/${github} with a README, shared with aicoworkerr.`; send.after($('#say')); }
+      };
+      box.append(send);
+    }
+    return box;
+  }));
+};
+$('#go').onclick = async () => {
+  $('#go').disabled = true; $('#say').textContent = 'Writing, this takes up to a minute…';
+  try { const [o, me] = await Promise.all([api('/api/profile-kit', { text: $('#text').value, want: $('#want').value }), api('/api/profile-kit')]); $('#say').textContent = ''; show(o, me.github); }
+  catch (e) { $('#say').textContent = e.message; }
+  $('#go').disabled = false;
+};
+</script>
+</body>
+</html>

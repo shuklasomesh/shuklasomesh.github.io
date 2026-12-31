@@ -58,6 +58,7 @@ import { studioRoute } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
 import { jobsRoute } from './jobs.mjs';
 import { crewRoute, hireRoute } from './crew.mjs';
+import { helloRoute, helloOwn } from './hello.mjs';
 import { builderRoute, serveVersion, VERSION_HEADERS } from './builder.mjs';
 import { workRoute, workTurn } from './work.mjs';
 import { labRoute } from './lab.mjs';
@@ -275,6 +276,7 @@ export function createOrbit(opts = {}) {
       }
 
       /* anyone may draft a coworker, or ask for one to be built, before making an account */
+      const hi = await helloRoute(agent, { p, M, limit: (b, n, ms) => limited(req, b, n, ms), notify }); if (hi) return (res.writeHead(204), res.end());
       const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all), notify });
       if (hr) return send(res, hr.status, hr.body);
       const mc = await mcpRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => limited(req, b, n, ms, all) }); if (mc) return mc.body === undefined ? (res.writeHead(mc.status), res.end()) : send(res, mc.status, mc.body); // another AI asks
@@ -335,7 +337,7 @@ export function createOrbit(opts = {}) {
       const cr = await crewRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (cr) return send(res, cr.status, cr.body);
       const wctx = { ...own, aiLimited: () => aiLimited() };
-      const wr = (await growRoute(wctx, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await mailroomRoute(wctx, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await chiefRoute(wctx, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await workRoute(wctx, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(wctx, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
+      const wr = (await growRoute(wctx, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await helloOwn(wctx, { p, M, uid, json: () => readJson(req, 4 * 1024) })) || (await mailroomRoute(wctx, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await chiefRoute(wctx, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await workRoute(wctx, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(wctx, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(wctx, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
       if (wr) return send(res, wr.status, wr.body);
       const ar = await agentRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(res, ar.status, ar.body);

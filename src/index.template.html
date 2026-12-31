@@ -2015,7 +2015,7 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
 
 <footer class="foot">
   <div class="wrap">
-    <span>© 2026 Somesh Shukla</span>
+    <span>© 2027 Somesh Shukla</span>
     <span>Indore · <span data-clock>IST</span></span>
     <span>Hand-built: HTML, CSS and a little JavaScript</span>
     <span class="flinks"><a href="/somesh/llms.txt">llms.txt</a> · <a href="/rss.xml">RSS</a> · <a href="/sitemap.xml">Sitemap</a></span>
@@ -2271,7 +2271,7 @@ ResponseEntity&lt;Void&gt; onEvent(@RequestHeader("X-Razorpay-Signature") String
 
   /* ================= progress, nav, spotlight, magnetic ================= */
   const bar = $('.progress'); const cases = $$('.case');
-  const navLinks = $$('.nav a'); const sections = navLinks.map(a => $(a.getAttribute('href')));
+  const navLinks = $$('.nav a[href^="#"]'); const sections = navLinks.map(a => $(a.getAttribute('href')));
   function navState() {
     let cur = -1; sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top < innerHeight * 0.4) cur = i; });
     navLinks.forEach((a, i) => a.setAttribute('aria-current', i === cur ? 'true' : 'false'));
@@ -2886,8 +2886,8 @@ review: every Monday, one change per week` }
 
   // giant name: letters swell toward the pointer, and ripple when nobody is touching
   const wm = $('#wm');
-  if (wm) {
-    wm.innerHTML = [...wm.dataset.text].map(ch => ch === ' ' ? '<span class="wl sp"></span>' : '<span class="wl">' + ch + '</span>').join('');
+  if (wm && wm.parentElement) {
+    wm.innerHTML = [...(wm.dataset.text || '')].map(ch => ch === ' ' ? '<span class="wl sp"></span>' : '<span class="wl">' + ch + '</span>').join('');
     const ls = $$('.wl', wm); const cur = ls.map(() => 0.55); let mx = null, wmVisible = false;
     ls.forEach(l => l.style.setProperty('--p', '.6'));
     if (!reduce) {

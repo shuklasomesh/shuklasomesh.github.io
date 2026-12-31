@@ -1,10 +1,12 @@
-// The portfolio's first page (/somesh/, also somesh.aicoworkerr.si). One thought: from the first line of code to the first customer.
+// The portfolio: /somesh/ (also somesh.aicoworkerr.si) says who he is, what is on his desk and how he works (src/desk.mjs);
+// /somesh/services/ is what he can take over for somebody. Both are made here, from one frame.
 // It keeps the original page's design (paper, serif headings, one ink underline, live frames, the assistant). The original is src/index.template.html:
 // all of it stays at /somesh/details/, and this page takes its frame, hero, live sites, job match, profiles and contact, and puts the interactive parts between them.
 // Every claim must stand in site/facts.json or be visible at its link. The lunch box shop on the stage is an example and says so. No praise, no photo.
 import { esc } from './markdown.mjs';
 import { FIT } from './fit-pages.mjs';
 import { CSS, JS } from './somesh-look.mjs';
+import { hero, middle, working, DESK_CSS, DESK_JS } from './desk.mjs';
 
 const x = ' target="_blank" rel="noopener"'; const ext = (u) => (/^https?:/.test(u) ? x : '');
 const link = ([t, u], c = 'lk') => `<a class="${c}" href="${esc(u)}"${ext(u)}>${esc(t)}</a>`;
@@ -91,14 +93,14 @@ const JOBS = ['Answer price enquiries from my price list', 'Call back people who
 const TOPIC = { ai: 'AI agents', backend: 'Backend', product: 'Getting found' };
 
 
-const head = (id, t, p) => `<div class="sec-head"><h2 id="${id}">${t}</h2><p>${p}</p></div>`;
+const head = (id, t, p) => `<div class="sec-head"><h2 id="${id}">${t}</h2>${p ? `<p>${p}</p>` : ''}</div>`;
 const tabs = (k, label, names, panels, on = 0, extra = '') => `<div class="p-tabs ${k}" data-tabs><div class="p-tl" role="tablist" aria-label="${label}">${names.map((n, i) => `<button type="button" role="tab" id="${k}t${i}" aria-controls="${k}p${i}" aria-selected="${i === on}" style="--i:${i}">${esc(n)}</button>`).join('')}${extra}</div><div class="p-tp">${names.map((n, i) => `<div role="tabpanel" id="${k}p${i}" aria-labelledby="${k}t${i}"><h3 class="nojs">${esc(n)}</h3>${panels[i]}</div>`).join('')}${k === 'loopy' ? '<button type="button" class="btn btn-ghost" data-next>Next step</button>' : ''}</div></div>`;
 const sec = (id, h, inner, hue = '') => `<section class="section so" id="${id}" aria-labelledby="h-${id}"${hue ? ` style="--accent:var(--lens-${hue});--accent-soft:var(--lens-${hue}-soft)"` : ''}><div class="wrap">${h}${inner}</div></section>`;
 
 function parts(cfg, posts, asked) {
   const write = (s, b) => `mailto:${cfg.email}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b)}`;
   return {
-    top: sec('stage-s', head('h-stage-s', 'Watch a product grow up', 'Six steps from an idea to the first order. Move the slider, and press what can be pressed.'), stage),
+    top: sec('stage-s', head('h-stage-s', 'Watch a product grow up', ''), stage),
     three: sec('build', head('h-build', 'I build the whole product', 'Not a demo with a chat box. Pick a layer to see what I have already put into use.'), tabs('layers', 'Layers of a product', LAYERS.map((l) => l[0]), LAYERS.map(([, a, b, ...l]) => `<p class="big">${esc(a)}</p><p>${esc(b)}</p><p class="lks">${l.map((q) => link(q)).join('')}</p>`), 4), 'backend')
       + sec('power', head('h-power', 'I power up the one you have', 'I look at how your product and your team really work, find where the time goes, and put AI only where it helps. What do you run?'), tabs('pick', 'Kind of business', SPOTS.map((l) => l[0]), SPOTS.map(([, a, b, c]) => `<dl><div><dt>Automate it</dt><dd>${esc(a)}</dd></div><div><dt>Give it to an agent</dt><dd>${esc(b)}</dd></div><div><dt>Keep it with a person</dt><dd>${esc(c)}</dd></div></dl>`))
         + `<form class="p-look" action="/check/"><label for="so-u">Or start with your website. A free check says what keeps visitors out.</label><div><input id="so-u" name="u" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="url" placeholder="yourwebsite.com" maxlength="300" required><button class="btn btn-primary">Check my website</button></div></form>`, 'ai')
@@ -112,9 +114,9 @@ function parts(cfg, posts, asked) {
         `<div class="p-agg"><form class="p-mk" action="/build/"><label for="so-j">What should it do?</label><textarea id="so-j" maxlength="1500" rows="4" required placeholder="We get 60 enquiries a day on WhatsApp and answer each one by hand"></textarea><div class="p-ch">${JOBS.map((j) => `<button type="button" data-job="${esc(j)}">${esc(j)}</button>`).join('')}</div><button class="btn btn-primary">Plan my agent</button></form>
 <div class="p-vo" id="voice"><h3>Voice agents</h3><p>An agent can also speak. Ask this page something and listen. It answers only from what I wrote down, and says so when it does not know.</p><div class="p-wave" id="vo-wave" aria-hidden="true">${'<i></i>'.repeat(28)}</div><p class="heard" id="vo-out" aria-live="polite">Pick a question.</p><div class="p-ch" id="vo-q">${asked.slice(0, 5).map((q, i) => `<button type="button" data-q="${i}">${esc(q.q)}</button>`).join('')}</div><div class="p-go"><button type="button" class="btn btn-primary" id="vo-mic" hidden>Ask with your voice</button><button type="button" class="btn btn-ghost" id="vo-stop" hidden>Stop</button></div><p class="sm">The voice is your browser's own, and if you speak, your browser's maker may turn it into text on its servers. On customer websites this already works with your notes: <a href="/blog/website-chat-customers-can-talk-to/">how it works</a>. Agents that answer the phone are what I am building next.</p></div></div>
 <script type="application/json" id="so-qa">${JSON.stringify(asked.map((q) => [q.q, q.a])).replace(/</g, '\\u003c')}</script>`, 'ai'),
-    writing: sec('writing', head('h-writing', 'What I learned, written down', 'Real problems from real projects, and how they ended.'), `<div class="p-ch" id="wr-f" role="group" aria-label="Choose a topic"><button type="button" aria-pressed="true" data-f="">All ${posts.length}</button>${Object.entries(TOPIC).filter(([k]) => posts.some((p) => p.series === k)).map(([k, n]) => `<button type="button" aria-pressed="false" data-f="${k}">${n}</button>`).join('')}</div>
-<ol class="p-wr" id="wr">${posts.map((p, i) => `<li data-s="${p.series}"${i > 6 ? ' class="late"' : ''}><a href="/blog/${p.slug}/"><h3>${esc(p.title)}</h3><p>${esc(p.description)}</p><span>${esc(TOPIC[p.series] || '')}, ${p.minutes} min</span></a></li>`).join('')}</ol><p class="p-go"><button type="button" class="btn btn-ghost" id="wr-all" hidden>Show all ${posts.length} articles</button></p>`)
-      + sec('about', head('h-about', 'Where I work', 'I finished my degree in 2026, so I am early in my career. That is why this page is full of things you can open.'), `<ol class="p-pa">${PATH.map(([w, t, d]) => `<li><span>${esc(w)}</span><div><h3>${esc(t)}</h3><p>${esc(d)}</p></div></li>`).join('')}</ol><p class="lks">${link(['My resume (PDF)', '/resume/Somesh-Shukla-Resume.pdf'])}${link(['Every project and skill', '/somesh/details/'])}</p>
+    writing: sec('writing', head('h-writing', 'Written down', ''), `<div class="p-ch" id="wr-f" role="group" aria-label="Choose a topic"><button type="button" aria-pressed="true" data-f="">All ${posts.length}</button>${Object.entries(TOPIC).filter(([k]) => posts.some((p) => p.series === k)).map(([k, n]) => `<button type="button" aria-pressed="false" data-f="${k}">${n}</button>`).join('')}</div>
+<ol class="p-wr" id="wr">${posts.map((p, i) => `<li data-s="${p.series}"${i > 5 ? ' class="late"' : ''}><a href="/blog/${p.slug}/"><h3>${esc(p.title)}</h3><p>${esc(p.description)}</p><span>${esc(TOPIC[p.series] || '')}, ${p.minutes} min</span></a></li>`).join('')}</ol><p class="p-go"><button type="button" class="btn btn-ghost" id="wr-all" hidden>Show all ${posts.length} articles</button></p>`)
+      + sec('about', head('h-about', 'Where I work', ''), `<ol class="p-pa">${PATH.map(([w, t, d]) => `<li><span>${esc(w)}</span><div><h3>${esc(t)}</h3><p>${esc(d)}</p></div></li>`).join('')}</ol><p class="lks">${link(['My resume (PDF)', '/resume/Somesh-Shukla-Resume.pdf'])}${link(['Every project and skill', '/somesh/details/'])}</p>
 <p class="p-fit">Hiring? See what I can show as a ${FIT.map((f, i) => `${i ? (i === FIT.length - 1 ? ' or ' : ', ') : ''}<a href="/fit/${f.slug}/">${esc(/^(GTM|AI)/.test(f.name) ? f.name : f.name.toLowerCase())}</a>`).join('')}.</p>`),
   };
 }
@@ -124,45 +126,43 @@ const LENS = { backend: ['Build it', 'Build it, at a glance', 'I build whole AI 
   product: ['Get it sold', 'Get it sold, at a glance', 'A finished product is half the work. I run SEO, the launch plan and the search for the first customers as one loop, and I run it for my own products first.', [['Found', 'SEO, and pages AI assistants can quote'], ['Asked', 'People who describe the problem today'], ['Won', 'A demo to try, a price in writing'], ['Proof', 'ShikshaSync, in daily use at a government school']]] };
 
 /* `full` is the finished original page. A piece that is not found stops the build, so the two can never drift apart unseen */
-export function someshPage(cfg, full, { posts = [], asked = [] } = {}) {
-  let h = full; const P = parts(cfg, posts, asked);
+const ONLY = { first: ['stage', 'tabs', 'writing'], services: ['tabs', 'teamvow', 'agent job', 'voice'] };
+export function someshPage(cfg, full, { posts = [], asked = [], root = '.', page = 'first' } = {}) {
+  let h = full; const first = page === 'first', path = first ? '/somesh/' : '/somesh/services/'; const P = parts(cfg, posts, asked);
   const sub = (re, to) => { if (!re.test(h)) throw new Error('portfolio: not found in the original page: ' + String(re).slice(0, 90)); h = h.replace(re, () => to); };
   const cut = (id, to = '') => sub(new RegExp(`<section class="[^"]*" id="${id}"[\\s\\S]*?</section>`), to);
   for (const id of ['roles', 'agents', 'notes', 'coworkers', 'menu', 'build', 'stack', 'hire', 'questions', 'about']) cut(id);
-  cut('work', P.after); cut('blog', P.writing); sub(/<div class="marquee"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/, '');
-  sub(/<section class="proof"/, P.top + P.three + '<section class="proof"');
-  // the hero says the one thought, and the three buttons are its three parts
-  sub(/<span class="lbl" id="lens-lbl">[^<]*/, '<span class="lbl" id="lens-lbl">What do you need?');
-  sub(/<span class="sub only-backend">[\s\S]*?<\/h1>/, '<span class="sub">From the first line of code to the first customer.</span></h1>');
+  cut('work', first ? working : P.after); cut('blog', first ? P.writing : ''); if (!first) { cut('live'); cut('match'); } sub(/<div class="marquee"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/, '');
+  sub(/<section class="proof"[\s\S]*?<\/section>/, first ? '' : P.three); sub(/<section class="wordmark-band"[\s\S]*?<\/section>/, '');
+  sub(/<section class="hero"[\s\S]*?<\/section>/, first ? hero + middle(root) + P.top : `<section class="hero dk-h sv" aria-labelledby="hero-title"><div class="wrap"><h1 class="display" id="hero-title">What can I take off your hands?</h1><canvas id="net" aria-hidden="true" hidden></canvas><p class="sv-l"><a href="#build">Build it</a><a href="#power">Power it up</a><a href="#grow">Get it sold</a><a href="#teamvow">Teamvow</a><a href="#agent">An agent in 24 hours</a></p></div></section>`);
   for (const [k, [name, g, lede, rows]] of Object.entries(LENS)) {
-    sub(new RegExp(`<p class="lede only-${k}">[\\s\\S]*?</p>`), `<p class="lede only-${k}">${esc(lede)}</p>`);
-    sub(new RegExp(`<div class="glance only-${k}">[\\s\\S]*?</dl>`), `<div class="glance only-${k}"><p class="g-k">${esc(g)}</p><dl>${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`);
-    sub(new RegExp(`(data-lens-btn="${k}"[^>]*>)(<i aria-hidden="true"></i>)[^<]*<`), `data-lens-btn="${k}" aria-pressed="${k === 'backend'}" style="--sw:var(--lens-${k})"><i aria-hidden="true"></i>${name}<`);
     sub(new RegExp(`<button type="button" data-lens-btn="${k}" aria-pressed="(true|false)">[^<]*<`), `<button type="button" data-lens-btn="${k}" aria-pressed="${k === 'backend'}">${name}<`);
   }
-  sub(/Software Engineer at Walkover, and running ShikshaSync\./, 'Software Engineer at Walkover, and running ShikshaSync and aicoworkerr.');
-  sub(/<a class="btn btn-primary magnetic" href="#match">[\s\S]*?<\/a>/, '<a class="btn btn-primary magnetic" href="#live">See the live products <span class="arrow" aria-hidden="true">→</span></a>');
-  sub(/<a class="btn btn-ghost magnetic" href="#work">See the work<\/a>/, '<a class="btn btn-ghost magnetic" href="#match">Match my job post</a>');
-  sub(/<nav class="nav" aria-label="Sections">[\s\S]*?<\/nav>/, '<nav class="nav" aria-label="Sections"><a href="#build">Build</a><a href="#power">Power up</a><a href="#grow">Sell</a><a href="#live">Live sites</a><a href="#writing">Writing</a><a href="#contact">Contact</a></nav>');
+  sub(/<nav class="nav" aria-label="Sections">[\s\S]*?<\/nav>/, first ? '<nav class="nav" aria-label="Sections"><a href="#now">On my desk</a><a href="#beliefs">What I believe</a><a href="#live">Live sites</a><a href="/somesh/services/">For you</a><a href="#writing">Writing</a><a href="#contact">Contact</a></nav>' : '<nav class="nav" aria-label="Sections"><a href="/somesh/">Portfolio</a><a href="#build">Build</a><a href="#power">Power up</a><a href="#grow">Sell</a><a href="#agent">Agents</a><a href="#contact">Contact</a></nav>');
   // live sites: my own products first; the client's community site moves to the short list below
-  sub(/<div class="live-grid">[\s\S]*?<\/article>\s*<\/div>\s*<\/div>\s*(?=<\/section>)/, (() => {
+  if (first) sub(/<div class="live-grid">[\s\S]*?<\/article>\s*<\/div>\s*<\/div>\s*(?=<\/section>)/, (() => {
     const c = [...h.slice(h.indexOf('<div class="live-grid">'), h.indexOf('</section>', h.indexOf('<div class="live-grid">'))).matchAll(/<article class="site-card"[\s\S]*?<\/article>/g)].map((m) => m[0]);
     const by = (k) => { const r = c.find((q) => q.includes(`<img src="/img/${k}.jpg"`)); if (!r) throw new Error('portfolio: no live card for ' + k); return r; };
     const own = by('teamvow').split('https://teamvow.embarko.app').join('https://aicoworkerr.si').split('teamvow.embarko.app').join('aicoworkerr.si').replace(/<img [^>]*>/, '<img src="/img/aicoworkerr.jpg" alt="aicoworkerr home page" loading="lazy" width="1440" height="810">')
       .replace(/<div class="site-info">[\s\S]*<\/article>/, '<div class="site-info"><div class="top"><h3>aicoworkerr</h3><span class="role">My product</span></div><p>AI coworkers that each do one job and wait for your yes. Tell me the one you need, and the first version is ready in 24 hours.</p></div></article>');
     return `<div class="live-grid">${[own, ...['shikshasync', 'teamvow', 'acunexa', 'saffroot', 'automation-galaxy'].map(by)].join('')}</div></div>`;
   })());
-  sub(/<div class="nextup">[\s\S]*?<\/div><\/div>/, ''); sub(/<span class="num">₹0<\/span>/, '<span class="num">Free</span>');
+
   sub(/\{ t: 'View as Backend Engineer'/, "{ t: 'Build it: whole products'"); sub(/\{ t: 'View as AI Engineer'/, "{ t: 'Power it up: AI in your product'"); sub(/\{ t: 'View as Product Owner'/, "{ t: 'Get it sold: SEO, launch, customers'");
-  sub(/\{ t: 'Go to the build menu[^\n]*/, "{ t: 'Get an AI agent in 24 hours', g: 'Go', k: 'agent voice menu services hire', run: () => goTo('#agent') },"); sub(/\{ t: 'Go to how I build'[^\n]*/, "{ t: 'Go to what I build', g: 'Go', k: 'build layers', run: () => goTo('#build') },");
-  sub(/\{ t: 'Go to the stack'[^\n]*/, "{ t: 'Teamvow for your team', g: 'Go', k: 'teamvow team reports demo', run: () => goTo('#teamvow') },"); sub(/goTo\('#blog'\)/, "goTo('#writing')");
+  sub(/\{ t: 'Go to the build menu[^\n]*/, "{ t: 'Get an AI agent in 24 hours', g: 'Go', k: 'agent voice menu services hire', run: () => (location.href = '/somesh/services/#agent') },"); sub(/\{ t: 'Go to how I build'[^\n]*/, "{ t: 'Go to what I build', g: 'Go', k: 'build layers', run: () => (location.href = '/somesh/services/#build') },");
+  sub(/\{ t: 'Go to the stack'[^\n]*/, "{ t: 'Teamvow for your team', g: 'Go', k: 'teamvow team reports demo', run: () => (location.href = '/somesh/services/#teamvow') },"); sub(/goTo\('#blog'\)/, "goTo('#writing')");
+  if (!first) sub(/href="\/somesh\/llms\.txt"/, 'href="/somesh/services/llms.txt"');
   // the page of its own for search engines
-  sub(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${cfg.url}/somesh/">`); sub(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="index, follow, max-image-preview:large">');
-  sub(/<title>[^<]*/, `<title>${esc(cfg.name)}: AI products, from the first line of code to the first customer`);
-  sub(/<meta name="description" content="[^"]*">/, '<meta name="description" content="Software engineer in Indore, India. I build AI products and agents from backend to screen, add AI to existing products, and help them get found and sold.">');
-  sub(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(cfg.name)} builds AI products and helps them sell">`); sub(/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="From the first line of code to the first customer. Try it on the page.">');
+  sub(/<link rel="canonical" href="[^"]*">/, `<link rel="canonical" href="${cfg.url}${path}">`); sub(/<meta name="robots" content="[^"]*">/, '<meta name="robots" content="index, follow, max-image-preview:large">');
+  sub(/<title>[^<]*/, `<title>${first ? `${esc(cfg.name)}: SDE, FDE, AI builder, product owner` : `What ${esc(cfg.name)} can build, power up and sell for you`}`);
+  sub(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${first ? 'SDE, FDE, AI agent builder and product owner in one person. What Somesh Shukla is building today, what he believes and how he works.' : 'Whole AI products from database to screen, AI added to the product you have, the first customers, and your own AI agent with a first version in 24 hours.'}">`);
+  sub(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${first ? 'SDE, FDE, AI builder, product owner' : 'What can I take off your hands?'}">`); sub(/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="What Somesh Shukla is building today, and how he works.">');
   // the original script looks for parts that are only on the long page: there it gets an empty box instead of nothing
   sub(/const \$ = \(s, el = document\) => el\.querySelector\(s\);/, "const $ = (s, el = document) => el.querySelector(s) || (el === document && /^#[\\w-]+$/.test(s) ? document.createElement('div') : null);");
   sub(/const LENS_NAME = \{[^}]*\}/, "const LENS_NAME = { backend: 'Build it', ai: 'Power it up', product: 'Get it sold' }");
-  sub(/<\/style>/, CSS + '</style>'); const at = h.lastIndexOf('</body>'); return `${h.slice(0, at)}<script>${JS.replace('__STEPS__', () => JSON.stringify(STEPS))}</script>${h.slice(at)}`;
+  // a script block runs only on the page that has its section
+  const [open, ...blocks] = JS.split(/\n(?=\/\* [a-z ]+ \*\/\n)/), end = '})();', js = open + '\n' + blocks.map((b) => b.replace(/\n?\}\)\(\);\s*$/, (m, at) => (at > b.length - 12 && b === blocks.at(-1) ? '' : m))).filter((b) => ONLY[page].includes(/^\/\* ([a-z ]+) \*\//.exec(b)[1])).join('\n') + (first ? DESK_JS : '') + end;
+  // addresses that used to be on the first page
+  const moved = first ? "var mv={build:1,power:1,grow:1,agent:1,teamvow:1,work:1}[location.hash.slice(1)];if(mv)location.replace('/somesh/services/'+location.hash);" : '';
+  sub(/<\/style>/, CSS + DESK_CSS + '</style>'); sub(/<main id="top">/, `<main id="top" class="${page}">`); const at = h.lastIndexOf('</body>'); return `${h.slice(0, at)}<script>${moved}${js.replace('__STEPS__', () => JSON.stringify(STEPS))}</script>${h.slice(at)}`;
 }

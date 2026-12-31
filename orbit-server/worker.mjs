@@ -40,6 +40,7 @@ import { studioRoute, autoApplyPack, runIntent } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
 import { jobsRoute } from './jobs.mjs';
 import { crewRoute, hireRoute } from './crew.mjs';
+import { helloPage, helloRoute, helloOwn } from './hello.mjs';
 import { builderRoute, serveVersion, makeVersion, visitSites, wantsVisit, VERSION_HEADERS } from './builder.mjs';
 import { workRoute, workTurn } from './work.mjs';
 import { labRoute } from './lab.mjs';
@@ -105,7 +106,7 @@ const checkPassword = async (secret, pw, stored) => { const [kind, salt, h] = St
    anything else (images, blog, feeds) to the same path on that site. */
 async function proxyPage(base, path, search) {
   const b = new URL(base);
-  const target = path === '/' ? b.href : /^\/details\/?$/.test(path) ? b.href + 'details/' : b.origin + path + (search || '');
+  const target = path === '/' ? b.href : /^\/(details|services)\/?$/.test(path) ? b.href + path.replace(/\//g, '') + '/' : b.origin + path + (search || '');
   const r = await fetch(target, { redirect: 'manual', cf: { cacheTtl: 60 } });
   const h = new Headers();
   for (const k of ['content-type', 'cache-control', 'last-modified', 'etag']) { const v = r.headers.get(k); if (v) h.set(k, v); }
@@ -253,6 +254,10 @@ export default {
       if (sub && isHost(sub)) return M === 'GET' || M === 'HEAD' ? appPage(sub, p, url.search, { site: cfg.portfolioUrl || 'https://aicoworkerr.si', get: (u) => fetch(u, { cf: { cacheTtl: 60 } }) }) : new Response('method not allowed', { status: 405 });
       if (sub && !RESERVED.has(sub)) {
         if (M !== 'GET' && M !== 'HEAD') return new Response('method not allowed', { status: 405 });
+        if (cfg.pageProxy[sub] && p.startsWith('/hi/')) { // a link with a name in it: the same page, already saying hello
+          const page = await proxyPage(cfg.pageProxy[sub], '/', ''); const html = page.ok && M === 'GET' && (await helloPage(repo, p.slice(4).replace(/\/$/, ''), await page.text()));
+          return html ? new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } }) : Response.redirect(url.origin + '/', 302);
+        }
         if (cfg.pageProxy[sub]) return proxyPage(cfg.pageProxy[sub], p, url.search);
         if (p === '/robots.txt') return new Response(`User-agent: *\nAllow: /\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
         if (p !== '/') return Response.redirect(url.origin + '/', 302);
@@ -339,6 +344,7 @@ export default {
       }
 
       /* anyone may draft a coworker, or ask for one to be built, before making an account */
+      const hi = await helloRoute(agent, { p, M, limit: (b, n, ms) => repo.limited(b + ':' + ip, n, ms), notify }); if (hi) return new Response(null, { status: 204, headers: cors });
       const hr = await hireRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms), notify });
       if (hr) return send(hr.status, hr.body);
       const mc = await mcpRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms) }); if (mc) return send(mc.status, mc.body); // another AI asks
@@ -397,7 +403,7 @@ export default {
       if (br) return send(br.status, br.body);
       const cr = await crewRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (cr) return send(cr.status, cr.body);
-      const wr = (await growRoute(agent, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await mailroomRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await chiefRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
+      const wr = (await growRoute(agent, { p, M, uid, json: () => readJson(req, 256 * 1024) })) || (await helloOwn(agent, { p, M, uid, json: () => readJson(req, 4 * 1024) })) || (await mailroomRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await chiefRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) })) || (await workRoute(agent, { p, M, uid, json: (max = 64 * 1024) => readJson(req, max), origin: here })) || (await squadRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await labRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) })) || (await waRoute(agent, { p, M, uid, json: () => readJson(req, 512 * 1024), origin: here }));
       if (wr) return send(wr.status, wr.body);
       const ar = await agentRoute(agent, { p, M, uid, json: () => readJson(req, 128 * 1024), origin: here });
       if (ar) return send(ar.status, ar.body);

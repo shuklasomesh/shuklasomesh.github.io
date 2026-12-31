@@ -8,6 +8,7 @@
 //   - one first mail per address for good, a small number a day, working hours only, and nobody who asked to be left alone. The lists are shared with Outreach.
 //   - LinkedIn has no door for messages by an app, so for people without an address the words are ready and the person sends them.
 //   - a post that sets a test for AI writers is left to the person.
+import { makeHello, withHello } from './hello.mjs';
 import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
 import { groundedList, normUrl as plainUrl } from './radar.mjs';
 import { mayWork } from './work.mjs';
@@ -274,7 +275,7 @@ async function send(ctx, uid, x, now) {
   const file = x.resume ? await resumeFile(ctx, uid, x).catch(async (e) => { x.state = 'ready'; x.error = line(e.message, 200); await save(repo, uid, x); throw e; }) : null;
   // marked before it goes: if the answer of Gmail gets lost, it is asked about, never sent a second time
   x.state = 'sending'; await save(repo, uid, x); mailed.add(x.email); await repo.setSetting(uid, 'outreach_emailed', [...mailed].slice(-5000));
-  let r; try { r = await googleSend(ctx, uid, { to: x.email, subject: x.mail.subject, body: x.mail.body, file }); } catch (e) {
+  let r; try { r = await googleSend(ctx, uid, { to: x.email, subject: x.mail.subject, body: x.group === 'employer' || x.group === 'client' ? withHello(x.mail.body, await makeHello(repo, uid, { name: x.name, company: x.company, role: x.role, person: x.id }, now)) : x.mail.body, file }); } catch (e) {
     if (/^Gmail said 4|not connected|Connect Gmail|refused the refresh/.test(e.message)) { // a clear no: it did not go
       mailed.delete(x.email); await repo.setSetting(uid, 'outreach_emailed', [...mailed]); x.state = 'ready'; } x.error = line(e.message, 200); log(x, 'Did not go out: ' + x.error, now); await save(repo, uid, x); throw e; }
   await repo.setSetting(uid, 'outreach_sent_log', [...(await sentToday(repo, uid, +now)), now.toISOString()].slice(-200));

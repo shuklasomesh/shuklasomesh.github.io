@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.aicoworkerr.si; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<title>Your browser coworker · aicoworkerr</title>
+<link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/orbit/browser.css">
+</head>
+<body>
+<main>
+<div class="bar"><a href="/orbit/" id="home">← aicoworkerr</a><span class="on" id="on" role="status"></span></div>
+
+<form id="gate" hidden>
+<h1>Sign in to aicoworkerr</h1>
+<p class="q">The same account as in the app.</p>
+<label for="g-mail">Email</label><input id="g-mail" type="email" autocomplete="username" required>
+<label for="g-pass">Password</label><input id="g-pass" type="password" autocomplete="current-password" required>
+<div class="row"><button class="do">Sign in</button><a href="https://aicoworkerr.si/orbit/">Make an account</a></div>
+<p class="err" id="g-err" role="alert"></p>
+</form>
+
+<div id="desk" hidden>
+<h1>What should be done?</h1>
+<p class="q" id="sub">It works in its own browser, in the accounts you signed in to there.</p>
+
+<section class="card" id="get" hidden>
+<h3>First, put the browser on your computer</h3>
+<p>For Windows 10 and 11. Download it, unpack the file and open <b>aicoworkerr</b> in the folder. Then sign in to your accounts there, once each.</p>
+<p class="q">Windows may say that it does not know the maker. That is because we are new and have no paid certificate yet. Choose More info, then Run anyway, if you want to go on.</p>
+<div class="row"><a class="btn do" href="/aicoworkerr-browser.zip" download>Download for Windows</a></div>
+</section>
+
+<fieldset class="pick card" id="first" hidden>
+<legend>Before it starts: may it send by itself?</legend>
+<label><input type="radio" name="free" value="yes"><span><b>Yes, work without asking</b>It posts, answers and sends in your name. Paying, deleting and accepting terms still come to you.</span></label>
+<label><input type="radio" name="free" value="no"><span><b>Ask me before anything goes out</b>You see the exact words and say yes or no, also from your phone.</span></label>
+<p class="q">LinkedIn, Instagram and some others do not allow automatic work and can limit an account. That is why there is a number for each day, and why the same words do not go out twice in a week.</p>
+</fieldset>
+
+<form id="give">
+<label for="task">The job, in your own words</label>
+<textarea id="task" rows="3" maxlength="2000" placeholder="Look at the replies on my last LinkedIn post and answer the ones that ask something"></textarea>
+<div class="row"><button class="do">Start</button><button type="button" class="bad" id="stop" hidden>Stop this job</button><button type="button" id="pause" hidden>Let me use the browser</button></div>
+<p class="err" id="give-err" role="alert"></p>
+</form>
+
+<section id="now" aria-live="polite"></section>
+
+<h2>Every day by itself</h2>
+<p class="q">A coworker with one job, at a time you choose. The browser has to be running then.</p>
+<ul class="list" id="crew"></ul>
+<details><summary>Add one</summary>
+<form id="hire">
+<label for="c-name">Name</label><input id="c-name" maxlength="40" required>
+<label for="c-does">What does it do?</label><textarea id="c-does" rows="3" maxlength="1500" required placeholder="Find three new posts on LinkedIn where someone looks for a web developer, and write each a helpful answer"></textarea>
+<div class="two"><div><label for="c-every">How often</label><select id="c-every"><option value="day">Every day</option><option value="weekdays">Monday to Friday</option><option value="week">Every Monday</option><option value="6h">Every 6 hours</option><option value="">Only when I press Start</option></select></div><div><label for="c-at">At</label><input id="c-at" type="time" value="09:00"></div></div>
+<div class="row"><button class="do">Add</button></div><p class="err" id="c-err" role="alert"></p>
+</form></details>
+
+<h2 id="agents">Agents you already have</h2>
+<p class="q">Made one in Claude, Muse or somewhere else? Give it an address. It picks up jobs from here and says how they went, so you follow everything in one place.</p>
+<ul class="list" id="mates"></ul>
+<section class="card wait" id="made" hidden></section>
+<form id="mate"><label for="m-name">Name of the agent</label><input id="m-name" maxlength="40" required><div class="row"><button>Connect it</button></div><p class="err" id="m-err" role="alert"></p></form>
+<ul class="list" id="mtasks"></ul>
+
+<details id="how"><summary>What it may do</summary>
+<fieldset class="pick" id="may"><legend>Things that go out in your name</legend>
+<label><input type="radio" name="may" value="yes"><span><b>Without asking</b></span></label>
+<label><input type="radio" name="may" value="no"><span><b>Ask me first</b></span></label></fieldset>
+<label for="cap">At most this many a day on each site</label><input id="cap" type="number" min="1" max="25">
+<label for="never">Never touch (one on each line: a name, a page, a word)</label><textarea id="never" rows="3"></textarea>
+<label class="tick" id="auto-l" hidden><input type="checkbox" id="auto">Start together with Windows</label>
+<div class="row"><button id="keep">Save</button><button class="bad" id="off">Stop everything</button></div><p class="err" id="r-err" role="status"></p>
+</details>
+
+<details><summary>Everything that went out</summary>
+<ul class="list" id="log"></ul><div class="row"><button id="csv">Download the list</button></div>
+</details>
+</div>
+</main>
+<script type="module" src="/orbit/browser.js"></script>
+</body>
+</html>

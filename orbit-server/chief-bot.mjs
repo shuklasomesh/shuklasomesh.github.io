@@ -6,7 +6,9 @@ import { withBrain } from './keys.mjs';
 import { isOwner } from './pipeline.mjs';
 
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n); const APP = 'https://aicoworkerr.si/orbit/#'; const S = 'chief_chat';
-const HELP = `I am Chief. Write or speak to me as you like, or send one word:
+const HELP = `I am Chief. Write or speak to me like to a person: I decide, start the work and tell you what came of it. Three times a day I look for myself what is worth doing.
+
+One word is enough for these:
 
 today: what is on, and the three things worth your time
 next: one answer that is ready to go out
@@ -32,11 +34,21 @@ async function next(ctx, uid, skip = '') {
 const ACT = { yes: 'yes', sent: 'done', drop: 'drop' };
 
 /* what the owner wrote, said or pressed. Returns { texts, keys } */
+/* the browser waits for a word from the person: yes, no, or the answer to its question. Only the person's own word counts here, never what Chief thinks */
+async function browserSays(ctx, uid, t, low, st) {
+  const { homeOf, answer } = await import('./browse.mjs'); const job = (await homeOf(ctx.repo, uid)).jobs.find((j) => ['asks', 'ask', 'signin', 'yours'].includes(j.state)); if (!job) return '';
+  const asked = Date.parse(job.steps.at(-1)?.at || job.at); if (st.last && st.last_at && Date.parse(st.last_at) > asked && Date.now() - Date.parse(st.last_at) < 30 * 60_000) return ''; // the answer shown last is the one meant
+  const yes = /^(yes|haan|haa|ha|ok|done|हाँ|हां)$/.test(low), no = /^(no|nahi|nahin|नहीं)$/.test(low);
+  if (job.state === 'ask') { if (/^(today|next|answers|replies|team|freelance|plan)$/.test(low) || t.length > 600 || Date.now() - asked > 6 * 3600e3) return ''; await answer(ctx, uid, job.id, { yes: true, text: t }); return 'Good, I go on with that in the browser.'; }
+  if (!yes && !no) return ''; if (yes && job.state === 'asks' && String(job.ask.words || '').length > 900) return `That one is long. Read it in full first: https://aicoworkerr.si/orbit/browser.html`;
+  await answer(ctx, uid, job.id, { yes }); return yes ? 'Good. It goes on in the browser.' : 'Left out. It goes on without that.';
+}
 export async function chat(ctx, uid, said) {
   const { repo } = ctx, t = String(said || '').trim(), low = t.toLowerCase().replace(/^\//, '').replace(/[.!]+$/, ''); const c = await import('./chief.mjs');
-  if (!low || /^(start|help)\b/.test(low)) return { texts: [HELP], keys: MENU }; if (/^ask\b[:\s]+\S/.test(low) || /https?:\/\//i.test(t)) return { texts: [await mine(ctx, uid, t)] };
+  if (!low || /^(start|help)\b/.test(low)) return { texts: [HELP], keys: MENU }; if (/^ask\b[:\s]+\S/.test(low) || (/https?:\/\//i.test(t) && t.replace(/https?:\/\/\S+/gi, '').trim().length < 8)) return { texts: [await mine(ctx, uid, t)] };
   if (['today', 'plan', 'aaj'].includes(low)) return { texts: [await todayText(ctx, uid, await c.today(ctx, uid))], keys: MENU };
   const st = await load(repo, uid); if (['next', 'answers'].includes(low)) return next(ctx, uid, st.last);
+  { const r = await browserSays(ctx, uid, t, low, st); if (r) return { texts: [r] }; }
   const a = /^(yes|sent|drop)(?::([\w-]{1,64}))?$/.exec(low); // without an id it means the one shown last, and only while that is fresh
   if (a && (a[2] || (st.last && Date.now() - Date.parse(st.last_at) < 30 * 60_000))) {
     const id = a[2] || st.last, was = (await c.queueOf(repo, uid))[id]; if (!was || !['press', 'own'].includes(was.s)) return { texts: ['That one is dealt with already.'], keys: [[['Next one', 'next']]] };
@@ -47,8 +59,8 @@ export async function chat(ctx, uid, said) {
   if (low === 'freelance') return list(); const o = /^(sent|answered|won)\s+(.{2,20})$/.exec(low), at = o && f.PLACES.find((p) => p.key === o[2] || p.name.toLowerCase() === o[2]); if (at) { await f.note(ctx, uid, { key: at.key, act: o[1] }); return { texts: [`Counted for ${at.name}.`] }; }
   if (low === 'team') { const { crewOf } = await import('./chief-team.mjs'); const stuck = (await crewOf(ctx, uid)).filter((x) => x.state === 'needs'); return { texts: [stuck.length ? stuck.map((x) => `${x.name}: ${x.says}`).join('\n\n') : 'Everybody works.'], keys: stuck.some((x) => x.run) ? [stuck.filter((x) => x.run).slice(0, 3).map((x) => ['Send ' + x.name, 'send ' + x.key])] : undefined }; }
   const s = /^send\s+(radar|orbit|grow|mingle)$/.exec(low); if (s) { await c.sendOff(ctx, uid, [s[1]]); return { texts: ['Goes off within five minutes. What it finds shows up under "next" and in the app.'] }; }
-  const { hear } = await import('./grow.mjs'); const r = await hear(ctx, uid, t, st.said || []); await save(repo, uid, { said: [...(st.said || []), { me: false, t: line(t, 400) }, { me: true, t: line(r.say, 400) }].slice(-8) });
-  if (r.did === 'today') return { texts: [await todayText(ctx, uid, await c.today(ctx, uid))], keys: MENU }; return { texts: [`${r.say || 'Noted.'}${r.go && r.did !== 'save' ? `\n${APP}${r.go}` : ''}`] };
+  if (/AIza[\w-]{20}|\bAQ\.[\w-]{20}|sk-[\w-]{20}|\bgh[pousr]_\w{20}/.test(t)) return { texts: ['That looks like a key. I did not keep it. Delete this message, and put the key into the app under Your accounts, where it is locked away.'] };
+  const { decide } = await import('./chief-mind.mjs'); const r = await decide(ctx, uid, t, st.said || []); await save(repo, uid, { said: [...(st.said || []), { me: false, t: line(t, 500) }, { me: true, t: line(r.say, 500) }].slice(-12) }); return { texts: [r.say] };
 }
 /* everybody else's private assistant stays what it was; the owner's is Chief */
 export async function assistant(ctx, uid, raw, voice) {

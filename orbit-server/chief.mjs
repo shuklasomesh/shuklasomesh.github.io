@@ -276,6 +276,7 @@ export async function chiefTick(ctx, uid, { now, day, hm }, notify) {
   // once a day Chief looks after the others: whoever stands still, and can be set going, is set going
   const watch = (k, from) => once(k, from, async () => { const c = await crewOf(ctx, uid, now), stuck = c.filter((x) => x.state === 'needs'); for (const x of stuck.slice(0, 4)) await order(repo, uid, x.name, x.says, x.url, now); const go = stuck.filter((y) => y.run); if (!go.length) return ''; await sendOff(ctx, uid, go.map((y) => y.key)); return 'chief:watch'; }); const seen = hm < '20:00' && ((await watch('watch_day', WATCH)) || (hm >= '16:00' && (await watch('watch2_day', '16:00')))); if (seen) return seen;
   const gap = hm < '20:00' && await once('gaps_day', '09:10', async () => { const n = await readGaps(ctx, uid); if (n) await order(repo, uid, 'You', `${n} new thing${n > 1 ? 's' : ''} to work on, so the next job or client is not lost`, '/orbit/#chief', now); return n ? 'chief:gaps' : ''; }); if (gap) return gap;
+  { const { mindTick } = await import('./chief-mind.mjs'); const r = await mindTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('mind: ' + e.message); return ''; }); if (r) return r; } // Chief thinks for itself
   return once('eve_day', '20:30', async () => { const t = await today(ctx, uid, now), n = (k) => t.plan.find((x) => x.key === k); await notify(ctx, uid, { title: 'What came of the day', body: `${n('mails').done} mails, ${n('comments').done} answers, ${n('post').done ? 'the post is out' : 'no post went out'}. ${t.queue.press ? `${t.queue.press} answers still wait for you.` : 'Nothing waits for you.'}`, url: '/orbit/#chief', tag: 'chief-eve' }); return 'chief:evening'; });
 }
 
@@ -291,6 +292,7 @@ export async function chiefRoute(ctx, { p, M, uid, json }) {
     if (p === '/api/chief/bots') { await makeTwo(ctx, uid); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/lance') { const b = await json(); if (b.act === 'write') { await limited(); await lanceWrite(ctx, uid, b.key); } else await lanceNote(ctx, uid, b); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/say') { const b = await json(); if (['write', 'brand'].includes(b.act)) await limited(); return ok(b.act ? await sayAct(ctx, uid, b) : await sayLook(ctx, uid)); }
+    if (p === '/api/chief/mind') { const { mindSet } = await import('./chief-mind.mjs'); return ok(await mindSet(repo, uid, await json())); }
     if (p === '/api/chief/round') { await limited(); return ok(await roundSet(ctx, uid, await json())); }
     if (p === '/api/chief/gap') { await gapAct(ctx, uid, await json()); return ok(await whole(ctx, uid)); }
     if (p === '/api/chief/find') { await decide(ctx, uid, await json()); return ok(await whole(ctx, uid)); } return { status: 404, body: { error: 'not found' } };

@@ -223,6 +223,7 @@ write('build/index.html', withPhoto(buildPage(cfg)));
 for (const f of FIT) write(`fit/${f.slug}/index.html`, withPhoto(fitPage(cfg, f)));
 write('check/index.html', checkPage(cfg)); write('discord/index.html', discordPage(cfg)); write('agents/index.html', agentsPage(cfg));
 write('aicoworkerr-helper.zip', zip(fs.readdirSync(path.join(root, 'extension')).sort().map((f) => ['aicoworkerr-helper/' + f, fs.readFileSync(path.join(root, 'extension', f))])));
+write('aicoworkerr-browser.zip', zip(fs.readdirSync(path.join(root, 'browser/app')).sort().map((f) => ['aicoworkerr-browser/' + f, fs.readFileSync(path.join(root, 'browser/app', f))])));
 write('privacy/index.html', privacyPage(cfg)); write('terms/index.html', termsPage(cfg));
 
 /* ---------- blog ---------- */

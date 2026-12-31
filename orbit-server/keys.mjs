@@ -22,6 +22,11 @@ export const KEYS = {
     how: 'Sign in with Meta, then make an API key. Your work is then sent to Meta to think about.', fields: [['key', 'API key, it starts with LLM']],
     test: (cfg, k) => tryBrain(cfg, 'muse', k.key),
   },
+  gemini: {
+    name: 'Gemini', brain: true, gives: 'Your coworkers think with your own Gemini, with a daily share that is only yours.', where: 'https://aistudio.google.com/apikey',
+    how: 'Sign in with Google and press Create API key. The free share needs no card. On the free plan Google may learn from what is sent.', fields: [['key', 'API key']],
+    test: async (cfg, k) => { const r = await get(cfg)(`${cfg.geminiBase || 'https://generativelanguage.googleapis.com'}/v1beta/models?pageSize=1`, { headers: { 'x-goog-api-key': k.key } }); return r.ok ? '' : [400, 401, 403].includes(r.status) ? 'Google does not know this key. Copy it again' : `Google answered ${r.status}`; },
+  },
   search: {
     name: 'Second web search', gives: 'Finds people, posts and addresses when Google\'s free search is used up. 1,000 searches a month, no card.', where: 'https://app.tavily.com/home',
     how: 'Sign in with Google and copy the key on the first page. What is searched for then goes to Tavily.', fields: [['key', 'API key, it starts with tvly-']],
@@ -87,9 +92,11 @@ export async function listBrains(ctx, uid) {
   const have = await all(ctx.repo, uid); let out = []; try { out = (await ctx.cfg.aiStore?.out()) || []; } catch { /* only a hint */ }
   return Object.entries(KEYS).filter(([, k]) => k.brain).map(([id, k]) => ({ id, name: k.name, gives: k.gives, on: !!have[id], rests: out.find((x) => x.model === brainId({ ownBrain: uid }, id) && x.until > Date.now() + 5 * 60e3)?.until || 0 }));
 }
+/* a person's own Gemini has its own daily share: when the server's is used up, theirs is not */
+const ownStore = (st, uid) => { if (!st || st.own) return st; const p = `own${uid}:`; return { own: true, out: async () => ((await st.out()) || []).flatMap((r) => (r.model.startsWith(p) ? [{ ...r, model: r.model.slice(p.length) }] : /^gemini/.test(r.model) ? [] : [r])), mark: (m, until) => st.mark(/^gemini/.test(m) ? p + m : m, until) }; };
 export async function brainKeys(ctx, uid) {
-  if (!ctx.sign || uid == null) return {}; const have = await all(ctx.repo, uid); const [c, m, s] = await Promise.all(['claude', 'muse', 'search'].map((id) => (have[id] ? keyFor(ctx, uid, id) : null)));
-  return { ...(c || m ? { ownBrain: String(uid) } : {}), ...(c ? { anthropicKey: c.key, _claude: null } : {}), ...(m ? { museKey: m.key } : {}), ...(s ? { searchKey: s.key } : {}) };
+  if (!ctx.sign || uid == null) return {}; const have = await all(ctx.repo, uid); const [c, m, s, g] = await Promise.all(['claude', 'muse', 'search', 'gemini'].map((id) => (have[id] ? keyFor(ctx, uid, id) : null)));
+  return { ...(c || m ? { ownBrain: String(uid) } : {}), ...(c ? { anthropicKey: c.key, _claude: null } : {}), ...(m ? { museKey: m.key } : {}), ...(s ? { searchKey: s.key } : {}), ...(g ? { geminiKey: g.key, aiStore: ownStore(ctx.cfg.aiStore, uid), _out: null } : {}) };
 }
 /* the same person's context, thinking with their own Claude or Muse when they connected one */
 export async function withBrain(ctx, uid, more = {}) { const b = await brainKeys(ctx, uid).catch(() => ({})); return Object.keys(b).length || Object.keys(more).length ? { ...ctx, cfg: layer(ctx.cfg, { ...more, ...b }) } : ctx; }

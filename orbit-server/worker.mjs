@@ -22,6 +22,8 @@ import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { profileRoute } from './profile-kit.mjs';
 import { marketOpenRoute, marketRoute } from './market.mjs';
+import { browseRoute } from './browse.mjs';
+import { mateMcp, matesRoute } from './mates.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
@@ -325,6 +327,7 @@ export default {
       const mc = await mcpRoute(agent, { p, M, json: () => readJson(req, 32 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms) }); if (mc) return send(mc.status, mc.body); // another AI asks
       const so = await siteOpenRoute(agent, { p, M, json: () => readJson(req, 4 * 1024), limit: (b, n, ms, all) => repo.limited(all ? b : b + ':' + ip, n, ms) }); // or have a website looked at
       if (so) return send(so.status, so.body);
+      const mm = await mateMcp(agent, { p, M, auth: req.headers.get('authorization') || '', json: () => readJson(req, 32 * 1024) }); if (mm) return send(mm.status, mm.body); // the person's own agents, each with its own address
       const mo = await marketOpenRoute(agent, { p, M }); // the marketplace is open to everybody
       if (mo) return send(mo.status, mo.body);
 
@@ -348,6 +351,10 @@ export default {
       if (pk) return send(pk.status, pk.body);
       const mk = await marketRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(mk.status, mk.body);
+      const bw = await browseRoute(agent, { p, M, uid, json: () => readJson(req, 256 * 1024) });
+      if (bw) return send(bw.status, bw.body);
+      const mr = await matesRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024), origin: here });
+      if (mr) return send(mr.status, mr.body);
       const pt = await patchRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), origin: here });
       if (pt) return send(pt.status, pt.body);
       const st = await siteRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });

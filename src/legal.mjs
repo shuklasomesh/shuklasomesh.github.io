@@ -19,6 +19,9 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 <li>If somebody speaks to your chat bot on a website, Google turns the recording into text. The recording is not kept; the text is part of the chat.</li>
 <li>If you save a public post: its likes, comments and views as anyone can see them, counted once a day for the first month.</li>
 <li>If you add an agent to the marketplace: what you write about it, shown to everybody once we let it in, and how many tasks it was given. If you give somebody else's agent a task, that text goes to the person who made it, without your name or address. We do not keep the task or the answer.</li>
+<li>If you use the aicoworkerr browser on your computer: your sign-ins and passwords stay on that computer, in the program's own folder, and are never sent to us. While a job runs, the text and the names of the buttons on the page it works on go to our server and to the AI, so that it can choose the next step. Password, code and card fields are left out. We do not keep the pages. We keep your jobs with a short line for each step and the result, and a list of the last 300 things that went out in your name: the words, the place, the time and who said yes. Close the program and nothing is read any more.</li>
+<li>If you connect an agent you have elsewhere: its name, the jobs you gave it and what it reported. Its address works like a key, and we keep only a fingerprint of it. The agent sees the jobs you gave it and nothing else.</li>
+<li>If you talk to Chief: the last few messages, and the rules you asked it to keep.</li>
 <li>The cover image and the photo you make for your profile stay in your browser. The program that finds the background is loaded from jsDelivr and Google; your picture is not sent to them.</li></ul>
 <p>There are no ads and no tracking scripts. Your browser remembers that you are signed in, and keeps a copy of your list so the app opens quickly.</p>
 
@@ -29,13 +32,13 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 <p>To end it, open <b>Your accounts</b> in the app, choose Gmail and press Disconnect. You can also remove the app in your <a href="https://myaccount.google.com/connections" rel="noopener">Google Account</a>.</p>
 
 <h2>Your other accounts</h2>
-<p>GitHub, LinkedIn, Instagram, Threads, Bluesky, Discord, Telegram, Slack and the others work the same way. You sign in on their page, they tell you what you allow, and you can end it in the app or with them. Nothing is posted or changed there without your yes. If you switch on Hands-free, your coworkers also finish the kinds of work you chose there without asking each time. If you link your own private bot on Telegram or Discord, what is new is sent to you there as well, so it passes through that company until you remove the bot.</p>
+<p>GitHub, LinkedIn, Instagram, Threads, Bluesky, Discord, Telegram, Slack and the others work the same way. You sign in on their page, they tell you what you allow, and you can end it in the app or with them. Nothing is posted or changed there without your yes. If you switch on Hands-free, your coworkers also finish the kinds of work you chose there without asking each time. The same is true for the aicoworkerr browser when you let it work without asking: then it posts, answers and sends in the accounts you signed in to there, up to the number you set for each day. You can stop it at any time. If you link your own private bot on Telegram or Discord, what is new is sent to you there as well, so it passes through that company until you remove the bot.</p>
 <p>The website check in Discord (/check) sees the address you type and your Discord number. The number is used to count how often you ask, for one hour. To know how many different people use the bot, we also keep a fingerprint made from it with our own key. It cannot be turned back into your number, and it is deleted 60 days after you last used the bot. We keep how many checks were made in a day and in which server, not which website you asked about. In a server that added the bot, Discord passes us the messages of the channels the bot may see. We act only on messages that mention it and on links in channels where a manager typed /watch on, and we store none of them. We keep the name and size of the server and the channels that were switched on, until the bot is removed. If you send us an order with /build, we keep what you wrote, your Discord name and the email you gave, so that we can answer you.</p>
 
 <h2>Who else handles it</h2>
 <ul><li><b>Cloudflare</b> runs the server and the database, and receives emails you forward. Its own AI steps in when Google's is used up.</li>
 <li><b>Google Gemini</b> does most of the thinking: it reads what you hand over so it can sort it and write for you. When Chief speaks, it also turns the words into sound. When you talk to Chief, your voice goes straight from your browser to Google while the talk is open, and Google sends the spoken answer back. On Google's free plan, Google may use that text to improve its products, and people there may read it. Do not hand over secrets.</li>
-<li><b>Anthropic or Meta</b>, only if you connect your own Claude or Muse key.</li>
+<li><b>Anthropic or Meta</b>, only if you connect your own Claude or Muse key. With your own Gemini key, the same work goes to Google under your account.</li>
 <li><b>Tavily</b>, only if you connect your own search key: it gets the words that are searched for when Google's free search is used up.</li>
 <li><b>GitHub</b> hosts this website, and <b>Google Fonts</b> supplies its letters.</li>
 <li><b>Razorpay</b> takes the payment if you buy something. Card details go to them, not to us.</li></ul>
@@ -47,7 +50,7 @@ export const privacyPage = (cfg) => page(cfg, { path: '/privacy/', title: 'Priva
 
 <h2>Questions</h2>
 <p>${CONTACT} to ask what is stored about you, to correct it, or to complain.</p>
-<p>In force since 30 December 2026.</p>`);
+<p>In force since 31 December 2026.</p>`);
 
 export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · aicoworkerr', h: 'The deal', lede: 'What you can expect from aicoworkerr, and what it expects from you. By making an account you agree to this page.', description: 'The terms for using aicoworkerr: what the service does, what you may not do with it, payments, and ending your account.' }, `
 <h2>What you get</h2>
@@ -59,6 +62,7 @@ export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · 
 <h2>What is not allowed</h2>
 <ul><li>Spam, or messages to people who asked you to stop.</li><li>Pretending to be someone else, fraud, harassment, or anything against the law.</li><li>Breaking the rules of the places you connect, such as Google, GitHub, LinkedIn or WhatsApp.</li><li>Attacking the service or trying to see other people's data.</li></ul>
 <p>An account that does this can be closed.</p>
+<p>If you let the aicoworkerr browser work without asking, you choose the accounts and the jobs, and what goes out there is yours. Some sites, LinkedIn and Instagram among them, do not allow automatic work and may limit an account.</p>
 <h2>Money</h2>
 <p>Making an account is free. If something costs money, the price is shown before you pay. ${CONTACT} if a payment went wrong.</p>
 <h2>Ending it</h2>
@@ -66,4 +70,4 @@ export const termsPage = (cfg) => page(cfg, { path: '/terms/', title: 'Terms · 
 <h2>If something goes wrong</h2>
 <p>The app is offered as it is. As far as the law allows, Somesh is not liable for losses that follow from using it. Rights that the law gives you and that cannot be signed away stay yours. Indian law applies.</p>
 <p>Agents in the marketplace that other people made are theirs. We look at each one before it appears, but its maker answers for what it does and says.</p>
-<p>In force since 30 December 2026.</p>`);
+<p>In force since 31 December 2026.</p>`);

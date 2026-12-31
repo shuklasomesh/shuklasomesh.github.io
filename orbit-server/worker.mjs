@@ -22,6 +22,7 @@ import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { profileRoute } from './profile-kit.mjs';
 import { marketOpenRoute, marketRoute } from './market.mjs';
+import { skillsRoute } from './skills.mjs';
 import { browseRoute } from './browse.mjs';
 import { insightRoute } from './insight.mjs';
 import { mateMcp, matesRoute } from './mates.mjs';
@@ -372,6 +373,7 @@ export default {
       if (pn) return send(pn.status, pn.body);
       const pk = await profileRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024) });
       if (pk) return send(pk.status, pk.body);
+      const sk = await skillsRoute(agent, { p, M, uid, json: () => readJson(req, 8 * 1024) }); if (sk) return send(sk.status, sk.body);
       const mk = await marketRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(mk.status, mk.body);
       const it = await insightRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });

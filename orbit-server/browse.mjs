@@ -6,6 +6,7 @@
 //   - both ways: signing in, paying and "are you human" are the person's. Deleting and accepting terms ask. No password, code or card number comes here.
 //   - everything that went out is written down: the words, the place, who said yes, and whether it was seen on the page afterwards.
 import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
+import { craft } from './skills.mjs';
 import { layer } from './ai-pool.mjs';
 import { openUrl } from './market.mjs';
 import { fail, line, rid, text, tooMany } from './relay.mjs';
@@ -103,7 +104,7 @@ SO FAR:
 ${job.steps.slice(-14).map((s, n) => `${n + 1}. ${s.say}${s.note ? ` (${s.note})` : ''}`).join('\n') || 'nothing yet'}
 PAGE NOW: ${page.title} ${page.url}
 ${page.text || 'an empty page'}${page.more ? '\n(more further down: scroll)' : ''}${shot ? '\nThe picture shows the same page as the person sees it. Press things only by their number in the list.' : ''}`;
-  const ask = { tier: strong ? 'main' : 'fast', effort: 'low', schema: MOVE, system: HOW, content: shot ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: shot } }, { type: 'text', text: words }] : words };
+  const ask = { tier: strong ? 'main' : 'fast', effort: 'low', schema: MOVE, system: HOW + (job.steps.length < 1 || /comment|reply|post|write|message|jawab|likh/i.test(job.task) ? await craft(ctx.repo, uid, job.task, { n: 1 }) : ''), content: shot ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: shot } }, { type: 'text', text: words }] : words };
   if (ctx.browseThink) return ctx.browseThink(ask);
   // Google's free AI is crowded at times. Once it was, the backup goes first for a few minutes: a browser that waits costs minutes too
   const { cfg } = ctx, log = (x) => { if (/^gemini\S*: (5\d\d|\w*(Timeout|Abort))/.test(x)) crowded = Date.now() + 4 * MIN; cfg.log?.(x); }, quick = { hurry: true, geminiRetries: 1, geminiTimeout: 14_000, geminiBudget: 14_000, backupTimeout: 25_000, log }; if (strong) Object.assign(quick, { geminiTimeout: 40_000, geminiBudget: 40_000 });
@@ -172,7 +173,7 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   const mg = job.walk ? { ...(await get(repo, uid, 'mingle', {})) } : null; if (job.mission && mg) { const ms = await missionOf(repo, uid, job.mission); mg.product = ms ? asProduct(ms) : null; mg.go = true; } // the mission itself was the yes for its answers
   const no = job.walk ? notHere(job, kind, page, words, log, mg, now) : '';
   if (no === 'stop') return send(await save(repo, uid, end(job, 'done', 'That is the number you chose for today.')), null); if (no) { job.steps.at(-1).note = no; await save(repo, uid, job); return send(job, { act: 'wait' }); }
-  if (rules.free && (!job.walk || job.many || mg.go) && !ALWAYS_ASK.includes(kind) && !(job.by === 'chief' && TO_PEOPLE.includes(kind))) { // what Chief thought up by itself does not speak to people unasked
+  if (rules.free && (!job.walk || job.many || mg.go) && !ALWAYS_ASK.includes(kind) && !(['chief', 'crew'].includes(job.by) && TO_PEOPLE.includes(kind))) { // what Chief or a coworker thought up by itself does not speak to people unasked
     if (['comment', 'message'].includes(kind) && words && log.some((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < 7 * DAY && squash(x.words) === squash(words))) { job.steps.at(-1).note = 'not pressed: these exact words went out before. Write something that fits this person'; await save(repo, uid, job); return send(job, { act: 'wait' }); }
     await out(repo, uid, job, a, 'alone', words); await save(repo, uid, job); return send(job, press(a));
   }
@@ -237,7 +238,7 @@ export async function queueJob(ctx, uid, b) {
   const { repo } = ctx; if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (!(await rulesOf(repo, uid)).on) throw fail(409, 'Everything is stopped in the browser. Switch it on first.');
   const task = text(b.task, 2000); if (task.length < 8) throw fail(400, 'Say what should be done.'); if (await tooMany(ctx, 'bwj:' + uid, 80, DAY)) throw fail(429, 'Eighty jobs today is the most.');
   const old = await jobsOf(repo, uid); for (const j of old.slice(25)) if (OVER.includes(j.state)) await repo.delSetting(uid, 'bw:' + j.id); if (old.filter((j) => j.state === 'queued').length >= 10) throw fail(409, 'Ten jobs are waiting already.');
-  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle', 'mission'].includes(b.by) ? b.by : '', mission: b.by === 'mission' ? b.mission : '', topic: b.by === 'mission' ? b.topic : '', walk: ['mingle', 'mission'].includes(b.by) && isWalk(b.walk) ? b.walk : '', each: Math.min(WALK, Math.max(1, b.each | 0)), how: b.crew ? (await get(repo, uid, 'bw_crew', [])).find((c) => c.id === b.crew)?.how : null }); await wakeUp(ctx, uid); return j;
+  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle', 'mission', 'crew'].includes(b.by) ? b.by : '', mission: b.by === 'mission' ? b.mission : '', topic: b.by === 'mission' ? b.topic : '', walk: ['mingle', 'mission'].includes(b.by) && isWalk(b.walk) ? b.walk : '', each: Math.min(WALK, Math.max(1, b.each | 0)), how: b.crew ? (await get(repo, uid, 'bw_crew', [])).find((c) => c.id === b.crew)?.how : null }); await wakeUp(ctx, uid); return j;
 }
 export async function browseRoute(ctx, { p, M, uid, json }) {
   const m = /^\/api\/browse(?:\/(rules|crew|take|cloud|many|lessons|say|missions|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body }); let b0;

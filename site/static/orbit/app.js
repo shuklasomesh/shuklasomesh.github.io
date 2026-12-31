@@ -2021,7 +2021,7 @@ async function enter(later) {
   if (!later) rooms.load(true);
   await share.drain(); // first: whoever pressed Share is looking at the screen right now
   if (later) { const ok = await later; if (ok === null || !token()) return; if (ok) { for (const i of items) if (applyAI(i)) store.put(i); $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn(); $('#cap-intents').hidden = !aiOn(); render(true); rooms.load(true); } }
-  await rooms.adopt(); site.adopt();
+  await rooms.adopt(); site.adopt(); if (useApi() && token() && aiOn() && (!ONLY || ONLY === 'chief')) rooms.dock().catch(() => {});
   if (items.some(working)) watch();
   if (useApi() && server) api('/api/agent/settings').then((s) => { server.publish = !!s.publish; const was = !!server.owner; server.owner = !!s.owner; warm.set('server', server); once(); if (server.owner !== was || solo?.ownerOnly) { buildTabs(); if (solo) render(true); } if (server.owner) { rooms.chief.load(); if (current === 'team') renderSoon(); badges(); } }).catch(() => {});
   if (useApi() && server) api('/api/google/status').then(mailFlags).catch(() => {});

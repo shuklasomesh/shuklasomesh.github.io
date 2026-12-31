@@ -40,6 +40,7 @@ import { pennyRoute } from './penny.mjs';
 import { patchRoute } from './patch.mjs';
 import { profileRoute } from './profile-kit.mjs';
 import { marketOpenRoute, marketRoute } from './market.mjs';
+import { skillsRoute } from './skills.mjs';
 import { browseRoute } from './browse.mjs';
 import { insightRoute } from './insight.mjs';
 import { mateMcp, matesRoute } from './mates.mjs';
@@ -305,6 +306,7 @@ export function createOrbit(opts = {}) {
       if (pn) return send(res, pn.status, pn.body);
       const pk = await profileRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024) });
       if (pk) return send(res, pk.status, pk.body);
+      const sk = await skillsRoute(own, { p, M, uid, json: () => readJson(req, 8 * 1024) }); if (sk) return send(res, sk.status, sk.body);
       const mk = await marketRoute(own, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(res, mk.status, mk.body);
       const it = await insightRoute(own, { p, M, uid, json: () => readJson(req, 16 * 1024) });

@@ -217,13 +217,15 @@ How you talk: the answer first, then at most one next step. Short, everyday word
 export async function carry(ctx, uid, what, raw, now = new Date()) {
   const { repo } = ctx, words = text(raw, 4000), out = { go: '' }; if (!words) return out;
   if (what === 'job') { const { startRun } = await import('./work.mjs'); const r = await startRun(ctx, uid, { recipe: 'free', values: { job: words } }); out.go = 'run_' + r.id; }
+  else if (what === 'chief') { const r = await hear(ctx, uid, words); out.say = line(r.speak, 900); }
   else if (what === 'save') { await ctx.capture(uid, words, 'voice'); out.go = 'today'; }
   else if (what === 'find') { const { ask } = await import('./brain.mjs'); const r = await ask(ctx.cfg, repo, uid, words); out.say = line(r.answer || 'Nothing you saved matches that yet.', 700); }
   else if (what === 'post') { await writeDay(ctx, uid, { day: dayOf(now), told: words, now }); out.go = 'grow'; }
   return out;
 }
-export async function hear(ctx, uid, raw, before = []) {
+export async function hear(ctx, uid, raw, before = [], spoken = true) {
   const said = text(raw, 4000); if (!said) throw fail(400, 'I heard nothing.'); const now = new Date();
+  if (await isOwner(ctx.repo, uid)) { const { assistant } = await import('./chief-bot.mjs'), r = await assistant(ctx, uid, said, null, { spoken, strict: true }), say = r.texts.join('\n\n'); return { heard: said, did: 'chief', say, speak: line(say.replace(/https?:\/\/\S+/g, ''), 700), go: r.go || '' }; } // one Chief, one memory: the same talk here, in Discord and in Telegram
   const o = await claudeJSON(await brain(ctx, uid), { tier: 'fast', effort: 'low', schema: TALK, system: `You are Chief, the person's own helper, in a spoken talk. Decide what they want.
 job: a piece of work that takes research or making something. save: a thought, a link or a reminder to keep. find: they ask about something they saved earlier. post: they tell you something that happened and it should become today's post. today: they ask what is on today. talk: anything else, answer it yourself.
 ${MANNERS}
@@ -235,14 +237,14 @@ ${await picture(ctx, uid, dayOf(now))}`, content: [...[].concat(before).slice(-6
    the browser gets a pass for one talk, tied to exactly this setup. */
 const LIVE = 'models/gemini-live-1';
 export async function openLine(ctx, uid, { voice, hindi } = {}) {
-  const cfg = await brain(ctx, uid); if (!cfg.geminiKey) throw fail(501, 'The open line needs a Gemini key.'); const { VOICES } = await import('./ai.mjs'); const now = Date.now(), at = (ms) => new Date(now + ms).toISOString().replace(/\.\d+Z$/, 'Z');
+  const cfg = await brain(ctx, uid); if (!cfg.geminiKey) throw fail(501, 'The open line needs a Gemini key.'); const { VOICES } = await import('./ai.mjs'); const boss = await isOwner(ctx.repo, uid); const now = Date.now(), at = (ms) => new Date(now + ms).toISOString().replace(/\.\d+Z$/, 'Z');
   const setup = { model: LIVE, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] || VOICES.clear } } }, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
     systemInstruction: { parts: [{ text: `You are Chief, the person's own helper, on the phone with them. You sound warm, awake and clear, at a natural pace, like a good colleague.
 Speak the language they speak: everyday Hindi with the usual English words if they speak Hindi, Indian English if they speak English. Begin in ${hindi ? 'Hindi' : 'English'}. One or two short sentences each time, then listen.
-When they want work done, something kept, something found or a post written, call carry_out at once and say that it has started. For everything else answer yourself from what stands below. If it does not stand there, say that you do not know.
-${MANNERS}
+${boss ? `You can do real things. For everything that has to be looked up, decided, started, written, sent or changed, first say a few words such as "one moment", then call carry_out with what=chief and their whole wish in words. Its answer is what happened: tell it shortly in your own words. Small talk and what stands below you answer yourself.` : `When they want work done, something kept, something found or a post written, call carry_out at once and say that it has started. For everything else answer yourself from what stands below. If it does not stand there, say that you do not know.`}
+${boss ? MANNERS.slice(MANNERS.indexOf('Never say that')) : MANNERS}
 ${await picture(ctx, uid, dayOf(new Date()))}` }] },
-    tools: [{ functionDeclarations: [{ name: 'carry_out', description: 'Starts work for the person', parameters: { type: 'OBJECT', required: ['what', 'words'], properties: { what: { type: 'STRING', enum: ['job', 'save', 'find', 'post'], description: 'job: research or making something. save: keep a thought, link or reminder. find: look in what they saved. post: something that happened becomes the post of today' }, words: { type: 'STRING', description: 'The task, note or question in full, in plain words' } } } }] }],
+    tools: [{ functionDeclarations: [{ name: 'carry_out', description: 'Starts work for the person', parameters: { type: 'OBJECT', required: ['what', 'words'], properties: { what: { type: 'STRING', enum: [...(boss ? ['chief'] : []), 'job', 'save', 'find', 'post'], description: 'job: research or making something. save: keep a thought, link or reminder. find: look in what they saved. post: something that happened becomes the post of today' }, words: { type: 'STRING', description: 'The task, note or question in full, in plain words' } } } }] }],
     realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 450 } }, inputAudioTranscription: {}, outputAudioTranscription: {} };
   const r = await (cfg.fetchImpl || fetch)('https://generativelanguage.googleapis.com/v1beta/auth_tokens', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.geminiKey }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ uses: 1, expireTime: at(29 * 60e3), newSessionExpireTime: at(9 * 60e3), bidiGenerateContentSetup: setup }) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.name) { ctx.log?.('open line: ' + (j.error?.message || r.status)); throw fail(502, 'The open line is busy.'); } return { pass: j.name, setup };
@@ -266,7 +268,7 @@ export async function growRoute(ctx, { p, M, uid, json }) {
     const fresh = new Map(); for (const c of [...counts].sort((a, b) => a.day.localeCompare(b.day))) fresh.set(c.place, c); return { settings, today, theme: themeOf(today).name, pace: pace(counts, settings, today), counts: [...fresh.values()], history: counts.filter((c) => c.place === 'linkedin').slice(-60), places, posts: ps.slice(0, 14).map((p) => ({ ...p, sources: (p.sources || []).map(({ title, url, by }) => ({ title, url, by })) })), people: all.filter((x) => x.state !== 'no').slice(0, 80), did: { commented: on('commented'), connected: on('connected') }, last, linkedin, doors: doors(settings.looking) }; };
   try {
     if (!(await mayWork(ctx, uid))) throw fail(403, 'Chief is not open to everyone yet.');
-    if (p === '/api/grow' && M === 'GET') return ok(await whole());
+    if (p === '/api/grow' && M === 'GET') return ok(await whole()); if (p === '/api/grow/talk' && M === 'GET') return ok({ said: (await isOwner(repo, uid)) ? ((await repo.getSetting(uid, 'chief_chat', {})).said || []).slice(-40) : [] });
     if (p === '/api/grow' && M === 'PUT') { const b = await json(); await repo.setSetting(uid, 'grow', cleanSettings(b, await settingsOf(repo, uid))); if (b.now != null && b.now !== '') await count(repo, uid, 'linkedin', b.now, today); return ok(await whole()); }
     if (M !== 'POST') return null; const b = await json();
     if (p === '/api/grow/count') { await count(repo, uid, b.place, b.n, today); return ok(await whole()); }
@@ -275,7 +277,7 @@ export async function growRoute(ctx, { p, M, uid, json }) {
     if (p === '/api/grow/paste') { await limited(); const r = await fromPaste(ctx, uid, b.text); return ok({ ...(await whole()), made: r.made }); }
     if (p === '/api/grow/line') { if (repo.limited && (await repo.limited('line:' + uid, 40, 60 * 60_000))) throw fail(429, 'The line rests for a while.'); return ok(await openLine(ctx, uid, b)); }
     if (p === '/api/grow/do') { await limited(); return ok(await carry(ctx, uid, b.what, b.words)); }
-    if (p === '/api/grow/talk') { await limited(); return ok(await hear(ctx, uid, b.text, b.before)); }
+    if (p === '/api/grow/talk') { await limited(); return ok(await hear(ctx, uid, b.text, b.before, b.spoken !== false)); }
     let m = /^\/api\/grow\/hold\/(20\d\d-\d\d-\d\d)$/.exec(p); if (m) { await hold(ctx, uid, m[1], b.act === 'go' ? 'go' : 'stop'); return ok(await whole()); }
     m = /^\/api\/grow\/post\/(20\d\d-\d\d-\d\d)(\/medium)?$/.exec(p); if (m) { if (m[2]) { await limited(); await longer(ctx, uid, m[1]); } else await use(ctx, uid, m[1], b); return ok(await whole()); }
     m = /^\/api\/grow\/p\/([0-9a-f]{14})$/.exec(p); if (m) { await act(ctx, uid, m[1], b); return ok(await whole()); } return null;

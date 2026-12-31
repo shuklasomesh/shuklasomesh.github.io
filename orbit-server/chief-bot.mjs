@@ -43,7 +43,7 @@ async function browserSays(ctx, uid, t, low, st) {
   if (!yes && !no) return ''; if (yes && job.state === 'asks' && String(job.ask.words || '').length > 900) return `That one is long. Read it in full first: https://aicoworkerr.si/orbit/browser.html`;
   await answer(ctx, uid, job.id, { yes }); return yes ? 'Good. It goes on in the browser.' : 'Left out. It goes on without that.';
 }
-export async function chat(ctx, uid, said) {
+export async function chat(ctx, uid, said, { spoken = false } = {}) {
   const { repo } = ctx, t = String(said || '').trim(), low = t.toLowerCase().replace(/^\//, '').replace(/[.!]+$/, ''); const c = await import('./chief.mjs');
   if (!low || /^(start|help)\b/.test(low)) return { texts: [HELP], keys: MENU }; if (/^ask\b[:\s]+\S/.test(low) || (/https?:\/\//i.test(t) && t.replace(/https?:\/\/\S+/gi, '').trim().length < 8)) return { texts: [await mine(ctx, uid, t)] };
   if (['today', 'plan', 'aaj'].includes(low)) return { texts: [await todayText(ctx, uid, await c.today(ctx, uid))], keys: MENU };
@@ -60,13 +60,15 @@ export async function chat(ctx, uid, said) {
   if (low === 'team') { const { crewOf } = await import('./chief-team.mjs'); const stuck = (await crewOf(ctx, uid)).filter((x) => x.state === 'needs'); return { texts: [stuck.length ? stuck.map((x) => `${x.name}: ${x.says}`).join('\n\n') : 'Everybody works.'], keys: stuck.some((x) => x.run) ? [stuck.filter((x) => x.run).slice(0, 3).map((x) => ['Send ' + x.name, 'send ' + x.key])] : undefined }; }
   const s = /^send\s+(radar|orbit|grow|mingle)$/.exec(low); if (s) { await c.sendOff(ctx, uid, [s[1]]); return { texts: ['Goes off within five minutes. What it finds shows up under "next" and in the app.'] }; }
   if (/AIza[\w-]{20}|\bAQ\.[\w-]{20}|sk-[\w-]{20}|\bgh[pousr]_\w{20}/.test(t)) return { texts: ['That looks like a key. I did not keep it. Delete this message, and put the key into the app under Your accounts, where it is locked away.'] };
-  const { decide } = await import('./chief-mind.mjs'); const r = await decide(ctx, uid, t, st.said || []); await save(repo, uid, { said: [...(st.said || []), { me: false, t: line(t, 500) }, { me: true, t: line(r.say, 500) }].slice(-12) }); return { texts: [r.say] };
+  const { decide, keepTalk } = await import('./chief-mind.mjs'); const r = await decide(ctx, uid, t, st.said || [], { spoken }); await keepTalk(ctx, uid, [{ me: false, t }, { me: true, t: r.say }]); return { texts: [r.say], go: r.go };
 }
+/* a long answer goes out as several messages, cut between two paragraphs or sentences */
+export function parts(s, n) { const out = []; let t = String(s || '').trim(); while (t.length > n) { const c = t.slice(0, n), cut = ['\n\n', '\n', '. ', '। ', ' '].map((x) => c.lastIndexOf(x) + 1).find((x) => x > n * 0.4) || n; out.push(t.slice(0, cut).trim()); t = t.slice(cut).trim(); } if (t) out.push(t); return out; }
 /* everybody else's private assistant stays what it was; the owner's is Chief */
-export async function assistant(ctx, uid, raw, voice) {
+export async function assistant(ctx, uid, raw, voice, o = {}) {
   if (!(await isOwner(ctx.repo, uid))) return { texts: [await mine(ctx, uid, raw, voice)] }; let said = raw;
   if (voice) { const cc = await withBrain(ctx, uid); const t = await transcribeVoice(cc.cfg, voice); said = [raw, t.text].filter(Boolean).join('\n'); if (!said) return { texts: ['I could not hear anything in that.'] }; }
-  try { return await chat(await withBrain(ctx, uid), uid, said); } catch (e) { if (e.status && e.status < 500) return { texts: [e.message] }; throw e; }
+  try { return await chat(await withBrain(ctx, uid), uid, said, o); } catch (e) { if (!o.strict && e.status && e.status < 500) return { texts: [e.message] }; throw e; }
 }
 
 /* ---------------- two bots, ready to be switched on: Chief for the owner, and one for everybody who asks about aicoworkerr ---------------- */

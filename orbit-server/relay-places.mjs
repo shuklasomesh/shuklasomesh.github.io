@@ -10,7 +10,7 @@ import { isOwner } from './pipeline.mjs';
 import { GRAPH } from './creators.mjs';
 import { transcribeVoice } from './ai.mjs';
 import { fail, line, text, rid, tooMany, PLACES, SIZE, botOf, botsOf, placesOf, placeOf, savePlace, mapGet, mapSet, converse, relayRecord } from './relay.mjs';
-import { assistant } from './chief-bot.mjs';
+import { assistant, parts } from './chief-bot.mjs';
 
 const te = new TextEncoder(); const JSONH = { 'content-type': 'application/json' };
 const later = (ctx, p) => { const q = p.catch((e) => ctx.log?.('relay: ' + e.message)); return ctx.wait ? ctx.wait(q) : q; };
@@ -87,7 +87,7 @@ async function dcPrivate(ctx, user) {
   for (const m of maps.slice(0, 40)) { const w = await whose(ctx, m.k); if (!w) continue; if (w.bot.job === 'me' && w.at?.me === user) return w; if (w.bot.job !== 'me') only = maps.length === 1 ? w : null; } return only;
 }
 async function dcAnswer(ctx, w, m) {
-  if (w.bot.job === 'me') return w.at?.me && w.at.me === m.user ? { text: (await assistant(ctx, w.uid, m.text)).texts.join('\n\n').slice(0, SIZE.discord) } : m.listening ? null : { text: 'This is a private assistant. It only answers its owner.' };
+  if (w.bot.job === 'me') return w.at?.me && w.at.me === m.user ? (([first, ...more]) => ({ text: first, more: more.slice(0, 4) }))(parts((await assistant(ctx, w.uid, m.text, m.voice)).texts.join('\n\n'), SIZE.discord)) : m.listening ? null : { text: 'This is a private assistant. It only answers its owner.' };
   return converse(ctx, w.uid, w.bot, { place: 'discord', ext: w.at?.ext, chat: `${m.channel}.${m.user}`, who: m.who, text: m.text, group: !!m.guild, listening: m.listening, to: { channel: m.guild ? m.channel : '', message: m.message || '', user: m.user } });
 }
 /* the website check, for everybody: works in a server where nobody ever heard of us, and everybody there sees the card */
@@ -110,6 +110,7 @@ export async function discordHook(ctx, raw, sig, stamp) {
   later(ctx, (async () => {
     let out = null; try { out = await dcAnswer(ctx, w, { guild: i.guild_id, channel: i.channel_id || i.channel?.id, user: u.id, who: u.global_name || u.username, text: q }); } catch (e) { ctx.log?.('discord: ' + e.message); }
     await dc(ctx, '', `/webhooks/${a.id}/${i.token}/messages/@original`, { method: 'PATCH', body: dcSay({ content: `${target || i.data.name === 'check' ? '' : `> ${line(q, 200)}\n`}${out?.text || 'I could not answer that. Please try again in a minute.'}`.slice(0, 2000), allowed_mentions: { parse: [] } }) });
+    for (const t of out?.more || []) await dc(ctx, '', `/webhooks/${a.id}/${i.token}`, { method: 'POST', body: dcSay({ content: t, flags: 64, allowed_mentions: { parse: [] } }) });
   })()); return { status: 200, body: { type: 5, data: w.bot.job === 'me' ? { flags: 64 } : {} } };
 }
 /* ---------- servers of other people: the bot was added with one press, nobody there has an account with us ---------- */
@@ -160,10 +161,12 @@ export async function discordEvent(ctx, type, d, me) {
   if (type !== 'MESSAGE_CREATE' || d.author?.bot || d.webhook_id || ![0, 19].includes(d.type ?? 0)) return;
   const called = !d.guild_id || (d.mentions || []).some((x) => x.id === me) || (!!me && d.referenced_message?.author?.id === me); const w = d.guild_id ? await whose(ctx, 'discord:' + d.guild_id) : await dcPrivate(ctx, d.author.id);
   if (d.guild_id && (called ? !w : ((await ctx.repo.getSetting(await ctx.repo.firstUserId(), roomKey(d.guild_id), null))?.watch || []).includes(d.channel_id) && !(w?.at?.listen || []).includes(d.channel_id))) return dcGuest(ctx, d, me, called); if (!w?.bot.on) return;
-  const listening = !called && (w.at?.listen || []).includes(d.channel_id); if (!called && !listening) return; const said_ = text(String(d.content || '').replace(new RegExp(`<@!?${me}>`, 'g'), ' ')); const a = await dcApp(ctx); if (!said_) { if (!called) return; }
+  const listening = !called && (w.at?.listen || []).includes(d.channel_id); if (!called && !listening) return; const said_ = text(String(d.content || '').replace(new RegExp(`<@!?${me}>`, 'g'), ' ')); const a = await dcApp(ctx), note = !d.guild_id && w.bot.job === 'me' && w.at?.me === d.author.id ? (d.attachments || []).find((x) => /^audio\//.test(x.content_type || '') && x.size < 8e6 && /^https:\/\/(cdn|media)\.discordapp\.(com|net)\//.test(x.url || '')) : null; if (!said_ && !note && !called) return;
   if (await tooMany(ctx, 'dcmsg:' + (d.guild_id || d.author.id), 60, 10 * 60e3)) return; if (called) await dc(ctx, a.token, `/channels/${d.channel_id}/typing`, { method: 'POST' }).catch(() => {});
-  const out = await dcAnswer(ctx, w, { guild: d.guild_id, channel: d.channel_id, user: d.author.id, who: d.member?.nick || d.author.global_name || d.author.username, text: said_ || '/help', message: d.id, listening }); if (!out?.text) return;
+  let voice = null; if (note) try { const f = await (ctx.cfg.fetchImpl || fetch)(note.url, { signal: AbortSignal.timeout(20000) }); if (f.ok) voice = { bytes: new Uint8Array(await f.arrayBuffer()), mime: note.content_type.split(';')[0] }; } catch (e) { ctx.log?.('discord voice: ' + e.message); } // a voice note from the owner: heard, not kept
+  const out = await dcAnswer(ctx, w, { guild: d.guild_id, channel: d.channel_id, user: d.author.id, who: d.member?.nick || d.author.global_name || d.author.username, voice, text: said_ || (voice ? '' : '/help'), message: d.id, listening }); if (!out?.text) return;
   const r = await dc(ctx, a.token, `/channels/${d.channel_id}/messages`, { method: 'POST', body: dcSay({ content: out.text, message_reference: { message_id: d.id, fail_if_not_exists: false } }) }); if (!r.ok) ctx.log?.(`discord send: ${r.status} ${said(r)}`);
+  for (const t of (r.ok && out.more) || []) await dc(ctx, a.token, `/channels/${d.channel_id}/messages`, { method: 'POST', body: dcSay({ content: t }) });
 }
 /* is there anything the open line is needed for? */
 export async function discordBusy(ctx) { const o = await ctx.repo.firstUserId(); return o != null && !!(await appOf(ctx, 'discord')); } // open as soon as there is a bot: strangers add it at any hour

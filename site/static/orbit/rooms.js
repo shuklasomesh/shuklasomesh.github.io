@@ -289,7 +289,7 @@ export function makeRooms(k) {
 
   const route = (text, triaged) => { const t = triaged?.[0]; if (!t) return ''; const r = ROOMS[takerOf(t.kind)]; return `${r.name} ${TAKES[r.key]}`; };
   return {
-    load, warm, adopt, hand, refreshHand, route, countFor, head, wireHead, buildBlock, foundBlock, builderAct, make, visit,
+    load, warm, adopt, dock: () => chief.dock(), hand, refreshHand, route, countFor, head, wireHead, buildBlock, foundBlock, builderAct, make, visit,
     crew: () => crew || [], toggle, activity: () => act || { coworkers: [], items: [] }, waits: (room) => waiting().filter((w) => (room === 'jobs' ? w.who === 'Orbit' : w.who.toLowerCase() === room)),
     view(v) { return CHIEF_VIEW.test(v) ? chief.view(v) : v === 'team' ? teamView() : v === 'writer' ? writerView() : v === 'mingle' ? k.mingle.view() : v === 'relay' ? k.relay.view() : v === 'penny' ? k.penny.view() : v === 'patch' ? k.patch.view() : v === 'site' ? k.site.view() : v === 'idea' ? k.idea.view() : v === 'hire' ? hireView() : crewView(v); },
     wire(v, root) { mountBots(root); if (CHIEF_VIEW.test(v)) chief.wire(v, root); else if (v === 'team') wireTeam(root); else if (v === 'writer') wireWriter(root); else if (v === 'mingle') k.mingle.wire(root); else if (v === 'relay') k.relay.wire(root); else if (v === 'penny') k.penny.wire(root); else if (v === 'patch') k.patch.wire(root); else if (v === 'site') k.site.wire(root); else if (v === 'idea') k.idea.wire(root); else if (v === 'hire') wireHire(root); else wireCrew(root, v); },

@@ -3,6 +3,7 @@ import { makeEyes } from './eyes.js';
 import { SIGNS } from './signs.js';
 import { SPOTS, spotsIn } from './places.js';
 import { peek as atDoor } from './peek.js';
+import { makeMissions } from './missions.js';
 // Inside the aicoworkerr browser it also does the work: look at the page, ask the server for the next move, make it, look again.
 const $ = (s) => document.querySelector(s), wv = window.chrome?.webview, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== '')); return e; };
@@ -42,7 +43,7 @@ function card(job) {
 }
 function draw() {
   const { rules, jobs, crew, log, browser } = home; $('#on').textContent = !rules.on ? 'Everything is stopped' : browser?.on && (!cloudOn() || jobs.some((j) => j.state === 'running')) ? 'Working' : cloudOn() ? 'Ready' : browser ? 'Browser is closed' : ''; $('#on').className = 'on' + (rules.on && (browser?.on || cloudOn()) ? ' yes' : ''); drawDial();
-  $('#get').hidden = !!wv; $('#need').hidden = !!(wv || cloudOn() || browser); $('#first').hidden = rules.free !== null; const cur = jobs.find((j) => OPEN.includes(j.state)); $('#pause').hidden = !wv || !(paused || jobs.some((j) => j.state === 'running')); $('#b-show').hidden = !wv; drawSpots(); drawMany(); drawLessons(); const apart = jobs.filter((j) => !j.many || ['asks', 'ask', 'signin', 'yours', 'stuck'].includes(j.state) || !home.many?.some((m) => m.items.some((x) => x.job === j.id)));
+  $('#get').hidden = !!wv; $('#need').hidden = !!(wv || cloudOn() || browser); $('#first').hidden = rules.free !== null; const cur = jobs.find((j) => OPEN.includes(j.state)); $('#pause').hidden = !wv || !(paused || jobs.some((j) => j.state === 'running')); $('#b-show').hidden = !wv; drawSpots(); drawMany(); drawLessons(); board(home.missions); const apart = jobs.filter((j) => !j.many || ['asks', 'ask', 'signin', 'yours', 'stuck'].includes(j.state) || !home.many?.some((m) => m.items.some((x) => x.job === j.id)));
   const sig = JSON.stringify([apart, [...lanes.keys()]]); if (sig !== drawn && !(document.activeElement?.closest?.('#now') && /TEXTAREA/.test(document.activeElement.tagName) && cur?.ask)) { drawn = sig; const opened = [...$('#now').querySelectorAll('details')].map((d) => d.open); $('#now').replaceChildren(...apart.slice(0, 6).map(card)); if (opened.length) [...$('#now').querySelectorAll('details')].forEach((d, i) => (d.open = !!opened[i])); }
   $('#crew').replaceChildren(...crew.map((c) => el('li', {}, el('div', { className: 'top' }, el('b', { textContent: c.name }), el('small', { textContent: { day: `every day at ${c.at}`, weekdays: `Monday to Friday at ${c.at}`, week: `every Monday at ${c.at}`, '6h': 'every 6 hours' }[c.every] || 'when you press Start' })), c.does.startsWith(c.name) && c.does.length <= 40 ? '' : el('div', { textContent: c.does }), c.how?.length ? el('small', { textContent: `You showed it: ${c.how.length} steps` }) : '', el('div', { className: 'row' }, el('button', { textContent: 'Start now', onclick: (e) => busy(e.currentTarget, $('#give-err'), async () => { await api('/api/browse', { task: c.does, name: c.name, url: c.url, crew: c.id }); nudge(); await load(); $('#menu').close(); scrollTo({ top: 0 }); }) }), el('button', { className: 'thin', textContent: 'Remove', onclick: (e) => busy(e.currentTarget, $('#c-err'), async () => { home = await api('/api/browse/crew/' + c.id, null, 'DELETE'); draw(); }) })))));
   const SEEN = { seen: 'on the page', pressed: 'sent', unclear: 'not sure it went out', failed: 'did not go out' };
@@ -65,6 +66,8 @@ function drawDial() {
 }
 $('#other').onsubmit = (e) => { e.preventDefault(); const u = $('#o-url').value.trim().replace(/^http:/, 'https:'); if (u) look({ url: /^https:/.test(u) ? u : 'https://' + u, take: true, label: u.replace(/^https:\/\//, '').split('/')[0] }); };
 $('#forget').onclick = (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Press again to sign out of every site'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Sign out everywhere'; }, 5000); return; } busy(b, $('#r-err'), async () => { await api('/api/browse/cloud', { forget: true }); await load(); $('#r-err').textContent = 'Forgotten. It has no account of yours any more.'; }); };
+/* the goals that go on every day */
+const board = makeMissions($('#missions'), { api, onHome: (h) => { home = h; draw(); nudge(); }, onSign: (p) => { const url = SITES.find((s) => s[0] === SPOTS[p.id].site)?.[2] || `https://www.${SPOTS[p.id].site}/`; if (wv) hand('open', { url }); else if (cloudOn()) look({ url, take: true, label: p.name }); else $('#menu').showModal(); } });
 let inHere = []; const signedNow = () => (wv ? inHere : home?.cloud?.signed || []);
 async function load() { if (wv) { const r = await hand('signed'); if (r?.sites) inHere = r.sites; } home = await api('/api/browse'); draw(); }
 /* the page a job is on: its own tab in the Windows app, the screen of the cloud browser elsewhere */
@@ -113,7 +116,7 @@ $('#s-done').onclick = (e) => busy(e.currentTarget, $('#s-err'), async () => {
 });
 const setRules = async (b) => { home = await api('/api/browse/rules', b, 'PUT'); draw(); fillRules(); nudge(); };
 $('#first').onchange = (e) => busy($('#send'), $('#give-err'), () => setRules({ free: e.target.value === 'yes' }));
-$('#give').onsubmit = (e) => { e.preventDefault(); const t = $('#task').value.trim(); if (home?.rules.free === null) { $('#give-err').textContent = 'Choose first: by itself, or ask you.'; $('#first input').focus(); return; } busy($('#send'), $('#give-err'), async () => { const to = places(); if (to.length) { home = await api('/api/browse/many', { task: t, places: to }); picked.clear(); } else await api('/api/browse', { task: t }); $('#task').value = ''; spotSig = ''; grow(); nudge(); await load(); if (to.length) $('#many').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); };
+$('#give').onsubmit = (e) => { e.preventDefault(); const t = $('#task').value.trim(); if (home?.rules.free === null) { $('#give-err').textContent = 'Choose first: by itself, or ask you.'; $('#first input').focus(); return; } busy($('#send'), $('#give-err'), async () => { const to = places(), r = await api('/api/browse/say', { task: t, places: to }); home = r; picked.clear(); $('#task').value = ''; spotSig = ''; grow(); nudge(); await load(); const see = { many: '#many', mission: '#missions' }[r.did]; if (see) $(see).scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (r.did !== 'once') $('#give-err').textContent = r.did === 'lesson' ? 'I will remember that.' : 'It is under Menu, Every day.'; }); };
 const grow = () => { const t = $('#task'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; }; $('#task').oninput = () => { grow(); if (home) drawSpots(); };
 /* speaking instead of typing, where the browser can listen */
 const Ear = window.SpeechRecognition || window.webkitSpeechRecognition; if (Ear && !wv) { let ear = null; $('#mic').hidden = false; $('#mic').onclick = () => { if (ear) return ear.stop(); const was = $('#task').value.trim(); ear = new Ear(); ear.lang = localStorage.getItem('orbit.voice') || (/^hi/.test(navigator.languages?.join() || '') ? 'hi-IN' : 'en-IN'); ear.interimResults = true; ear.onresult = (e) => { $('#task').value = [was, [...e.results].map((r) => r[0].transcript).join('')].filter(Boolean).join(' '); $('#task').oninput(); }; ear.onerror = (e) => { if (e.error === 'not-allowed') $('#give-err').textContent = 'Allow the microphone for this page first.'; }; ear.onend = () => { ear = null; $('#mic').classList.remove('on'); $('#task').focus(); }; ear.start(); $('#mic').classList.add('on'); }; }
@@ -167,17 +170,18 @@ async function run(r) { const id = r.job.id; try { await work(r.job, r.move, r.e
 async function loop() {
   let quiet = 0; while (token()) {
     if (paused || lanes.size >= LANES) { await nap(3000); continue; }
-    try { const r = await api('/api/browse/take', { who: who(), busy: [...lanes.keys()] }); if (r.job) { quiet = 0; if (!home) await load(); lanes.set(r.job.id, 1); run(r).catch(() => {}); draw(); if (r.more) continue; } else if (r.other) $('#give-err').textContent = 'The browser on another computer is doing the work right now.'; if (!home || (!lanes.size && ++quiet % 3 === 0)) await load(); await watchDoor(); } catch (e) { if (e.status === 401) return; }
+    try { const r = await api('/api/browse/take', { who: who(), busy: [...lanes.keys()], signed: inHere }); if (r.job) { quiet = 0; if (!home) await load(); lanes.set(r.job.id, 1); run(r).catch(() => {}); draw(); if (r.more) continue; } else if (r.other) $('#give-err').textContent = 'The browser on another computer is doing the work right now.'; if (!home || (!lanes.size && ++quiet % 3 === 0)) await load(); await watchDoor(); } catch (e) { if (e.status === 401) return; }
     await nap(lanes.size || home?.jobs.some((j) => ['asks', 'ask', 'signin', 'yours'].includes(j.state)) ? 4000 : quiet < 20 ? 6000 : 15_000);
   }
 }
 $('#pause').onclick = async () => { paused = !paused; $('#pause').textContent = paused ? 'Go on' : 'Pause'; if (paused) await hand('rest'); else nudge(); };
+$('#pw').onchange = (e) => hand('keep', { on: e.target.checked });
 $('#auto').onchange = (e) => hand('start', { on: e.target.checked });
 
 async function open() {
   document.documentElement.classList.toggle('app', !!wv);
   if (!token()) return gate(); $('#desk').hidden = false; $('#m-open').hidden = false; $('#give-err').textContent = ''; try { await load(); fillRules(); drawMates(await api('/api/mates')); } catch (e) { $('#give-err').textContent = words(e); if (e.status === 401) return; }
-  if (wv) { $('#auto-l').hidden = false; hand('start').then((r) => ($('#auto').checked = !!r?.on)); loop(); } else (async () => { while (token()) { await nap(document.hidden ? 30_000 : home?.jobs.some((j) => ['queued', 'running'].includes(j.state)) ? 3000 : 12_000); if (!document.hidden) await load().catch(() => {}); } })();
+  if (wv) { $('#auto-l').hidden = false; hand('keep').then((r) => { if (r?.ok && 'on' in r) { $('#pw-l').hidden = false; $('#pw').checked = r.on; } }); hand('start').then((r) => ($('#auto').checked = !!r?.on)); loop(); } else (async () => { while (token()) { await nap(document.hidden ? 30_000 : home?.jobs.some((j) => ['queued', 'running'].includes(j.state)) ? 3000 : 12_000); if (!document.hidden) await load().catch(() => {}); } })();
   if (location.hash === '#agents') { $('#menu').showModal(); $('#agents').scrollIntoView(); }
 }
 open();

@@ -74,7 +74,7 @@ class Browser : Form {
   /* ---------- tabs ---------- */
   async Task<Tab> Make(string url, bool front, string lane = "") {
     var t = new Tab { View = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = stage.BackColor }, Id = ++count, Lane = lane }; stage.Controls.Add(t.View); if (!front) t.View.SendToBack(); tabs.Add(t); if (front) Front(t);
-    await t.View.EnsureCoreWebView2Async(env); var w = t.View.CoreWebView2; w.Settings.IsWebMessageEnabled = false; w.Settings.AreDefaultScriptDialogsEnabled = false; t.View.KeyDown += Keys_;
+    await t.View.EnsureCoreWebView2Async(env); var w = t.View.CoreWebView2; w.Settings.IsWebMessageEnabled = false; w.Settings.IsPasswordAutosaveEnabled = w.Settings.IsGeneralAutofillEnabled = keeps;  w.Settings.AreDefaultScriptDialogsEnabled = false; t.View.KeyDown += Keys_;
     w.NavigationStarting += delegate { t.Loading = true; t.World = 0; Tell(); }; w.NavigationCompleted += delegate { t.Loading = false; Tell(); }; w.HistoryChanged += delegate { Tell(); }; w.DocumentTitleChanged += delegate { t.Title = w.DocumentTitle; Tell(); };
     w.SourceChanged += delegate { var site = Host(w.Source); if (site != t.Site) { t.Site = site; t.Icon = ""; } Tell(); if (t == here) Say("here", site); }; w.FaviconChanged += async delegate { try { using (var s = await w.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) using (var m = new MemoryStream()) { if (s == null) return; s.CopyTo(m); t.Icon = m.Length > 0 && m.Length < 90000 ? "data:image/png;base64," + Convert.ToBase64String(m.ToArray()) : ""; Tell(); } } catch { } };
     w.NewWindowRequested += async delegate(object o, CoreWebView2NewWindowRequestedEventArgs e) {
@@ -117,7 +117,8 @@ class Browser : Form {
   }
 
   /* ---------- what the panel may ask for ---------- */
-  static readonly string[][] SIGNED = { new[] { "linkedin.com", "li_at" }, new[] { "github.com", "user_session" }, new[] { "instagram.com", "sessionid" }, new[] { "x.com", "auth_token" }, new[] { "facebook.com", "c_user" }, new[] { "reddit.com", "reddit_session" }, new[] { "google.com", "SID" }, new[] { "dev.to", "remember_user_token" }, new[] { "naukri.com", "nauk_at" } };
+  static readonly string KEEPS = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DATA, "passwords.txt"); bool keeps = File.Exists(KEEPS) ? File.ReadAllText(KEEPS) == "1" : true;
+  static readonly string[][] SIGNED = { new[] { "linkedin.com", "li_at" }, new[] { "github.com", "user_session" }, new[] { "instagram.com", "sessionid" }, new[] { "x.com", "auth_token" }, new[] { "facebook.com", "c_user" }, new[] { "reddit.com", "reddit_session" }, new[] { "google.com", "SID" }, new[] { "dev.to", "remember_user_token" }, new[] { "naukri.com", "nauk_at" }, new[] { "threads.com", "sessionid" }, new[] { "medium.com", "uid" }, new[] { "quora.com", "m-login" } };
   async void OnPanel(object o, CoreWebView2WebMessageReceivedEventArgs e) {
     if (e.Source.Split('?', '#')[0] != PANEL) return; Dictionary<string, object> m; try { m = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson); } catch { return; }
     object answer = null; var cmd = S(m, "cmd"); var lane = S(m, "lane"); Tab mine = null; try {
@@ -128,7 +129,8 @@ class Browser : Form {
       else if (cmd == "open") { Visit(S(m, "url")); answer = Ok(); }
       else if (cmd == "show") { var t = await Hands(lane); if (t.Url == "about:blank" && S(m, "url") != "") Go(t, S(m, "url")); Front(t); Bring(); answer = Ok(); }
       else if (cmd == "watch") { await Watch(true.Equals(m["on"])); answer = Ok(); }
-      else if (cmd == "signed") { var yes = new List<string>(); foreach (var x in SIGNED) foreach (var c in await panel.CoreWebView2.CookieManager.GetCookiesAsync("https://www." + x[0] + "/")) if (c.Name == x[1] && c.Value.Length > 0) { yes.Add(x[0]); break; } answer = new Dictionary<string, object> { { "ok", true }, { "sites", yes } }; }
+      else if (cmd == "signed") { var yes = new List<string>(); foreach (var x in SIGNED) foreach (var c in await panel.CoreWebView2.CookieManager.GetCookiesAsync("https://www." + x[0] + "/")) if (c.Name == x[1] && c.Value.Length > 0 && !c.Value.StartsWith("lo_") && c.Value != "0") { yes.Add(x[0]); break; } answer = new Dictionary<string, object> { { "ok", true }, { "sites", yes } }; }
+      else if (cmd == "keep") { if (m.ContainsKey("on")) { keeps = true.Equals(m["on"]); File.WriteAllText(KEEPS, keeps ? "1" : "0"); foreach (var t in tabs) if (t.View.CoreWebView2 != null) t.View.CoreWebView2.Settings.IsPasswordAutosaveEnabled = keeps; } answer = new Dictionary<string, object> { { "ok", true }, { "on", keeps } }; } // passwords: kept by WebView2, locked with the Windows account; this program and the server never see them
       else if (cmd == "start") { using (var k = Registry.CurrentUser.CreateSubKey(RUN)) { if (m.ContainsKey("on")) { if (true.Equals(m["on"])) k.SetValue("aicoworkerr", "\"" + Application.ExecutablePath + "\" --quiet"); else k.DeleteValue("aicoworkerr", false); } answer = new Dictionary<string, object> { { "ok", true }, { "on", k.GetValue("aicoworkerr") != null } }; } }
     } catch (Exception x) { if (mine != null) mine.World = 0; answer = No(x.Message); }
     try { panel.CoreWebView2.PostWebMessageAsJson(json.Serialize(new Dictionary<string, object> { { "id", m.ContainsKey("id") ? m["id"] : 0 }, { "answer", answer } })); } catch { }

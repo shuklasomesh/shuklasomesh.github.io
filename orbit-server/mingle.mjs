@@ -56,12 +56,12 @@ async function fromLinkedIn(cfg, topics) {
 }
 
 /* said yes once: what it wrote goes out by itself. By the official door where there is one, else by the browser that is signed in there */
-export const WEB_DAY = 5; const SITE = { linkedin: 'linkedin.com', threads: 'threads.net', bluesky: 'bsky.app' };
+export const WEB_DAY = 20; const SITE = { linkedin: 'linkedin.com', threads: 'threads.com', reddit: 'reddit.com', x: 'x.com', instagram: 'instagram.com', facebook: 'facebook.com', devto: 'dev.to', dev: 'dev.to', medium: 'medium.com', quora: 'quora.com' };
 async function sendOff(ctx, uid, made, now) {
   const { repo } = ctx, had = await all(repo, uid), out = had.filter((x) => x.auto && x.kind !== 'answer' && ['queued', 'sending', 'posted', 'web'].includes(x.state) && now - Date.parse(x.done_at || x.at) < DAY); let n = out.length, web = out.filter((x) => x.job).length, k = 0;
-  const open = (await repo.getSetting(uid, 'bw_cloud', {})).open || [], signed = (p) => SITE[p] && open.some((s) => String(s?.site || s).includes(SITE[p])); const blue = await isConnected(repo, uid, 'bluesky');
+  const open = await openOf(repo, uid), signed = (p) => SITE[p] && open.some((s) => String(s?.site || s).includes(SITE[p])); const blue = await isConnected(repo, uid, 'bluesky');
   for (const x of made) {
-    if (x.state !== 'waiting' || n >= MAX_DAY) continue; const at = new Date(+now + ++k * 25 * 60e3).toISOString();
+    if (x.state !== 'waiting' || n >= MAX_DAY) continue; const at = new Date(+now + ++k * 8 * 60e3).toISOString();
     if (blue && mayPost(x)) { n++; await put(repo, uid, { ...x, state: 'queued', auto: true, after: at }); } else if (signed(x.place) && web < WEB_DAY) { n++; web++; await put(repo, uid, { ...x, state: 'queued', auto: true, web: true, after: at }); }
   }
 }
@@ -75,7 +75,9 @@ async function followJobs(ctx, uid, now) {
   }
 }
 /* the browser goes and looks for itself, one place after the other. What went out there is written into the same book */
-const openOf = async (repo, uid) => (await repo.getSetting(uid, 'bw_cloud', {})).open || [];
+const openOf = async (repo, uid) => [...new Set([...((await repo.getSetting(uid, 'bw_cloud', {})).open || []), ...((await repo.getSetting(uid, 'bw_pc', {})).open || [])])];
+/* in the browser the person said "yes, by itself": that holds for what Mingle and Radar wrote as well, where it goes out through that browser */
+const freeWeb = async (repo, uid) => { const r = await repo.getSetting(uid, 'bw_rules', {}); return r.free === true && r.on !== false; };
 export async function walkNow(ctx, uid, now = new Date(), was = {}) {
   const { repo } = ctx, s = await settingsOf(ctx, uid), all_ = placesOf(s, await openOf(repo, uid)); if (!all_.length || !s.topics.length) return null;
   const day = now.toISOString().slice(0, 10), n = Math.floor(+now / DAY), done = was.day === day ? was.done : [], jobs = (await repo.settingsLike(uid, 'bw:')).map((x) => x.value).filter((j) => j.walk && !['done', 'stuck', 'stopped'].includes(j.state));
@@ -191,10 +193,11 @@ export async function mingleTick(ctx, uid, { now, day, hm, on }, notify) {
   const { repo } = ctx; const st = await repo.getSetting(uid, 'mingle_state', {}); const keep = (x) => { Object.assign(st, x); return repo.setSetting(uid, 'mingle_state', st); };
   const line_ = (await all(repo, uid)).filter((x) => x.state === 'queued' && Date.parse(x.after || 0) <= +now).sort((a, b) => String(a.after).localeCompare(b.after));
   if (line_.length && now - Date.parse(st.sent_at || 0) >= GAP - 30e3) {
-    const x = line_[0]; await keep({ sent_at: now.toISOString() }); const st_ = await settingsOf(ctx, uid); if (x.auto && !(x.kind === 'answer' ? st_.auto_reply : st_.go)) { await put(repo, uid, { ...x, state: 'waiting', auto: undefined }); return 'mingle:held'; } // the switch was turned off meanwhile
+    const x = line_[0]; await keep({ sent_at: now.toISOString() }); const st_ = await settingsOf(ctx, uid); if (x.auto && !(x.kind === 'answer' ? st_.auto_reply : st_.go || (x.web && (await freeWeb(repo, uid))))) { await put(repo, uid, { ...x, state: 'waiting', auto: undefined }); return 'mingle:held'; } // the switch was turned off meanwhile
     try { if (x.web) await byBrowser(ctx, uid, x, now); else await send(ctx, uid, x, now); return 'mingle:sent'; } catch (e) { ctx.log?.('mingle: ' + e.message); return 'mingle:held'; }
   }
   await followJobs(ctx, uid, now); await noteWalks(ctx, uid, now);
+  if (now - Date.parse(st.off_at || 0) >= 30 * 60e3 && ((await settingsOf(ctx, uid)).go || (await freeWeb(repo, uid)))) { await keep({ off_at: now.toISOString() }); await sendOff(ctx, uid, (await all(repo, uid)).filter((x) => x.state === 'waiting' && x.kind !== 'answer' && x.draft && now - Date.parse(x.at) < 3 * DAY), now); } // comments that were written while no account was open
   if (on && hasAI(ctx.cfg) && hm >= '09:00' && hm <= '21:30' && now - Date.parse(st.walk?.at || 0) >= 10 * 60e3) { const w = await walkNow(ctx, uid, now, st.walk).catch((e) => { ctx.log?.('mingle, walk: ' + e.message); return null; }); if (w) { await keep({ walk: w }); return 'mingle:walk=' + w.place; } }
   if (now - Date.parse(st.score_at || 0) >= 6 * HOUR) { await keep({ score_at: now.toISOString() }); await measure(ctx, uid, now).catch((e) => ctx.log?.('mingle, score: ' + e.message)); }
   if (now - Date.parse(st.heard_at || 0) >= 30 * 60e3) {

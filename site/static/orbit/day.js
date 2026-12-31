@@ -1,3 +1,4 @@
+import { makeMissions } from './missions.js';
 import { mountCore } from './core.js';
 // Chief's first page: the plan of the day with real counts, what waits for a yes, the news, and what the coworkers were told to do.
 // The server decides and counts (chief.mjs). This file draws it and carries the presses.
@@ -154,15 +155,18 @@ export function makeDay(k, { plural, face, grow }) {
   /* the room stays alive while the page redraws round it */
   let room_ = null, sig = ''; const NAMES = { radar: 'Radar', orbit: 'Orbit', writer: 'Writer', mingle: 'Mingle', inbox: 'Inbox', builder: 'Builder', patch: 'Patch', penny: 'Penny', relay: 'Relay', bridge: 'Bridge' };
   const core = (root) => { const ph = $('#core', root); if (!ph) return; const by = new Map((d?.crew || []).map((c) => [c.key, c])), xs = Object.keys(NAMES).map((key) => ({ key, name: NAMES[key], url: by.get(key)?.url || '#' + ({ orbit: 'jobs', inbox: 'today', builder: 'ideas' }[key] || key), busy: by.get(key)?.state === 'ok', text: by.get(key)?.last || '' })); const now = xs.map((x) => x.key + x.busy).join(); if (room_ && sig === now) { ph.replaceWith(room_); room_.wake?.(); return; } sig = now; room_ = ph; mountCore(ph, xs, (c) => { location.href = c.url; }); };
+  /* the goals that go on every day: the same board as in the browser. It keeps its own node, so a redraw of the page does not shake it */
+  let msBox = null, msDraw = null, msAt = 0; const msLoad = async () => { if (Date.now() - msAt < 8000 || document.hidden) return; msAt = Date.now(); try { msDraw((await api('/api/browse')).missions); } catch { /* the next look */ } };
+  const missions = (root) => { const ph = $('#hq-ms', root); if (!ph) return; if (!msBox) { msBox = document.createElement('div'); msBox.id = 'hq-ms'; msBox.className = 'ms-board ms-page'; msBox.hidden = true; msDraw = makeMissions(msBox, { api: (p, b, m = b ? 'POST' : 'GET') => api(p, { method: m, ...(b ? { body: JSON.stringify(b) } : {}) }), onHome: (h) => msDraw(h.missions), onSign: () => { location.href = '/orbit/browser.html'; } }); setInterval(() => { if (msBox.isConnected) msLoad(); }, 15_000); } ph.replaceWith(msBox); msLoad(); };
   return {
     load, shut: () => shut,
         view() {
       load(); if (!d) return hero() + (fail ? `<p class="pp-none">${esc(fail)}</p>` : '');
       const F = (id, title, says, body) => (body ? `<details class="dy-f" id="dy-${id}" ${folds.has(id) ? 'open' : ''}><summary><b>${title}</b><span>${esc(says)}</span></summary><div class="dy-in">${body}</div></details>` : '');
-      return `${hero()}<div class="ds-2">${three()}${latest()}</div><div class="ds-2">${chart()}${way()}</div>${crew()}${board(F)}`;
+      return `${hero()}<div id="hq-ms"></div><div class="ds-2">${three()}${latest()}</div><div class="ds-2">${chart()}${way()}</div>${crew()}${board(F)}`;
     },
     wire(root) {
-      if (!root) return; core(root); const f_ = $('#hq-f', root); if (f_) { f_.onsubmit = (e) => { e.preventDefault(); ask($('#hq-w', root).value.trim()); }; $('#hq-w', root).oninput = (e) => { draft = e.target.value; }; } $$('[data-try]', root).forEach((b) => (b.onclick = () => ask(b.dataset.try))); $$('[data-hgo]', root).forEach((b) => (b.onclick = () => { const v = b.dataset.hgo; told_ = null; k.select(v); }));
+      if (!root) return; core(root); missions(root); const f_ = $('#hq-f', root); if (f_) { f_.onsubmit = (e) => { e.preventDefault(); ask($('#hq-w', root).value.trim()); }; $('#hq-w', root).oninput = (e) => { draft = e.target.value; }; } $$('[data-try]', root).forEach((b) => (b.onclick = () => ask(b.dataset.try))); $$('[data-hgo]', root).forEach((b) => (b.onclick = () => { const v = b.dataset.hgo; told_ = null; k.select(v); }));
       if (!d) return; const jump = (id) => { const t = Object.keys(TAB).find((x) => TAB[x].includes(id)); folds.add(id); if (t !== tab) { tab = t; k.render(); return document.querySelector('#dy-' + id)?.scrollIntoView({ block: 'start' }); } const f = $('#dy-' + id, root); f.open = true; folds.add(id); f.scrollIntoView({ block: 'start' }); }; $$('.dy-f', root).forEach((f) => (f.ontoggle = () => { folds[f.open ? 'add' : 'delete'](f.id.slice(3)); if (f.id === 'dy-say' && f.open && !say.d && !say.asked) { say.asked = true; put('/say', {}).then((r) => { say.d = r; k.render(); }, (e) => { say.asked = false; toast(e.message); }); } })); sayWire(root);
       $$('[data-jump]', root).forEach((b) => (b.onclick = () => jump(b.dataset.jump)));
       $$('[data-tab]', root).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; k.render(); document.querySelector(`[data-tab="${tab}"]`)?.focus({ preventScroll: true }); }));

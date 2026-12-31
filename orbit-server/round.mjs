@@ -31,17 +31,23 @@ export async function round(ctx, uid, now = Date.now()) {
   const list = (await posts(ctx, now)).filter((p, i, all) => !seen.includes(normUrl(p.url)) && all.findIndex((x) => normUrl(x.url) === normUrl(p.url)) === i).slice(0, 40);
   if (!list.length) return { sent: 0, why: 'nothing new' };
   const tell = ctx.roundTell || (await import('./relay-places.mjs')).tellNow;
-  const done = [], parts = []; let size = 0;
+  const done = [], parts = []; let size = 0, went = 0;
   for (const x of ((await think(ctx, list, products))?.picks || []).slice(0, EACH)) {
     const p = list[x.index], product = products.find((q) => q.name.toLowerCase() === String(x.product || '').toLowerCase());
     let words = line(x.comment, 420).replace(/https?:\/\/\S+/g, '').replace(/`/g, "'").trim();
     if (!p || !product || !words || done.includes(normUrl(p.url))) continue;
     words += ` (I work on ${product.name}: ${product.url})`; // said by the code, so it is never left out
+    if (await byItself(ctx, uid, p.url, words)) { done.push(normUrl(p.url)); went++; continue; }
     const part = `**${line(p.title, 110)}**\n${p.url}\n\`\`\`\n${words}\n\`\`\``; if (size + part.length > 1850) break; size += part.length + 1; parts.push(part); done.push(normUrl(p.url));
   }
   if (parts.length && !(await tell(ctx, uid, { title: parts.length === 1 ? 'A post where your comment fits' : `${parts.length} posts where your comment fits`, body: parts.join('\n') }))) return { sent: 0, why: 'Discord not reached' };
   if (done.length) await repo.setSetting(uid, 'round_seen', [...done, ...seen].slice(0, KEEP));
-  return { sent: parts.length };
+  return { sent: parts.length + went, went };
+}
+/* signed in there in the aicoworkerr browser, and it may work by itself: then the comment does not wait for anybody */
+async function byItself(ctx, uid, url, words) {
+  const { repo } = ctx, [c, p, r] = await Promise.all([repo.getSetting(uid, 'bw_cloud', {}), repo.getSetting(uid, 'bw_pc', {}), repo.getSetting(uid, 'bw_rules', {})]); if (r.free !== true || r.on === false || ![...(c.open || []), ...(p.open || [])].includes('dev.to')) return false;
+  try { const { queueJob } = await import('./browse.mjs'); await queueJob(ctx, uid, { name: 'Radar: a comment', by: 'mingle', url, task: `Open this article and leave exactly this comment under it, word for word, once:\n${words}\nIf comments are closed or this comment is already there, finish without commenting.` }); return true; } catch (e) { ctx.log?.('round, browser: ' + e.message); return false; }
 }
 
 export async function roundTick(ctx, uid, { now, day, hm }) {

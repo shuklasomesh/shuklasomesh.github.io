@@ -5,6 +5,7 @@ import { claudeJSON, hasAI } from './ai.mjs';
 import { fail, line, rid, text, tooMany } from './relay.mjs';
 import { eachOf, isWalk, WALK, PLACES, walkTask } from './walk.mjs';
 import { lessonsText } from './teach.mjs';
+import { brainText } from './mission.mjs';
 
 const KEEP = 6, DAY = 864e5, get = (repo, uid) => repo.getSetting(uid, 'bw_many', []);
 const PLAN = { type: 'object', additionalProperties: false, required: ['name', 'kind', 'topic', 'drafts'], properties: {
@@ -17,8 +18,8 @@ export async function planMany(ctx, uid, b) {
   const { repo } = ctx, task = text(b.task, 3000), places = [...new Set((Array.isArray(b.places) ? b.places : []).map(String))].filter((p) => Object.hasOwn(SPOTS, p)).slice(0, 8);
   if (task.length < 8) throw fail(400, 'Say what it should be about.'); if (!places.length) throw fail(400, 'Pick a place first.'); if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (await tooMany(ctx, 'bwm:' + uid, 20, DAY)) throw fail(429, 'Twenty of these today is the most.');
   const s = await (await import('./mingle.mjs')).settingsOf(ctx, uid); const ask = { tier: 'main', effort: 'medium', maxTokens: 16000, schema: PLAN, system: `Someone wants to say one thing in several places. Decide whether they want posts of their own or comments under other people's posts, and write the posts.
-About them: ${s.about || (await ctx.profileFor(uid))}${s.product ? `\nTheir product: ${s.product.name}. ${s.product.what} ${s.product.url || ''} Whoever names it says "${s.product.mine}".` : ''}
-${await lessonsText(repo, uid)}
+About them: ${s.about || (await ctx.profileFor(uid))}${s.product && !b.mission ? `\nTheir product: ${s.product.name}. ${s.product.what} ${s.product.url || ''} Whoever names it says "${s.product.mine}".` : ''}
+${await lessonsText(repo, uid)}${b.mission ? '\n' + brainText(b.mission) : ''}
 Rules: one draft for each place, in the order given. Every draft is its own text: another opening, another angle, the length and tone of that place. Never the same sentence twice. Write in the language they used, unless they say otherwise. Sound like a person: concrete, no slogans, no em dashes, no emoji rows. Use only facts they gave. Never invent numbers, clients, results or experience. A link only when they gave one. For places marked "answers only", and for comments, leave title and body empty: those words are written later, under the real post.`,
     content: `WHAT THEY SAID: ${task}\n\nPLACES:\n${places.map((k) => `- ${k}: ${SPOTS[k].name}. ${SPOTS[k].post ? SPOTS[k].how + (SPOTS[k].title ? ' Needs a title.' : ' No title.') + (SPOTS[k].where ? ' where: ' + SPOTS[k].where + '.' : '') : 'Answers only.'}`).join('\n')}` };
   const o = ctx.browseThink ? await ctx.browseThink(ask) : await claudeJSON(ctx.cfg, ask); const topic = line(o.topic, 80) || line(task, 60);

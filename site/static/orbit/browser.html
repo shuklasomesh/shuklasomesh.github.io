@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/orbit/aura.css">
 <link rel="stylesheet" href="/orbit/peek.css">
 <link rel="stylesheet" href="/orbit/browser.css">
+<link rel="stylesheet" href="/orbit/missions.css">
 </head>
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i></div>
@@ -73,6 +74,7 @@
 </section>
 <section id="many" aria-label="One thing, many places"></section>
 <section id="now" aria-live="polite" aria-label="Jobs"></section>
+<section id="missions" class="ms-board" aria-label="Every day" hidden></section>
 </div>
 
 <dialog id="teach" class="side" aria-label="Teach"><button type="button" class="shut-d">Close</button>
@@ -108,6 +110,7 @@
 <label><input type="radio" name="may" value="no"><span><b>Ask me first</b></span></label></fieldset>
 <label for="cap">Most per day on each site</label><input id="cap" type="number" min="1" max="25">
 <label for="never">Never touch</label><textarea id="never" rows="3"></textarea>
+<label class="tick" id="pw-l" hidden><input type="checkbox" id="pw">Remember my passwords on this PC</label>
 <label class="tick" id="auto-l" hidden><input type="checkbox" id="auto">Start together with Windows</label>
 <div class="row"><button id="keep">Save</button><button class="bad" id="off">Stop everything</button><button class="bad" id="forget" hidden>Sign out everywhere</button></div><p class="err" id="r-err" role="status"></p>
 </details>

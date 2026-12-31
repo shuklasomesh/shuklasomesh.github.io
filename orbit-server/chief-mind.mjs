@@ -8,7 +8,7 @@ import { line, text } from './relay.mjs';
 
 const K = 'chief_mind', TIMES = ['10:30', '14:30', '18:30'], ROUNDS = 3;
 const LOOKS = ['look_numbers', 'look_replies', 'look_browser', 'look_agents', 'look_work', 'find'];
-const DOES = ['send_mails', 'send_answers', 'post_answers', 'browser', 'stop_browser', 'daily', 'work', 'agent', 'send', 'write', 'promote', 'save', 'remember', 'forget', 'tell_me'];
+const DOES = ['send_mails', 'send_answers', 'post_answers', 'mission', 'browser', 'stop_browser', 'daily', 'work', 'agent', 'send', 'write', 'promote', 'save', 'remember', 'forget', 'tell_me'];
 const GOES_OUT = ['send_mails', 'send_answers', 'post_answers'], SAID_SO = /\b(send|sent|mail|reply|answer|post|go ahead|do it|yes|bhej\w*|jawab|reply|kar ?do|kardo|daal|haan|han)\b|भेज|जवाब|डाल|पोस्ट|कर ?दो|कर दे|हाँ|हां|सेंड|रिप्लाई/i; // only the owner's own words open these, never what was read somewhere
 const ALONE = ['look_browser', 'look_agents', 'look_work', 'browser', 'work', 'agent', 'send'];
 const shape = (acts) => ({ type: 'object', additionalProperties: false, required: ['do', 'say'], properties: {
@@ -17,7 +17,7 @@ const shape = (acts) => ({ type: 'object', additionalProperties: false, required
 const WHAT = `What you can do:
 send_mails: the mails that are written and ready go out, one by one with a pause between them. text: a name or company, or all. send_answers: the written answers to people who wrote back go out now. text: a name, or all. post_answers: the ready forum answers go out where the place lets the app post. Use these at once when the owner says send, reply or post; you can do it, so never tell them to press it themselves.
 tell_me: how much you write to the owner here. who: calm (only what matters, and one message morning and evening), all, or urgent.
-browser: a job in the owner's own browser, in the accounts signed in there (LinkedIn, Instagram, X, any website): read, search, fill in, post, answer. daily: the same job every day at a time. stop_browser: end the job that runs.
+mission: a goal that all coworkers work on every day until it is paused: promote a website or product, make something known, find clients or jobs, join discussions, find hackathons. text: the goal in the owner's words, with the address of the website. Use this, and not browser, whenever the goal goes on. browser: one job in the owner's own browser, in the accounts signed in there (LinkedIn, Instagram, X, any website): read, search, fill in, post, answer. daily: the same job every day at a time. stop_browser: end the job that runs.
 work: research, writing, comparing, making a plan. It takes minutes and lands in the app. agent: give a job to one of the owner's agents elsewhere.
 send: send a coworker off. radar finds clients, orbit finds jobs, grow finds people, mingle finds conversations.
 write: Writer writes a whole article for search. text: the topic, or the question people type into Google. promote: Mingle gets a product seen in conversations. text: the address of the product's page.
@@ -31,12 +31,14 @@ export async function stand(ctx, uid, now = new Date()) {
   const day = await safe(async () => (await import('./chief-bot.mjs')).todayText(ctx, uid, await (await import('./chief.mjs')).today(ctx, uid, now)));
   const br = await safe(async () => { const { homeOf } = await import('./browse.mjs'), h = await homeOf(repo, uid); return `Browser: ${h.browser?.on ? 'open' : h.browser ? 'closed right now, jobs wait until the owner opens it' : 'not set up yet, the owner gets it at https://aicoworkerr.si/orbit/browser.html'}. ${h.rules.on ? (h.rules.free ? 'It works without asking.' : 'It asks before anything goes out.') : 'Everything is stopped there.'} Jobs: ${h.jobs.slice(0, 5).map((j) => `${line(j.name || j.task, 70)}: ${j.state}`).join('; ') || 'none'}.`; });
   const ag = await safe(async () => { const { matesOf, tasksOf } = await import('./mates.mjs'), ms = await matesOf(repo, uid), ts = await tasksOf(repo, uid); return ms.length ? `The owner's own agents: ${ms.map((m) => `${m.name} (${ts.filter((t) => t.mate === m.id && ['waiting', 'working'].includes(t.state)).length} open)`).join(', ')}. They pick jobs up when they look next.` : 'No agent from elsewhere is connected.'; });
-  return [day, br, ag].filter(Boolean).join('\n');
+  const ms = await safe(async () => { const { missionsHome } = await import('./mission.mjs'), l = await missionsHome(repo, uid); return l.length ? `Missions: ${l.map((m) => `${m.brain.name} (${m.on ? 'on' : 'paused'}, ${m.today} went out today, ${m.count.out + m.count.posts} in all${m.places.length && !m.places.some((p) => p.open) ? ', nothing can go out: no account is signed in in the browser' : ''})`).join('; ')}.` : ''; });
+  return [day, br, ag, ms].filter(Boolean).join('\n');
 }
 const named = (x, w) => !w || /^(all|every|sab|सब)/i.test(w) || [x.name, x.company, x.email].some((n) => n && (n.toLowerCase().includes(w.toLowerCase()) || w.toLowerCase().includes(n.toLowerCase())));
 async function run(ctx, uid, a, alone) {
   const { repo } = ctx, w = text(a.text, 4000);
   switch (a.what) {
+    case 'mission': { const { startMission } = await import('./mission.mjs'); const m = await startMission(ctx, uid, { say: w }); return `mission started: ${m.brain.name}. It learned: ${m.brain.what} It looks for: ${m.brain.topics.slice(0, 4).map((t) => t.t).join(', ')}`; }
     case 'browser': { const b = await import('./browse.mjs'); const j = await b.queueJob(ctx, uid, { task: w, by: alone ? 'chief' : 'owner' }); return `browser job queued: ${line(j.task, 80)}`; }
     case 'stop_browser': { const { stopAll } = await import('./browse.mjs'); return `${await stopAll(repo, uid)} browser jobs stopped`; }
     case 'daily': { const { addMate } = await import('./browse.mjs'); const x = await addMate(ctx, uid, { name: line(w, 34), does: w, every: 'day', at: /^\d\d:\d\d$/.test(a.who) ? a.who : '09:00' }); return `every day at ${x.at}: ${line(w, 80)}`; }

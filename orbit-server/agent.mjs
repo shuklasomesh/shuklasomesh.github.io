@@ -380,6 +380,7 @@ async function userTick(ctx, uid, now) {
   if (ctx.startWork) { const w = (await workTick(ctx, uid, { now, day, hm })) || (await squadTick(ctx, uid, { now, hm })) || (await waTick(ctx, uid, now)); if (w) return [w]; }
   // comments that were approved go out one by one; what people said under your posts comes in
   { const { mingleTick } = await import('./mingle.mjs'); const m = await mingleTick(ctx, uid, { now, day, hm, on: s.mingle_on }, notify).catch((e) => { ctx.log?.('mingle: ' + e.message); return ''; }); if (m) return [m]; }
+  { const { missionTick } = await import('./mission.mjs'); const m = await missionTick({ ...ctx, notify }, uid, { now, day, hm }).catch((e) => { ctx.log?.('mission: ' + e.message); return ''; }); if (m) return [m]; } // the goals that go on every day
   { const { growTick } = await import('./grow.mjs'); const g = await growTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('grow: ' + e.message); return ''; }); if (g) return [g]; } // the post of the day, and people worth talking to
   { const { chiefTick } = await import('./chief.mjs'); const c = await chiefTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('chief: ' + e.message); return ''; }); if (c) return [c]; } // the owner's plan of the day
   if (!mailed) { const c = await mails(); if (c) return [c]; }
@@ -448,6 +449,7 @@ async function userTick(ctx, uid, now) {
     await notify(ctx, uid, { title: 'Blog draft ready: ' + b.title, body: held ? `Not sent by itself: ${held}` : 'Read it, edit anything, then publish to your Writing page.', url: `/orbit/?item=${pick.id}&blog=1`, tag: 'blog' });
     return ['blog:draft'];
   }
+  if (s.mingle_on !== false && (await isOwner(repo, uid))) { const { seedMissions } = await import('./mission.mjs'); const m = await seedMissions(ctx, uid); if (m) return [m]; } // the owner's first three goals, begun when nothing else is waiting
   return [];
 }
 

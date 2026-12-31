@@ -6,6 +6,7 @@
   const SEL = 'a[href],button,input,textarea,select,summary,[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=tab],[role=option],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=textbox],[contenteditable=""],[contenteditable=true]';
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'svg', 'HEAD']);
   const typable = (e) => e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|file|image|range|color|hidden)$/.test(e.type)) || e.getAttribute('role') === 'textbox';
+  const saved = (e) => { try { return e.matches(':autofill'); } catch { return false; } }; // filled from the passwords kept on this computer; what it says is not read
   const secret = (e) => e.type === 'password' || /one-time-code|cc-|password/.test(e.autocomplete || '') || /\b(otp|passcode|password|cvv|cvc|card.?number|security code|verification code|2fa|pin)\b/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label')].join(' ').replace(/[_-]/g, ' '));
   const seen = (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.02; };
   const inView = (e) => { const r = e.getBoundingClientRect(), h = innerHeight; return r.bottom > -h * 0.25 && r.top < h * 1.5; };
@@ -32,7 +33,7 @@
           if (!seen(n) || !inView(n)) { if (n.shadowRoot || typable(n)) return; }
           else {
             const ref = refs.length, role = roleOf(n), name = nameOf(n), hide = typable(n) && secret(n), value = hide ? '' : role === 'textbox' || ['combobox', 'checkbox', 'radio'].includes(role) ? squash(valueOf(n)).slice(0, 4000) : '';
-            if (name || value || role === 'textbox') { refs.push(n); els.push({ ref, role, name, value, ...(hide ? { secret: true } : {}), ...(role === 'textbox' && searchBox(n) ? { search: true } : {}) }); add(`[${ref}] ${role} "${name}"${hide ? ' (private, not read)' : value && role !== 'textbox' ? ` = ${value}` : role === 'textbox' ? ` = "${value.slice(0, 600)}"` : ''}${n.tagName === 'SELECT' ? ' options: ' + [...n.options].slice(0, 30).map((o) => squash(o.text)).join(' | ') : ''}`); return; }
+            if (name || value || role === 'textbox') { refs.push(n); els.push({ ref, role, name, value, ...(hide ? { secret: true, ...(saved(n) ? { filled: true } : {}) } : {}), ...(role === 'textbox' && searchBox(n) ? { search: true } : {}) }); add(`[${ref}] ${role} "${name}"${hide ? ' (private, not read)' : value && role !== 'textbox' ? ` = ${value}` : role === 'textbox' ? ` = "${value.slice(0, 600)}"` : ''}${n.tagName === 'SELECT' ? ' options: ' + [...n.options].slice(0, 30).map((o) => squash(o.text)).join(' | ') : ''}`); return; }
           }
         } else if (/^(P|DIV|SECTION|ARTICLE|LI|TR|H1|H2|H3|H4)$/.test(n.tagName) && !n.childElementCount && !(seen(n) && inView(n))) return;
         if (/^H[1-4]$/.test(n.tagName) && inView(n)) add('#');

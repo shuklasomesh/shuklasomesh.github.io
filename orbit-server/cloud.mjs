@@ -2,7 +2,7 @@
 // The person signs in once from any screen. Their phone talks straight to the hosted browser, so what they type never comes past this server.
 // What is kept is what every browser keeps: the cookies of the sites they signed in to, sealed with a key of their own. One press forgets them.
 // It never hides what it is. A site that does not want a cloud browser says so, and the job says that.
-import { answer, anyWork, homeOf, next, rulesOf, siteOf, take } from './browse.mjs';
+import { answer, anyWork, homeOf, next, rulesOf, siteOf, take, walled } from './browse.mjs';
 import { ACW } from './page-script.mjs';
 import { withBrain } from './keys.mjs';
 import { openUrl } from './market.mjs';
@@ -27,7 +27,7 @@ export class Hands {
     if (m.method === 'Page.frameStartedLoading' && m.params.frameId === this.tid) { this.loading = true; this.world = 0; } if (m.method === 'Page.frameStoppedLoading' && m.params.frameId === this.tid) this.loading = false; if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId) { this.world = 0; this.moved = Date.now(); }
     if (m.method === 'Page.javascriptDialogOpening') this.cdp('Page.handleJavaScriptDialog', { accept: m.params.type === 'beforeunload' || m.params.type === 'alert' }).catch(() => {});
   }
-  cdp(method, params = {}, top) { if (this.dead) return Promise.reject(new Error('the browser closed')); return new Promise((ok, no) => { const id = ++this.n, t = setTimeout(() => { if (this.wait.delete(id)) no(new Error('the page does not answer')); }, 20_000); this.wait.set(id, [ok, no, t]); this.ws.send(JSON.stringify({ id, method, params, ...(top ? {} : { sessionId: this.sid }) })); }); }
+  cdp(method, params = {}, top, most = 20_000) { if (this.dead) return Promise.reject(new Error('the browser closed')); return new Promise((ok, no) => { const id = ++this.n, t = setTimeout(() => { if (this.wait.delete(id)) no(new Error('the page does not answer')); }, most); this.wait.set(id, [ok, no, t]); this.ws.send(JSON.stringify({ id, method, params, ...(top ? {} : { sessionId: this.sid }) })); }); }
   async start(jar) {
     const all = (await this.cdp('Target.getTargets', {}, true)).targetInfos; this.tid = all.find((x) => x.type === 'page')?.targetId || (await this.cdp('Target.createTarget', { url: 'about:blank' }, true)).targetId;
     if (jar?.length) await this.cdp('Storage.setCookies', { cookies: jar }, true).catch(() => {}); this.sid = (await this.cdp('Target.attachToTarget', { targetId: this.tid, flatten: true }, true)).sessionId; await this.cdp('Target.setDiscoverTargets', { discover: true }, true);
@@ -39,8 +39,8 @@ export class Hands {
   /* our own functions, in a world beside the page's: the page can neither see nor change them */
   async ask(call) {
     try {
-      if (!this.world) { this.world = (await this.cdp('Page.createIsolatedWorld', { frameId: this.tid, worldName: 'acw' })).executionContextId; await this.cdp('Runtime.evaluate', { expression: ACW, contextId: this.world }); }
-      const r = await this.cdp('Runtime.evaluate', { expression: call, contextId: this.world, returnByValue: true, awaitPromise: true }); return r.exceptionDetails ? no('the page could not be read') : r.result.value;
+      if (!this.world) { this.world = (await this.cdp('Page.createIsolatedWorld', { frameId: this.tid, worldName: 'acw' }, false, 8000)).executionContextId; await this.cdp('Runtime.evaluate', { expression: ACW, contextId: this.world }, false, 8000); }
+      const r = await this.cdp('Runtime.evaluate', { expression: call, contextId: this.world, returnByValue: true, awaitPromise: true }, false, 8000); return r.exceptionDetails ? no('the page could not be read') : r.result.value;
     } catch (e) { if (this.dead) throw e; this.world = 0; return no('the page has changed'); }
   }
   async settled() {
@@ -49,8 +49,11 @@ export class Hands {
   }
   async go(url) { this.loading = true; this.world = 0; this.moved = Date.now(); const r = await this.cdp('Page.navigate', { url }); if (r.errorText) { this.loading = false; return no('that page did not open'); } return OK; }
   async look() {
-    await this.settled(); if (!/^http/.test(await this.url())) return { url: '', title: 'An empty tab', text: 'Nothing is open yet.', els: [] };
-    for (let n = 0; n < 6; n++) { const p = await this.ask('acw.look()'); if (p?.els && (p.text.length > 60 || n === 5)) return p; this.world = 0; await this.sleep(700); } return no('the page could not be read');
+    const by = Date.now() + 30e3; await this.settled(); if (!/^http/.test(await this.url())) return { url: '', title: 'An empty tab', text: 'Nothing is open yet.', els: [] };
+    for (let n = 0; n < 6 && Date.now() < by; n++) {
+      const p = await this.ask('acw.look()'), last = n === 5; if (p?.els && WALL.test(p.title + ' ' + p.text.slice(0, 400)) && p.text.length < 900) { if (last) return { ...p, wall: true }; await this.sleep(1300); continue; }
+      if (p?.els && (p.text.length > 60 || last)) return p; this.world = 0; await this.sleep(700); }
+    const t = (await this.cdp('Target.getTargets', {}, true).catch(() => ({ targetInfos: [] }))).targetInfos.find((x) => x.targetId === this.tid)?.title || ''; return { ...no('the page could not be read'), wall: WALL.test(t) }; // a checking page keeps itself so busy that it cannot be read, but its title can
   }
   async do(m) {
     const s = JSON.stringify; let r; this.moved = Date.now();
@@ -64,6 +67,8 @@ export class Hands {
   async type(ref, words) { let r = await this.tap(ref); if (!r?.ok) return r; await this.sleep(200); r = await this.ask(`acw.ready(${+ref})`); if (!r?.ok) return r; if (!r.empty) await this.key('Backspace'); if (words) await this.cdp('Input.insertText', { text: words }); await this.sleep(300); return this.ask(`acw.has(${+ref},${JSON.stringify(words)})`); }
   async key(key) { const code = { Enter: 13, Escape: 27, Backspace: 8 }[key], text = key === 'Enter' ? '\r' : ''; await this.cdp('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code: key, windowsVirtualKeyCode: code, text }); await this.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code }); }
 }
+/* a site that checks for robots before it lets anybody in: we say so and leave, we do not try to look like something else */
+const WALL = /one moment,? please|just a moment|request is being verified|checking (if|your browser)|verify(ing)? (that )?you are (a )?human|attention required|access denied|unusual traffic|are you a robot/i;
 /* which accounts are open: these sites keep a cookie that is there only after a sign-in */
 const PROOF = { 'linkedin.com': 'li_at', 'github.com': 'user_session', 'instagram.com': 'sessionid', 'x.com': 'auth_token', 'facebook.com': 'c_user', 'reddit.com': 'reddit_session', 'google.com': 'SID', 'dev.to': 'remember_user_token', 'naukri.com': 'nauk_at' };
 export const signedIn = (jar, now = Date.now() / 1000) => Object.keys(PROOF).filter((s) => jar.some((c) => c.name === PROOF[s] && c.value && (c.domain.replace(/^\./, '') === s || c.domain.endsWith('.' + s)) && (!c.expires || c.expires > now)));
@@ -117,7 +122,9 @@ export class CloudRun {
     if (!page && !job.steps.length && job.url && !move) result = await h.do({ act: 'open', url: job.url });
     for (let n = 0; n < EACH_TURN; n++) {
       if (move && move.act !== 'wait') result = await h.do(move); const p = await h.look(); if (this.hold) return 1000; // they took over while it was looking
-      const r = await next(ctx, uid, job.id, { page: p.els ? p : { url: '', title: '', text: 'The page could not be read.', els: [] }, ...(result ? { result } : p.ok === false ? { result: p } : {}) }); job = r.job; move = r.move; result = null;
+      if (p.wall) { await walled(ctx, uid, job.id); return 100; }
+      const awake = setInterval(() => h.cdp('Browser.getVersion', {}, true).catch(() => {}), 15e3); // a browser nobody talks to closes itself while the AI thinks
+      const r = await next(ctx, uid, job.id, { page: p.els ? p : { url: '', title: '', text: 'The page could not be read.', els: [] }, ...(result ? { result } : p.ok === false ? { result: p } : {}) }).finally(() => clearInterval(awake)); job = r.job; move = r.move; result = null;
       if (job.state !== 'running' || !move) { await this.keep().catch(() => {}); return 100; }
     }
     if (move.act !== 'wait') this.after = await h.do(move); return 50;

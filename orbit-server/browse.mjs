@@ -73,6 +73,7 @@ export function cleanPage(p = {}) {
   const els = (Array.isArray(p.els) ? p.els : []).slice(0, 220).map((e) => ({ ref: Number(e?.ref) | 0, role: line(e?.role, 20), name: line(e?.name, 140), value: e?.secret ? '' : text(e?.value, 4000), ...(e?.secret ? { secret: true } : {}), ...(e?.search ? { search: true } : {}) })).filter((e) => e.ref > 0);
   return { url: String(p.url || '').slice(0, 600), title: line(p.title, 160), text: text(p.text, 14_000), els, more: !!p.more };
 }
+let crowded = 0;
 async function think(ctx, uid, job, page) {
   const ask = { tier: 'fast', effort: 'low', schema: MOVE, system: HOW, content: `JOB: ${job.task}
 ABOUT THE PERSON: ${clip(await ctx.profileFor(uid), 1500)}
@@ -81,7 +82,9 @@ ${job.steps.slice(-14).map((s, n) => `${n + 1}. ${s.say}${s.note ? ` (${s.note})
 PAGE NOW: ${page.title} ${page.url}
 ${page.text || 'an empty page'}${page.more ? '\n(more further down: scroll)' : ''}` };
   if (ctx.browseThink) return ctx.browseThink(ask);
-  return claudeJSON(layer(ctx.cfg, { hurry: true }), ask);
+  // Google's free AI is crowded at times. Once it was, the backup goes first for a few minutes: a browser that waits costs minutes too
+  const { cfg } = ctx, log = (x) => { if (/^gemini\S*: (5\d\d|\w*(Timeout|Abort))/.test(x)) crowded = Date.now() + 4 * MIN; cfg.log?.(x); }, quick = { hurry: true, geminiRetries: 1, geminiTimeout: 14_000, geminiBudget: 14_000, backupTimeout: 25_000, log };
+  if (Date.now() < crowded && cfg.cfAI && !cfg.anthropicKey) try { return await claudeJSON(layer(cfg, { ...quick, geminiKey: '' }), ask); } catch { /* then the usual way */ } return claudeJSON(layer(cfg, quick), ask);
 }
 
 const end = (job, state, why) => { job.state = state; job.why = text(why, 3000); job.ask = null; job.move = null; return job; };
@@ -102,6 +105,7 @@ async function settle(repo, uid, job, page, result) { // was it really there aft
   await repo.setSetting(uid, 'bw_log', log); const last = job.steps.at(-1); if (last) last.note = { failed: 'it did not work: ' + line(result?.why, 100), seen: 'done, and it is on the page', unclear: 'pressed, but the words are still in the box', pressed: 'pressed' }[x.seen];
 }
 
+export async function walled(ctx, uid, id) { const { repo } = ctx, job = await get(repo, uid, 'bw:' + id, null); if (!job || job.state !== 'running') return; await save(repo, uid, end(job, 'stuck', 'This site does not let a cloud browser in. The Windows browser can do this one.')); await tell(ctx, uid, job, 'This site shut the door', job.why); }
 export async function next(ctx, uid, id, b, now = new Date()) {
   const { repo } = ctx, job = await get(repo, uid, 'bw:' + id, null); if (!job) throw fail(404, 'That job is gone.'); if (job.state !== 'running') return { job: view(job), move: null };
   const rules = await rulesOf(repo, uid); if (!rules.on) return send(await save(repo, uid, end(job, 'stopped', 'Everything is stopped. Switch it on again when you want to go on.')), null);

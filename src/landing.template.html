@@ -37,7 +37,7 @@ a{color:inherit}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-
 .skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:#fff;padding:8px 12px;border-radius:8px;z-index:30}.skip:focus{left:8px}
 :is(a,button,summary):focus-visible{outline:2px solid var(--orbit);outline-offset:3px;border-radius:6px}
 header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
-header .wrap{display:flex;align-items:center;gap:28px;height:66px}.logo{display:flex;align-items:center;gap:10px;font:650 18px var(--sans);letter-spacing:-.02em;text-decoration:none}.logo svg{width:30px;height:30px;flex:none}.logo .rr{color:var(--orbit)}
+header .wrap{display:flex;align-items:center;gap:28px;height:66px}.logo{display:flex;align-items:center;gap:10px;font:650 18px var(--sans);letter-spacing:-.02em;text-decoration:none}.logo svg{width:30px;height:30px;flex:none}.logo:hover .nod{animation:nod .7s cubic-bezier(.3,1.6,.5,1)}.logo .nod{transform-box:fill-box;transform-origin:50% 100%}@keyframes nod{35%{transform:translateY(-14%)}65%{transform:translateY(6%)}}
 header nav{display:flex;gap:26px;margin-left:auto;font-size:16px}header nav a{text-decoration:none;color:var(--ink2);padding:10px 0}header nav a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:99px;font:600 16px var(--sans);text-decoration:none;border:1px solid var(--line2);cursor:pointer;background:#fff;color:var(--ink);white-space:nowrap}.btn:hover{background:var(--soft)}.btn.dark{background:#16171D;border-color:#16171D;color:#fff}.btn.dark:hover{background:#2E3039}.btn.sm{min-height:42px;padding:0 16px;font-size:15px}
 h1{font:650 clamp(38px,5.2vw,64px)/1.06 var(--sans);letter-spacing:-.045em;margin:0;text-wrap:balance}h2{font:650 clamp(28px,3.4vw,42px)/1.14 var(--sans);letter-spacing:-.035em;margin:0 0 12px;text-wrap:balance}h3{letter-spacing:-.02em}
@@ -104,7 +104,7 @@ footer{margin-top:64px;border-top:1px solid var(--line);color:var(--muted);font-
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header><div class="wrap">
- <a class="logo" href="/" aria-label="aicoworkerr home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#16171D"/><path d="M41.500 17.300A18 18 0 1 0 41.500 46.700" fill="none" stroke="#fff" stroke-width="9.500" stroke-linecap="round"/><circle cx="43" cy="32" r="9.500" fill="#FF7A3D"/><ellipse cx="40.300" cy="31.300" rx="1.700" ry="2.700" fill="#16171D"/><ellipse cx="45.900" cy="31.300" rx="1.700" ry="2.700" fill="#16171D"/></svg><span>aicoworke<span class="rr">rr</span></span></a>
+ <a class="logo" href="/" aria-label="aicoworkerr home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#16171D"/><g transform="translate(8.900 7.500) scale(.8)"><path fill="#fff" fill-rule="evenodd" d="M25 18a20 20 0 1 0 14.500 33.780V52a6.500 6.500 0 0 0 13 0V25a6.500 6.500 0 0 0-13 0v-.780A20 20 0 0 0 25 18Zm-8.600 12.300 11.400-1.600 7.200 5.200 1.300 9.400a2.600 2.600 0 0 1-2.200 2.900l-13.600 1.900a2.600 2.600 0 0 1-2.900-2.200l-1.900-13.200a2.200 2.200 0 0 1 .700-2.400Z"/><circle class="nod" cx="46" cy="9.500" r="6.700" fill="#FF6A3D"/></g></svg><span>aicoworke<span class="rr">rr</span></span></a>
  <nav aria-label="Site"><a href="#coworkers">Coworkers</a><a href="#insights">Insights</a><a href="#browser">Browser</a><a href="/hire/">Have one made</a><a href="/blog/">Blog</a><a class="keep" href="/orbit/">Sign in</a></nav>
  <a class="btn dark sm" href="/orbit/">Start free</a>
 </div></header>
@@ -190,7 +190,7 @@ footer{margin-top:64px;border-top:1px solid var(--line);color:var(--muted);font-
 
 <div class="wrap"><section class="final glow"><h2>Say the job.</h2><p>Free during early access.</p><a class="btn" href="/orbit/">Start free</a></section></div>
 </main>
-<footer><div class="wrap"><span>© __YEAR__ aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav class="r" aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/coworkers/">All coworkers</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/discord/">For Discord</a><a href="/blog/">Blog</a><a href="/design/">Design</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/llms.txt">llms.txt</a></nav></div></footer>
+<footer><div class="wrap"><span>© __YEAR__ aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav class="r" aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/coworkers/">All coworkers</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/discord/">For Discord</a><a href="/blog/">Blog</a><a href="/fde/">From paper to phone</a><a href="/design/">Design</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/llms.txt">llms.txt</a></nav></div></footer>
 
 <script type="module">
 import { mountBots } from '/orbit/bots.js';

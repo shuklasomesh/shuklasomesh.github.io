@@ -11,8 +11,8 @@ export const PLACES = {
   linkedin: { name: 'LinkedIn', site: 'linkedin.com', find: (t) => `https://www.linkedin.com/search/results/content/?keywords=${q(t)}&sortBy=%22date_posted%22` },
   x: { name: 'X', site: 'x.com', find: (t) => `https://x.com/search?q=${q(t)}&f=live` },
   reddit: { name: 'Reddit', site: 'reddit.com', find: (t) => `https://www.reddit.com/search/?q=${q(t)}&sort=new&t=week`, note: 'Read the rules of the group beside the post. Where they forbid promotion or AI, never name the product or leave the post out. ' },
-  facebook: { name: 'Facebook', site: 'facebook.com', find: (t) => `https://www.facebook.com/search/posts/?q=${q(t)}` },
-  instagram: { name: 'Instagram', site: 'instagram.com', find: (t) => `https://www.instagram.com/explore/search/keyword/?q=${q(t)}` },
+  facebook: { name: 'Facebook', site: 'facebook.com', find: (t) => `https://www.facebook.com/search/posts/?q=${q(t)}`, note: 'Answer as the person, never as a page: when the box says it comments as something else, stop. ' },
+  instagram: { name: 'Instagram', site: 'instagram.com', find: (t) => `https://www.instagram.com/explore/search/keyword/?q=${q(t)}`, note: 'The pictures are the posts: open one, read what is written beside it. ' },
   youtube: { name: 'YouTube', site: 'youtube.com', proof: 'google.com', find: (t) => `https://www.youtube.com/results?search_query=${q(t)}&sp=CAI%253D`, note: 'The comments stand below the video: scroll down to them. ' },
   threads: { name: 'Threads', site: 'threads.com', find: (t) => `https://www.threads.com/search?q=${q(t)}&filter=recent` },
   quora: { name: 'Quora', site: 'quora.com', find: (t) => `https://www.quora.com/search?q=${q(t)}&type=question&time=week` },
@@ -32,7 +32,7 @@ Leave out adverts, grief, politics, religion, medical trouble, posts older than 
 }
 
 const wrote = (log, ok, now, span) => log.filter((x) => ok(x) && x.walk && x.kind === 'comment' && x.seen !== 'failed' && now - Date.parse(x.at) < span);
-const path = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/$/, '') + (x.searchParams.get('v') || ''); } catch { return ''; } };
+const path = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/$/, '') + ['v', 'story_fbid', 'fbid', 'multi_permalinks'].map((k) => x.searchParams.get(k) || '').join(''); } catch { return ''; } };
 export const walked = (job, log, now) => wrote(log, (x) => x.job === job.id, now, 30 * DAY).length;
 export const todayOn = (place, log, now) => wrote(log, (x) => x.walk === place, now, DAY).length;
 /* under a post, Enter and nameless buttons send the answer too */

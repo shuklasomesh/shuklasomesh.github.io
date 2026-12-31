@@ -27,6 +27,11 @@ test('Enter under a post is an answer; one under each post; three and it is fini
   assert.equal((await go(1)).move.act, 'press'); assert.match(note(await go(2)), /answer already/); assert.equal((await go(3, url.replace('abc', 'abd'))).move.act, 'click'); assert.equal((await go(4, url.replace('abc', 'abe'))).move.act, 'click');
   const r = await next(c, 1, id, { page: page('') }, T); assert.equal(r.job.state, 'done'); assert.equal(c.s.get('bw_log').length, 3);
 });
+test('Facebook keeps the post in the address: two posts are two, the same one is one; a page that is off limits is not used', async () => {
+  const fb = 'https://www.facebook.com/permalink.php?story_fbid=', c = world([click, click, click, { act: 'type', ref: 1, text: 'Hello there' }]), id = await start(c); const go = (n, x) => press(c, id, `A real answer number ${n} about the invoices`, fb + x);
+  assert.equal((await go(1, 'a1')).move.act, 'click'); assert.equal((await go(2, 'b2')).move.act, 'click'); assert.match(note(await go(3, 'a1')), /answer already/);
+  c.s.set('bw_rules', { on: true, free: true, cap: 10, never: ['OtherCo'] }); const p = page('', fb + 'c3'); p.els[0].name = 'Comment as OtherCo'; const r = await next(c, 1, id, { page: p }, T); assert.equal(r.job.state, 'stopped'); assert.match(r.job.why, /leave alone/);
+});
 test('one place after the other, one at a time, and what went out is in the book once', async () => {
   const c = world(); const w = await walkNow(c, 1, T); assert.ok(['Reddit', 'X'].includes(w.place)); assert.equal(await walkNow(c, 1, T, w), null); const j = [...c.s].find(([k]) => k.startsWith('bw:')); assert.match(j[1].url, /search/); assert.ok(j[1].walk);
   c.s.set(j[0], { ...j[1], state: 'signin' }); const w2 = await walkNow(c, 1, T, w); assert.notEqual(w2.place, w.place); const k = [...c.s].filter(([x]) => x.startsWith('bw:')).at(-1); c.s.set(k[0], { ...k[1], state: 'done' }); assert.equal((await walkNow(c, 1, T, w2)).place, w2.place); const k3 = [...c.s].filter(([x]) => x.startsWith('bw:')).at(-1); c.s.set(k3[0], { ...k3[1], state: 'done' }); assert.equal(await walkNow(c, 1, T, { ...w2, done: [...w2.done, w2.done[1]] }), null); // nothing found twice: enough for today

@@ -26,6 +26,7 @@ import { someshPage } from './src/somesh-page.mjs';
 import { checkPage } from './src/check-page.mjs';
 import { discordPage } from './src/discord-page.mjs';
 import { agentsPage } from './src/agents-page.mjs';
+import { TEAM as COWORKERS, coworkerPage, coworkersPage } from './src/coworkers.mjs';
 import { zip } from './src/zip.mjs';
 import { privacyPage, termsPage } from './src/legal.mjs';
 import { pageLlms, postLlms, productLlms } from './src/llms.mjs';
@@ -222,6 +223,8 @@ write('hire/index.html', B.hirePage(cfg));
 write('build/index.html', withPhoto(buildPage(cfg)));
 for (const f of FIT) write(`fit/${f.slug}/index.html`, withPhoto(fitPage(cfg, f)));
 write('check/index.html', checkPage(cfg)); write('discord/index.html', discordPage(cfg)); write('agents/index.html', agentsPage(cfg));
+write('coworkers/index.html', coworkersPage(cfg)); for (const p of posts) p.mate = COWORKERS.map((x) => [x.guides.indexOf(p.slug), x]).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0])[0]?.[1];
+for (const x of COWORKERS) write(`coworkers/${x.id}/index.html`, coworkerPage(cfg, x, posts));
 write('aicoworkerr-helper.zip', zip(fs.readdirSync(path.join(root, 'extension')).sort().map((f) => ['aicoworkerr-helper/' + f, fs.readFileSync(path.join(root, 'extension', f))])));
 write('aicoworkerr-browser.zip', zip(fs.readdirSync(path.join(root, 'browser/app')).sort().map((f) => ['aicoworkerr-browser/' + f, fs.readFileSync(path.join(root, 'browser/app', f))])));
 write('privacy/index.html', privacyPage(cfg)); write('terms/index.html', termsPage(cfg));
@@ -253,6 +256,7 @@ ${published.map(p => `<item><title>${esc(p.title)}</title><link>${U}/blog/${p.sl
 
 const urls = [{ loc: U + '/', lastmod: changed('src/landing.template.html'), priority: '1.0' }, { loc: U + '/hire/', lastmod: changed('src/brand.mjs'), priority: '0.9' }, { loc: U + '/build/', lastmod: changed('src/build-page.mjs'), priority: '0.9' }, { loc: U + '/check/', lastmod: changed('src/check-page.mjs'), priority: '0.9' }, { loc: U + '/discord/', lastmod: changed('src/discord-page.mjs'), priority: '0.9' }, { loc: U + '/agents/', lastmod: changed('src/agents-page.mjs'), priority: '0.9' }, { loc: U + '/somesh/', lastmod: changed('src/index.template.html', 'site/facts.json', 'site/roles.json'), priority: '0.9' }, { loc: U + '/privacy/', lastmod: changed('src/legal.mjs'), priority: '0.3' }, { loc: U + '/terms/', lastmod: changed('src/legal.mjs'), priority: '0.3' }];
 for (const [loc, list] of [['/blog/', brand], ['/somesh/writing/', mine]]) { const l = list.filter(p => !p.draft)[0]; if (l) urls.push({ loc: U + loc, lastmod: l.updated || l.date, priority: '0.8' }); }
+for (const p of ['', ...COWORKERS.map((x) => x.id + '/')]) urls.push({ loc: `${U}/coworkers/${p}`, lastmod: changed('src/coworkers.mjs'), priority: '0.9' });
 for (const f of FIT) urls.push({ loc: `${U}/fit/${f.slug}/`, lastmod: changed('src/fit-pages.mjs'), priority: '0.8' });
 for (const p of published) urls.push({ loc: `${U}/blog/${p.slug}/`, lastmod: p.updated || p.date, priority: '0.7' });
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>

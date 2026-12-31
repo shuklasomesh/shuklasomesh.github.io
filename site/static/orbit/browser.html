@@ -4,22 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#F7F9FF">
+<meta name="theme-color" content="#F1F2F4">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.aicoworkerr.si wss://live.browser.run; img-src 'self' data:; form-action 'none'; base-uri 'none'">
 <title>Browser · aicoworkerr</title>
 <link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
-<link rel="stylesheet" href="/orbit/aura.css">
 <link rel="stylesheet" href="/orbit/peek.css">
 <link rel="stylesheet" href="/orbit/browser.css">
 <link rel="stylesheet" href="/orbit/missions.css">
+<link rel="stylesheet" href="/orbit/apps.css">
 </head>
 <body>
-<div class="sky" aria-hidden="true"><i></i><i></i></div>
-<header class="bar"><a href="/orbit/" id="home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18"/><path d="M22.500 26v8M41.500 26v8"/></svg>aicoworkerr</a><span class="on" id="on" role="status"></span><button type="button" id="pause" hidden>Pause</button><button type="button" id="m-open" aria-haspopup="dialog" aria-controls="menu" hidden>Menu</button></header>
-
-<main>
 <form id="gate" hidden><div id="g-card">
 <h1 id="g-h">Welcome back</h1>
 <label for="g-mail">Email</label><input id="g-mail" type="email" autocomplete="username" required>
@@ -28,20 +24,31 @@
 <p class="err" id="g-err" role="alert"></p>
 <p class="pk-swap"><span id="g-ask">New here?</span> <button type="button" id="g-swap">Make an account</button></p>
 </div></form>
-
-<div id="desk" hidden>
+<div class="app" id="desk" hidden>
+<aside class="rail"><a class="brand" href="/orbit/" id="to-app"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18"/><path d="M22.500 26v8M41.500 26v8"/></svg>aicoworkerr</a>
+<nav id="nav" aria-label="Main">
+<a href="#home" data-go="home"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 8.700 10 3.400l6.500 5.300v6.600a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500z"/><path d="M8 16.500v-4.200h4v4.200"/></svg><span>Home</span><b class="n" id="n-home" hidden></b></a>
+<a href="#daily" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.500 8.500A6.700 6.700 0 0 0 4.300 6.600M3.500 11.500a6.700 6.700 0 0 0 12.200 1.900"/><path d="M4 3.200v3.600h3.600M16 16.800v-3.600h-3.600"/></svg><span>Every day</span><b class="n" id="n-daily" hidden></b></a>
+<a href="#activity" data-go="activity"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.500h3l2.200-6 3.800 11 2.100-5H17"/></svg><span>Activity</span><b class="n" id="n-activity" hidden></b></a>
+<a href="#accounts" data-go="accounts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5.800" height="5.800" rx="1.800"/><rect x="11.200" y="3" width="5.800" height="5.800" rx="1.800"/><rect x="3" y="11.200" width="5.800" height="5.800" rx="1.800"/><rect x="11.200" y="11.200" width="5.800" height="5.800" rx="1.800"/></svg><span>Accounts</span><b class="n" id="n-accounts" hidden></b></a>
+<a href="#memory" data-go="memory"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 3h9A1.500 1.500 0 0 1 16 4.500V17l-6-3.600L4 17V4.500A1.500 1.500 0 0 1 5.500 3z"/></svg><span>Memory</span><b class="n" id="n-memory" hidden></b></a>
+<a href="#settings" data-go="settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7.500M14.500 6H17M3 14h2.500M9.500 14H17"/><circle cx="12.500" cy="6" r="2"/><circle cx="7.500" cy="14" r="2"/></svg><span>Settings</span><b class="n" id="n-settings" hidden></b></a>
+</nav>
+<div class="rail-foot"><span class="on" id="on" role="status"></span><button type="button" id="pause" hidden>Pause</button></div></aside>
+<main class="sheet">
+<section class="view" data-view="home" aria-labelledby="t-home">
 <div class="top">
 <div class="ask">
 <div class="face" aria-hidden="true"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="21"/><path d="M22.500 26v8M41.500 26v8"/></svg></div>
-<h1>What should I do?</h1>
+<h1 id="t-home">What should I do?</h1>
 <form id="give">
 <div class="box">
 <div class="spots" id="spots" role="group" aria-label="Where"></div>
 <div class="say"><label for="task" class="sr">The job, in your own words</label><textarea id="task" rows="1" maxlength="3000" placeholder="Answer my new comments"></textarea><button type="button" class="mic" id="mic" aria-label="Speak" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/></svg></button><button class="do go" id="send" aria-label="Start"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.500 9.500 10 4l5.500 5.500"/></svg></button></div>
 </div>
-<div class="row quick"><button type="button" id="b-show" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500" class="full"/></svg>Show me once</button><button type="button" id="b-teach"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5.200C8.500 4 6 3.600 3 4v11.500c3-.4 5.500 0 7 1.200 1.500-1.200 4-1.600 7-1.200V4c-3-.4-5.500 0-7 1.200zM10 5.200v11.500"/></svg>Teach</button></div>
 <p class="err" id="give-err" role="alert"></p>
 </form>
+<div class="starts" id="starts"><button type="button" class="c1" data-say="Promote "><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.500 8.500A6.700 6.700 0 0 0 4.300 6.600M3.500 11.500a6.700 6.700 0 0 0 12.200 1.900"/><path d="M4 3.200v3.600h3.600M16 16.800v-3.600h-3.600"/></svg><span>Promote my website every day</span></button><button type="button" class="c2" data-say="Post on Instagram, LinkedIn and X: "><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5.800" height="5.800" rx="1.800"/><rect x="11.200" y="3" width="5.800" height="5.800" rx="1.800"/><rect x="3" y="11.200" width="5.800" height="5.800" rx="1.800"/><rect x="11.200" y="11.200" width="5.800" height="5.800" rx="1.800"/></svg><span>Post one idea everywhere</span></button><button type="button" class="c3" data-say="Answer the new comments under my posts"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.500h3l2.200-6 3.800 11 2.100-5H17"/></svg><span>Answer my new comments</span></button><button type="button" class="c4" data-say="Find people every day who need "><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 3h9A1.500 1.500 0 0 1 16 4.500V17l-6-3.600L4 17V4.500A1.500 1.500 0 0 1 5.500 3z"/></svg><span>Find work for me</span></button></div>
 <p id="need" hidden>Works in the Windows app. <a href="/aicoworkerr-browser.zip" download>Download it</a></p>
 <fieldset class="pick" id="first" hidden>
 <legend>May it post and send for you?</legend>
@@ -56,15 +63,9 @@
 <div class="row"><button type="button" class="do" id="s-done">I am done</button><button type="button" id="s-no">Forget it</button></div><p class="err" id="s-err" role="alert"></p>
 </section>
 </div>
-
 <section id="win" class="win" aria-label="The browser" hidden>
 <div class="w-bar"><button type="button" id="w-back" aria-label="Back"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.500 5.500"/></svg></button><form id="w-go"><input id="w-url" aria-label="Address" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Your accounts"></form><button type="button" id="w-x">Close</button></div>
 <div class="w-page" id="w-page">
-<div class="dial" id="dial">
-<h2>Sign in once</h2>
-<ul id="sites"></ul>
-<form id="other"><label for="o-url" class="sr">Another website</label><input id="o-url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Any website"><button>Open</button></form>
-</div>
 <canvas id="w-cv" role="img" aria-label="The screen of the browser. Tap it like a page."></canvas>
 <div id="w-hand" aria-hidden="true"><svg viewBox="0 0 28 32"><path d="M3 2v23l6.5-6 4.5 10 5-2.2-4.5-9.8H24z"/></svg><i></i></div>
 <p id="w-say" role="status"></p>
@@ -74,17 +75,14 @@
 </section>
 <section id="many" aria-label="One thing, many places"></section>
 <section id="now" aria-live="polite" aria-label="Jobs"></section>
-<section id="missions" class="ms-board" aria-label="Every day" hidden></section>
+<section id="today" class="card" aria-label="Today" hidden></section>
 </div>
-
-<dialog id="teach" class="side" aria-label="Teach"><button type="button" class="shut-d">Close</button>
-<h2>What should I remember?</h2>
-<form id="lesson"><label for="l-text" class="sr">One thing to remember</label><div class="line"><input id="l-text" maxlength="300" required placeholder="Never call people sir"><button class="do">Add</button></div><p class="err" id="l-err" role="alert"></p></form>
-<ul class="list" id="lessons"></ul>
-</dialog>
-<dialog id="menu" class="side" aria-label="Menu"><button type="button" id="m-x">Close</button>
-<section class="part">
-<h2>Every day</h2>
+</section>
+<section class="view" data-view="daily" aria-labelledby="t-daily" hidden>
+<h1 id="t-daily">Every day</h1>
+<p class="none" id="ms-none" hidden>Tell me a goal on Home. I work on it every day.</p>
+<div id="missions" class="ms-board" hidden></div>
+<div class="block"><h2>At a fixed time</h2>
 <ul class="list" id="crew"></ul>
 <details><summary>Add one</summary>
 <form id="hire">
@@ -92,42 +90,52 @@
 <label for="c-does">What does it do?</label><textarea id="c-does" rows="3" maxlength="1500" required placeholder="Find three new posts on LinkedIn where someone looks for a web developer, and write each a helpful answer"></textarea>
 <div class="two"><div><label for="c-every">How often</label><select id="c-every"><option value="day">Every day</option><option value="weekdays">Monday to Friday</option><option value="week">Every Monday</option><option value="6h">Every 6 hours</option><option value="">Only when I press Start</option></select></div><div><label for="c-at">At</label><input id="c-at" type="time" value="09:00"></div></div>
 <div class="row"><button class="do">Add</button></div><p class="err" id="c-err" role="alert"></p>
-</form></details>
+</form></details></div>
 </section>
-
-<section class="part">
-<h2 id="agents">Your Claude and Muse agents</h2>
-<ul class="list" id="mates"></ul>
-<section class="card wait" id="made" hidden></section>
-<form id="mate"><label for="m-name">Name of the agent</label><div class="line"><input id="m-name" maxlength="40" required><button>Connect</button></div><p class="err" id="m-err" role="alert"></p></form>
-<ul class="list" id="mtasks"></ul>
+<section class="view" data-view="activity" aria-labelledby="t-activity" hidden>
+<h1 id="t-activity">Activity</h1>
+<div class="block" id="ran" hidden><h2>Finished</h2><div id="old"></div></div>
+<div class="block"><div class="block-h"><h2>What went out</h2><button type="button" id="csv">Download</button></div>
+<ul class="list" id="log"></ul></div>
 </section>
-
-<section class="part">
-<details id="how"><summary>Rules</summary>
-<fieldset class="pick" id="may"><legend>Posting and sending</legend>
-<label><input type="radio" name="may" value="yes"><span><b>By itself</b></span></label>
+<section class="view" data-view="accounts" aria-labelledby="t-accounts" hidden>
+<h1 id="t-accounts">Accounts</h1>
+<div class="dial" id="dial">
+<p class="sub">Sign in once. I work in them for you.</p>
+<ul id="sites"></ul>
+<form id="other"><label for="o-url" class="sr">Another website</label><input id="o-url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Any website"><button>Open</button></form>
+</div>
+</section>
+<section class="view" data-view="memory" aria-labelledby="t-memory" hidden>
+<h1 id="t-memory">Memory</h1>
+<p class="sub">Tell me once how you want it.</p>
+<form id="lesson"><label for="l-text" class="sr">One thing to remember</label><div class="line"><input id="l-text" maxlength="300" required placeholder="Never call people sir"><button class="do">Remember</button></div><p class="err" id="l-err" role="alert"></p></form>
+<ul class="list" id="lessons"></ul>
+<button type="button" class="big" id="b-show" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500" class="full"/></svg><span><b>Show me once</b>Do a job yourself, I learn it.</span></button>
+</section>
+<section class="view" data-view="settings" aria-labelledby="t-settings" hidden>
+<h1 id="t-settings">Settings</h1>
+<div class="block"><fieldset class="pick" id="may"><legend>Posting and sending</legend>
+<label><input type="radio" name="may" value="yes"><span><b>By itself</b>Payments still come to you.</span></label>
 <label><input type="radio" name="may" value="no"><span><b>Ask me first</b></span></label></fieldset>
 <label for="cap">Most per day on each site</label><input id="cap" type="number" min="1" max="25">
 <label for="never">Never touch</label><textarea id="never" rows="3"></textarea>
 <label class="tick" id="pw-l" hidden><input type="checkbox" id="pw">Remember my passwords on this PC</label>
 <label class="tick" id="auto-l" hidden><input type="checkbox" id="auto">Start together with Windows</label>
-<div class="row"><button id="keep">Save</button><button class="bad" id="off">Stop everything</button><button class="bad" id="forget" hidden>Sign out everywhere</button></div><p class="err" id="r-err" role="status"></p>
-</details>
-
-<details><summary>History</summary>
-<ul class="list" id="log"></ul><div class="row"><button id="csv">Download the list</button></div>
-</details>
-
-<details id="get"><summary>Windows app</summary>
+<div class="row"><button type="button" class="do" id="keep">Save</button></div><p class="err" id="r-err" role="status"></p></div>
+<div class="block"><h2 id="agents">Your Claude and Muse agents</h2>
+<ul class="list" id="mates"></ul>
+<section class="card wait" id="made" hidden></section>
+<form id="mate"><label for="m-name">Name of the agent</label><div class="line"><input id="m-name" maxlength="40" required><button>Connect</button></div><p class="err" id="m-err" role="alert"></p></form>
+<ul class="list" id="mtasks"></ul></div>
+<div class="block" id="get"><h2>Windows app</h2>
 <p>No daily limit. Unpack it, open <b>aicoworkerr</b>.</p>
 <p class="q">Windows may warn you that it does not know the maker: we have no paid certificate yet.</p>
-<div class="row"><a class="btn" href="/aicoworkerr-browser.zip" download>Download for Windows</a></div>
-</details>
+<div class="row"><a class="btn" href="/aicoworkerr-browser.zip" download>Download for Windows</a></div></div>
+<div class="block"><div class="row"><button type="button" class="bad" id="off">Stop everything</button><button type="button" class="bad" id="forget" hidden>Sign out everywhere</button></div></div>
 </section>
-</dialog>
-</div>
 </main>
+</div>
 <script type="module" src="/orbit/browser.js"></script>
 </body>
 </html>

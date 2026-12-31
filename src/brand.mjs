@@ -1,7 +1,7 @@
 // aicoworkerr's own pages besides the home page: /hire/ and the product blog. The portfolio keeps src/templates.mjs.
 import { esc } from './markdown.mjs';
 import { jsonLd } from './templates.mjs';
-const FONTS = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap';
+const FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap';
 const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#14161B"/><rect x="18" y="21" width="9" height="17" rx="4.5" fill="#fff"/><rect x="37" y="21" width="9" height="17" rx="4.5" fill="#fff"/><circle cx="51" cy="12" r="5" fill="#7D9BFF"/></svg>';
 const fmtDate = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -28,11 +28,11 @@ ${(o.ld || []).map(jsonLd).join('\n')}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="wrap"><a class="logo" href="/" aria-label="aicoworkerr home">${LOGO}<span>aicoworke<span class="rr">rr</span></span></a>
-<nav aria-label="Site"><a href="/#coworkers">Coworkers</a><a href="/blog/"${cur('/blog/')}>Blog</a><a class="keep" href="/hire/"${cur('/hire/')}>Hire</a><a class="keep" href="/orbit/">Sign in</a></nav></div></header>
+<nav aria-label="Site"><a href="/coworkers/"${cur('/coworkers/')}>Coworkers</a><a href="/blog/"${cur('/blog/')}>Blog</a><a class="keep" href="/hire/"${cur('/hire/')}>Hire</a><a class="keep" href="/orbit/">Sign in</a></nav></div></header>
 <main id="main"><div class="wrap">
 ${o.body}
 </div></main>
-<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/discord/">For Discord</a><a href="/agents/">Add your agent</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
+<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/discord/">For Discord</a><a href="/coworkers/">All coworkers</a><a href="/agents/">Add your agent</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
 ${o.script ? `<script type="module">${o.script}</script>` : ''}
 </body>
 </html>
@@ -43,7 +43,7 @@ export function hirePage(cfg) {
   const body = `<div class="hirep"><h1>Say the work. Meet who does it.</h1>
 <div id="hire"><noscript>This page needs JavaScript to draw up a coworker. You can also <a href="/somesh/#contact">send the job as a message</a>.</noscript></div>
 <ul class="promise" aria-label="What every coworker comes with">
-<li><b>It drafts. You send.</b>No coworker sends, posts or pays by itself.</li>
+<li><b>It drafts. You send.</b>A coworker made here sends, posts and pays nothing by itself.</li>
 <li><b>It keeps a record.</b>What you gave it, what it read, what it made, and who approved it.</li>
 <li><b>Its stop button is tested.</b>The minute it joins, it is stopped and handed work, to check it refuses.</li>
 <li><b>Gaps, not guesses.</b>A fact it was not given is left in [brackets] for you to fill.</li></ul></div>
@@ -91,6 +91,7 @@ export function brandPost(cfg, p, all = []) {
 <h1>${esc(p.title)}</h1><p class="pmeta"><span>By <a href="/somesh/">${esc(cfg.name)}</a></span><time datetime="${p.updated || p.date}">${p.updated ? 'Updated ' : ''}${fmtDate(p.updated || p.date)}</time><span>${p.minutes} min read</span></p>
 <div class="prose">${toc && p.html.includes('<h2') ? p.html.replace('<h2', () => toc + '\n<h2') : p.html}</div>
 ${more.length ? `<nav class="pnext" aria-label="Read next"><h2>Read next</h2><ul class="blist">${more.map((x) => `<li><a href="/blog/${x.slug}/"><h3>${esc(x.title)}</h3></a></li>`).join('')}</ul></nav>` : ''}
+${p.mate ? `<p class="pmate"><a href="/coworkers/${p.mate.id}/">${p.mate.name} does this work for you. See how</a></p>` : ''}
 ${endOf(p)}</article>`;
   return brandPage(cfg, { title: p.title.length > 48 ? p.title : p.title + ' · aicoworkerr', ogTitle: p.title, description: p.description, path: `/blog/${p.slug}/`, body, ld, noindex: p.draft, ogType: 'article', script: POST_JS });
 }

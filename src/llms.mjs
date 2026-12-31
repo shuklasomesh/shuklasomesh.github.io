@@ -47,6 +47,7 @@ ${FOR.map((x) => '- ' + x).join('\n')}
 - [Privacy](${U}/privacy/) and [Terms](${U}/terms/). Text: ${U}/privacy/llms.txt and ${U}/terms/llms.txt
 
 ## The coworkers
+A page for each, with use cases and guides: ${U}/coworkers/
 ${CREW.map(([n, d]) => `- ${n}: ${d}.`).join('\n')}
 
 ## How it behaves

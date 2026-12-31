@@ -9,7 +9,7 @@ import { isOwner } from './pipeline.mjs';
 export const RESERVED = new Set(('www app api orbit admin root mail email smtp imap pop ftp blog docs help support status ' +
   'login signup sign-in account billing pay payments static cdn assets img images dev test staging beta demo ' +
   'about contact jobs hire careers team pricing terms privacy security abuse legal news press store shop market ' +
-  'marketplace radar writer builder patch mingle relay penny grow inbox chief browser outreach agents agent coworker coworkers ai p page pages me you somebody null undefined').split(/\s+/));
+  'marketplace radar writer builder patch mingle relay penny grow bridge inbox chief browser outreach agents agent coworker coworkers ai p page pages me you somebody null undefined').split(/\s+/));
 
 export const HANDLE_RE = /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/;
 export const PAGE_DEFAULTS = { handle: '', published: false, open_to_work: false, show_email: false, email: '', bio: '', links: [], theme: 'paper', photo: '', work: [] };

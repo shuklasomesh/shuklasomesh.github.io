@@ -9,7 +9,7 @@ const SAYS = {
   builder: ['Builds your idea', 'One sentence in. A working page out.', 'What should I build?'], writer: ['Writes your articles', 'One idea in. One article out.', 'What should I write?'],
   patch: ['Fixes your site and code', 'Finds the fault. Writes the fix.', 'What should I fix?'], mingle: ['Joins conversations', 'Finds the talk. Joins in.', 'Finding conversations'],
   relay: ['Answers your customers', 'Day and night, in their chats.', 'Ready to answer'], penny: ['Finds unpaid money', 'In your WhatsApp chats.', 'Drop in a chat'],
-  inbox: ['Runs your day', 'Reminders, mails, today.', 'Nothing due'], grow: ['Writes your daily post', 'In your words.', 'Your daily post'], chief: ['Runs the whole team', 'Tell Chief. The team does it.', ''],
+  inbox: ['Runs your day', 'Reminders, mails, today.', 'Nothing due'], grow: ['Writes your daily post', 'In your words.', 'Your daily post'], bridge: ['Brings companies online', 'From paper to phone.', 'From paper to phone'], chief: ['Runs the whole team', 'Tell Chief. The team does it.', ''],
 };
 const HAND = { orbit: 'Paste a job link', builder: 'An idea, a reel or a link', inbox: 'Call Ravi tomorrow 5pm' };
 /* each one stands in front of a drawing of its own work */
@@ -33,13 +33,14 @@ const MOVES = {
   orbit: go(oval(242, 76), 9, 10) + go(oval(334, 106), 15, 15, -4) + go(oval(518, 166), 24, 8, -9), radar: '<path class="sweep-s" d="M960 210 1560 210A600 600 0 0 0 1480 -90Z"/>',
   relay: [0, 1, 2, 3, 4, 5].map((i) => go(`M560 ${40 + i * 68}C760 ${40 + i * 68} 780 210 960 210S1100 ${380 - i * 68} 1220 ${380 - i * 68}`, 3.4, 6, -i * 0.7)).join(''), penny: [0, 1, 2].map((i) => `<ellipse class="coin" style="--i:${i}" cx="${760 + i * 170}" cy="60" rx="66" ry="20"/>`).join(''),
 };
+SCENE.bridge = () => '<path class="bold" d="M440 320C620 40 1000 40 1200 320"/><path d="M400 320H1240"/>' + ring(13, (i) => { const t = (i + 1) / 14, u = 1 - t, x = u ** 3 * 440 + 3 * u * u * t * 620 + 3 * u * t * t * 1000 + t ** 3 * 1200, y = u ** 3 * 320 + 3 * u * u * t * 40 + 3 * u * t * t * 40 + t ** 3 * 320; return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}V320"/>`; }) + '<path class="fill soft" d="M400 320H1240V338H400z"/>'; MOVES.bridge = [0, 1, 2, 3].map((i) => go('M400 310H1240', 7, 8, -i * 1.75)).join('');
 SCENE.chief = () => { const at = [[610, 70], [610, 210], [610, 350], [1110, 70], [1110, 210], [1110, 350]]; return at.map(([x, y]) => `<path d="M860 210C${x < 860 ? 740 : 980} 210 ${x < 860 ? 740 : 980} ${y} ${x} ${y}"/>`).join('') + at.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="26"/>`).join('') + '<circle class="bold" cx="860" cy="210" r="62"/>'; };
 MOVES.chief = [[610, 70], [610, 210], [610, 350], [1110, 70], [1110, 210], [1110, 350]].map(([x, y], i) => go(`M860 210C${x < 860 ? 740 : 980} 210 ${x < 860 ? 740 : 980} ${y} ${x} ${y}`, 2.6, 7, -i * 0.45)).join('');
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
 export function makeSolo(k) {
-  if (!ONLY || ONLY === 'browser') return null; const { $, $$, esc, ago } = k; const key = KEY[ONLY] || ONLY, room = ROOMS[key], name = room?.name || { chief: 'Chief', grow: 'Grow' }[ONLY], face = `<span class="bot">${bot(FACE[ONLY] || ONLY)}</span>`; let picked = null, menu = false;
+  if (!ONLY || ONLY === 'browser') return null; const { $, $$, esc, ago } = k; const key = KEY[ONLY] || ONLY, room = ROOMS[key], name = room?.name || { chief: 'Chief', grow: 'Grow', bridge: 'Bridge' }[ONLY], face = `<span class="bot">${bot(FACE[ONLY] || ONLY)}</span>`; let picked = null, menu = false;
   document.documentElement.dataset.only = ONLY; document.title = `${name} · aicoworkerr`;
-  const mine = (v) => (ONLY === 'chief' ? k.chiefView(v) : ONLY === 'grow' ? v === 'grow' : k.roomOf(v) === key);
+  const mine = (v) => (ONLY === 'chief' ? k.chiefView(v) : ['grow', 'bridge'].includes(ONLY) ? v === ONLY : k.roomOf(v) === key);
   /* its own views, in the bar at the top */
   const VIEWS = { orbit: [['jobs', 'Jobs'], ['/orbit/resume.html', 'Resume'], ['/orbit/profile.html', 'LinkedIn and GitHub']], chief: [['chief', 'Today'], ['people', 'Mails'], ['tasks', 'Whole jobs'], ['lab', 'Ideas'], ['wa', 'WhatsApp']], builder: [['ideas', 'Ideas to make'], ['library', 'Reels and links']], inbox: room?.views };
   function bar() {
@@ -68,10 +69,10 @@ export function makeSolo(k) {
   }
   /* the others live at their own addresses */
   function others() {
-    k.openSheet(`<h2>Your team</h2><div class="ot">${Object.keys(TEAM).filter((w) => k.owner() || !['chief', 'grow'].includes(w)).map((w) => `<a href="${addressOf(w)}" ${w === ONLY ? 'aria-current="page"' : ''}><span class="bot">${bot(FACE[w] || w)}</span><b>${w[0].toUpperCase() + w.slice(1)}</b></a>`).join('')}</div>
+    k.openSheet(`<h2>Your team</h2><div class="ot">${Object.keys(TEAM).filter((w) => k.owner() || !['chief', 'grow', 'bridge'].includes(w)).map((w) => `<a href="${addressOf(w)}" ${w === ONLY ? 'aria-current="page"' : ''}><span class="bot">${bot(FACE[w] || w)}</span><b>${w[0].toUpperCase() + w.slice(1)}</b></a>`).join('')}</div>
       <div class="sheet-list sl2"><a href="${addressOf('')}"><span>Whole team</span></a><button data-m="conn"><span>Your accounts</span></button><button data-m="set"><span>Settings</span></button><button data-m="out" class="danger"><span>Sign out</span></button></div>`, (body) => $$('[data-m]', body).forEach((b) => (b.onclick = () => { k.closeSheet(); ({ conn: k.accounts, set: k.settings, out: k.signOut })[b.dataset.m](); })));
   }
   const shut = () => `<div class="so-no"><h2>${name} opens soon</h2><a class="btn" href="${addressOf('')}">Open your team</a></div>`;
-  return { name, home: TEAM[ONLY], mine, bar, door, dress, others, shut, go: (v) => { const r = k.roomOf(v), w = v === 'grow' ? 'grow' : r === 'jobs' ? 'orbit' : r === 'chief' ? 'chief' : Object.hasOwn(TEAM, r) ? r : ''; location.href = w ? addressOf(w) + '#' + v : addressOf('') + '#' + v; }, ownerOnly: ['chief', 'grow'].includes(ONLY) };
+  return { name, home: TEAM[ONLY], mine, bar, door, dress, others, shut, go: (v) => { const r = k.roomOf(v), w = ['grow', 'bridge'].includes(v) ? v : r === 'jobs' ? 'orbit' : r === 'chief' ? 'chief' : Object.hasOwn(TEAM, r) ? r : ''; location.href = w ? addressOf(w) + '#' + v : addressOf('') + '#' + v; }, ownerOnly: ['chief', 'grow', 'bridge'].includes(ONLY) };
 }
 export { ONLY, addressOf, nameOf };

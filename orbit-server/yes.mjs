@@ -7,6 +7,7 @@ export async function setYes(ctx, uid, all) {
   await repo.setSetting(uid, 'mingle', mg.cleanSettings({ go: all, auto_reply: all }, await mg.settingsOf(ctx, uid)));
   await bw.setRules(repo, uid, { free: all });
   const m = await repo.getSetting(uid, 'mailroom', null); if (m) await repo.setSetting(uid, 'mailroom', mr.cleanSettings({ alone: all, pasted: all }, m));
+  const br = await repo.getSetting(uid, 'bridge', null); if (br) await repo.setSetting(uid, 'bridge', mr.cleanBridge({ send: all }, br));
   await repo.setSetting(uid, 'yes', all ? 'all' : 'ask'); return { yes: all ? 'all' : 'ask' };
 }
 export async function yesRoute(ctx, { p, M, uid, json }) {

@@ -304,11 +304,11 @@ const TOP = [['chief', 'Chief', 'chief', 'chief', 1], ['team', 'New work', 'team
 const PLACES = {
   make: [['builder', 'First versions', 'ideas', 'builder'], ['patch', 'Website and code', 'patch', 'patch'], ['tasks', 'Whole jobs', 'tasks', 'mkt', 1], ['lab', 'Ideas', 'lab', 'custom', 1]],
   show: [['writer', 'Articles', 'writer', 'writer'], ['grow', 'Daily post', 'grow', 'spark', 1]],
-  find: [['people', 'Mails', 'people', 'ping', 1], ['radar', 'People who ask', 'radar', 'radar'], ['mingle', 'Conversations', 'mingle', 'mingle'], ['jobs', 'Jobs', 'jobs', 'orbit']],
+  find: [['people', 'Mails', 'people', 'ping', 1], ['bridge', 'Companies', 'bridge', 'bridge', 1], ['radar', 'People who ask', 'radar', 'radar'], ['mingle', 'Conversations', 'mingle', 'mingle'], ['jobs', 'Jobs', 'jobs', 'orbit']],
   answer: [['relay', 'Chat bots', 'relay', 'relay'], ['inbox', 'Inbox', 'today', 'inbox'], ['penny', 'Open in chats', 'penny', 'penny'], ['wa', 'WhatsApp', 'wa', 'knot', 1]],
 };
 const allowed = (x) => !x[4] || server?.owner;
-const placeOf = (v) => (/^run_/.test(v) ? 'tasks' : ['tasks', 'people', 'grow', 'lab', 'wa'].includes(v) ? v : { crew: 'team', hire: 'team' }[roomOf(v)] || roomOf(v));
+const placeOf = (v) => (/^run_/.test(v) ? 'tasks' : ['tasks', 'people', 'bridge', 'grow', 'lab', 'wa'].includes(v) ? v : { crew: 'team', hire: 'team' }[roomOf(v)] || roomOf(v));
 const STAGES = [['saved', 'Saved'], ['applied', 'Applied'], ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']];
 const open = (i) => !['done', 'archived'].includes(i.status);
 const isJob = (i) => i.kind === 'job' || i.kind === 'lead';
@@ -513,7 +513,7 @@ const HOME = { jobs: 'orbit', radar: 'radar', builder: 'builder', writer: 'write
 function render(quiet) {
   if (solo?.ownerOnly && server?.owner === false) { $('#view').innerHTML = solo.shut(); return; }
   draw(quiet); const view = $('#view'); if (solo) return solo.dress(view);
-  const w = current === 'grow' ? 'grow' : HOME[roomOf(current)], head = $('.room', view); if (w && useApi() && head && !$('.own-go', head)) { const a = document.createElement('a'); a.className = 'own-go'; a.href = addressOf(w); a.textContent = nameOf(w); a.title = 'Its own page'; $('.rm-t', head)?.append(a); }
+  const w = ['grow', 'bridge'].includes(current) ? current : HOME[roomOf(current)], head = $('.room', view); if (w && useApi() && head && !$('.own-go', head)) { const a = document.createElement('a'); a.className = 'own-go'; a.href = addressOf(w); a.textContent = nameOf(w); a.title = 'Its own page'; $('.rm-t', head)?.append(a); }
 }
 /* one question, once: after this nobody asks again */
 async function once() {
@@ -1983,7 +1983,7 @@ const rooms = makeRooms({ gmailSetup: () => openGmail(), link: (id, b) => connec
   async newItem(text, kind, tags) { const i = { id: uid(), ...triage(text)[0], kind, tags, by: 'me', stage: null, status: 'kept', done_steps: [], created_at: new Date().toISOString() }; items.unshift(i); await store.put(i); return i; },
   writeBlog: (i, btn) => writeBlogNow(i, btn).then(render),
 });
-const solo = makeSolo({ $, $$, esc, ago, roomOf, rooms: () => rooms, current: () => current, chiefView: (v) => CHIEF_VIEW.test(v) && v !== 'grow', owner: () => !!server?.owner, openSheet, closeSheet, auto: () => openAutopilot(), accounts: () => openConnections(), settings: () => openSettings(), signOut });
+const solo = makeSolo({ $, $$, esc, ago, roomOf, rooms: () => rooms, current: () => current, chiefView: (v) => CHIEF_VIEW.test(v) && !['grow', 'bridge'].includes(v), owner: () => !!server?.owner, openSheet, closeSheet, auto: () => openAutopilot(), accounts: () => openConnections(), settings: () => openSettings(), signOut });
 if (solo && !solo.mine(current)) current = solo.home;
 const desk = makeDesk({ $, $$, esc, api, toast, copy, store, refreshCard, logEvent, answers: openApplyAnswers, base: () => cfg.api || location.origin });
 

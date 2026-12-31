@@ -1,5 +1,5 @@
 // Which address this is, and one sign-in for all of them. aicoworkerr.si has the whole team; orbit.aicoworkerr.si has only Orbit, and so on.
-export const TEAM = { orbit: 'jobs', radar: 'radar', builder: 'ideas', writer: 'writer', patch: 'patch', mingle: 'mingle', relay: 'relay', penny: 'penny', inbox: 'today', grow: 'grow', chief: 'chief', browser: '' };
+export const TEAM = { orbit: 'jobs', radar: 'radar', builder: 'ideas', writer: 'writer', patch: 'patch', mingle: 'mingle', relay: 'relay', penny: 'penny', inbox: 'today', grow: 'grow', bridge: 'bridge', chief: 'chief', browser: '' };
 const DOMAIN = 'aicoworkerr.si', dev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 export const ONLY = (() => { const s = dev ? new URLSearchParams(location.search).get('only') : location.hostname.endsWith('.' + DOMAIN) ? location.hostname.split('.')[0] : ''; return Object.hasOwn(TEAM, s || '') ? s : ''; })();
 export const addressOf = (w) => (dev ? (w === 'browser' ? '/orbit/browser.html' : w ? `/orbit/?only=${w}` : '/orbit/') : w ? `https://${w}.${DOMAIN}/` : `https://${DOMAIN}/orbit/`);

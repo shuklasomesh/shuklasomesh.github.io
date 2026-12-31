@@ -207,6 +207,7 @@ export function createOrbit(opts = {}) {
       if (pm && M === 'GET') { const r = await servePage(agent, pm[1], { via: url.searchParams.get('via') || '', ua: req.headers['user-agent'] || '' }); res.writeHead(r.status, { ...PAGE_HEADERS, 'X-Robots-Tag': 'noindex' }); return res.end(r.html); }
       if (p.startsWith('/v/') && M === 'GET') { const v = await serveVersion(agent, p, { ua: req.headers['user-agent'], own: /[?&]me\b/.test(req.url) }); if (v) { res.writeHead(v.status, VERSION_HEADERS); return res.end(v.html); } }
       if (M === 'GET' && p.startsWith('/b/')) { const f = await webFile(agent, p, (cfg.trustProxy ? 'https://' : 'http://') + (req.headers.host || 'localhost:8787')); if (f) { res.writeHead(f.status, f.headers); return res.end(f.body); } }
+      if (p.startsWith('/s/')) { if (limited(req, 'sample', 120, 60 * 60_000)) return fail(res, 429, 'slow down'); const r = await (await import('./bridge.mjs')).sampleRoute(agent, { p, M }); if (r) { res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(await r.text()); } }
       if (!p.startsWith('/api/')) {
         if (p === '/' || p.startsWith('/desk')) { res.writeHead(302, { Location: '/orbit/' + url.search }); return res.end(); }
         if (p.startsWith('/orbit') && M === 'GET') return serveStatic(res, p);

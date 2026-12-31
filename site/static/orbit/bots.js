@@ -7,6 +7,7 @@ export const PAL = {
  writer:{c:'#8B5CF6',d:'#6D28D9',a:'#F5C451'}, inbox:{c:'#14A394',d:'#0F766E',a:'#FFFFFF'},
  cite:{c:'#1597BB',d:'#0B6480',a:'#FFE08A'}, knot:{c:'#B0703A',d:'#74451F',a:'#FFD9A8'}, spark:{c:'#EC4899',d:'#BE185D',a:'#FBCFE8'}, ping:{c:'#22A45D',d:'#136B3B',a:'#D9FBE6'},
  browser:{c:'#1C86A8',d:'#0B3F52',a:'#FFD25E'},
+ bridge:{c:'#2F6BFF',d:'#143FC2',a:'#CFE0FF'},
  mingle:{c:'#D99A06',d:'#8A5A00',a:'#FFF1C2'},
  relay:{c:'#D6455D',d:'#8E1F35',a:'#FFD7DE'},
  penny:{c:'#2B8A57',d:'#12492C',a:'#FFCF4D'}, patch:{c:'#4C5B73',d:'#232E40',a:'#6EE7C8'},
@@ -27,6 +28,7 @@ function acc(kind,p){
    <path class="sig" d="M46 -2 q14 -10 28 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>
    <path class="sig s2" d="M40 -8 q20 -14 40 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>
    <g class="dish"><path d="M46 4 q14 16 28 0 Z" fill="${p.a}" stroke="${p.d}" stroke-width="2" stroke-linejoin="round"/><line x1="60" y1="10" x2="60" y2="2" stroke="${p.d}" stroke-width="2"/><circle cx="60" cy="1.5" r="2.2" fill="${p.d}"/></g>`;
+  case 'bridge': return `<path d="M34 26 C44 -8 76 -8 86 26" fill="none" stroke="${p.d}" stroke-width="4" stroke-linecap="round"/><path d="M47 9v15M60 1v23M73 9v15" stroke="${p.a}" stroke-width="3.4" stroke-linecap="round"/>`;
   case 'writer': return `<ellipse cx="52" cy="27" rx="30" ry="10" fill="${p.d}"/><circle cx="62" cy="17" r="3.5" fill="${p.d}"/>
    <g><rect x="0" y="96" width="28" height="34" rx="3" fill="#fff" stroke="#DDD6CA"/>
    <line class="line1" x1="5" y1="106" x2="21" y2="106" stroke="#9AA0AE" stroke-width="2" stroke-linecap="round"/>

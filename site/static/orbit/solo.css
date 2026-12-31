@@ -43,7 +43,7 @@
 @media (prefers-reduced-motion: reduce) { .scene *, #view .room *, .sd *, .wk, .wk * { animation: none !important; } .scene .go, .scene .coin, .scene .sweep-s { display: none; } }
 
 .scene { -webkit-mask: linear-gradient(90deg, rgba(0, 0, 0, .12) 8%, #000 62%); mask: linear-gradient(90deg, rgba(0, 0, 0, .12) 8%, #000 62%); }
-:root[data-only] #g-submit { width: 100%; min-height: 54px; background: var(--c1); color: #fff; border: 0; border-radius: 14px; font-size: 1rem; } :root[data-only] .gate-card input { min-height: 52px; border-radius: 14px; }
+:root[data-only] #g-submit { justify-content: center; text-align: center; width: 100%; min-height: 54px; background: var(--c1); color: #fff; border: 0; border-radius: 14px; font-size: 1rem; } :root[data-only] .gate-card input { min-height: 52px; border-radius: 14px; }
 
 :root[data-only] #view .room .rm-t { display: block; } :root[data-only] #view .room:not(:has(+ .wk)) { margin-bottom: 28px; padding-bottom: clamp(36px, 5vw, 64px); min-height: 0; }
 /* radar: the real screen is the picture */

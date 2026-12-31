@@ -4,7 +4,7 @@ export const HOSTS = {
   orbit: ['Orbit', 'Finds your next job. New jobs every morning, application ready.', '#143C8C'], radar: ['Radar', 'Finds customers, mails them and keeps track.', '#A83A0B'],
   builder: ['Builder', 'Turns your idea into a page people can open.', '#3F6D12'], writer: ['Writer', 'Writes articles people find on Google.', '#5B2FC0'], patch: ['Patch', 'Fixes your site and code.', '#44546C'],
   mingle: ['Mingle', 'Gets your product seen in conversations.', '#7A5000'], relay: ['Relay', 'Answers your customers, day and night.', '#A12540'], penny: ['Penny', 'Finds unpaid money in your chats.', '#17693F'],
-  inbox: ['Inbox', 'Runs your day: reminders, mails, today.', '#0C6A61'], grow: ['Grow', 'Writes your daily post.', '#A01F62'], chief: ['Chief', 'Runs the whole team.', '#143C8C'], browser: ['Browser', 'Does the work on the web, in your accounts.', '#0B2B3A'],
+  inbox: ['Inbox', 'Runs your day: reminders, mails, today.', '#0C6A61'], bridge: ['Bridge', 'Brings companies from paper to phone.', '#143FC2'], grow: ['Grow', 'Writes your daily post.', '#A01F62'], chief: ['Chief', 'Runs the whole team.', '#143C8C'], browser: ['Browser', 'Does the work on the web, in your accounts.', '#0B2B3A'],
 };
 const has = (sub) => Object.hasOwn(HOSTS, sub);
 export const isHost = has;

@@ -248,6 +248,7 @@ export default {
     try {
       /* public pages: <handle>.aicoworkerr.si, and /p/<handle> as a preview on any host */
       const sub = handleFromHost(req.headers.get('host') || url.host, pageDomain(cfg));
+      if (p.startsWith('/s/') && (!sub || sub === 'bridge')) { if (await repo.limited('sample:' + ip, 120, 60 * 60_000)) return fail(429, 'slow down'); const r = await (await import('./bridge.mjs')).sampleRoute(agent, { p, M }); if (r) return r; }
       if (sub && isHost(sub)) return M === 'GET' || M === 'HEAD' ? appPage(sub, p, url.search, { site: cfg.portfolioUrl || 'https://aicoworkerr.si', get: (u) => fetch(u, { cf: { cacheTtl: 60 } }) }) : new Response('method not allowed', { status: 405 });
       if (sub && !RESERVED.has(sub)) {
         if (M !== 'GET' && M !== 'HEAD') return new Response('method not allowed', { status: 405 });

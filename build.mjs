@@ -347,7 +347,10 @@ write('somesh/llms-full.txt', full.join('\n\n') + '\n');
 copyDir(path.join(root, 'site/static'), out);
 { // the app's service worker keeps one matching set of files per build: its name is what is inside them
   const dir = path.join(out, 'orbit'), h = createHash('sha256'); for (const f of fs.readdirSync(dir).sort()) if (f !== 'config.json' && fs.statSync(path.join(dir, f)).isFile()) h.update(f).update(fs.readFileSync(path.join(dir, f)));
-  const sw = path.join(dir, 'sw.js'), was = fs.readFileSync(sw, 'utf8'), now = was.replace(/const CACHE = '[^']+'/, `const CACHE = 'orbit-${h.digest('hex').slice(0, 12)}'`); if (now === was) throw new Error('sw.js: CACHE not found'); fs.writeFileSync(sw, now);
+  const sw = path.join(dir, 'sw.js'), was = fs.readFileSync(sw, 'utf8'), v = h.digest('hex').slice(0, 12), now = was.replace(/const CACHE = '[^']+'/, `const CACHE = 'orbit-${v}'`).replace(/const V = '[^']*'/, `const V = '${v}'`); if (!now.includes(`CACHE = 'orbit-${v}'`) || !now.includes(`V = '${v}'`)) throw new Error('sw.js: CACHE or V not found'); fs.writeFileSync(sw, now);
+  // the browser's panel and its first page run without the service worker: their files carry the build in the address, so a new page never meets old styles
+  for (const f of ['browser.html', 'start.html']) { const p = path.join(dir, f); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/((?:href|src)="\/orbit\/[\w-]+\.(?:css|js))"/g, `$1?v=${v}"`)); }
+  for (const f of ['browser.js', 'start.js', 'missions.js', 'eyes.js']) { const p = path.join(dir, f); fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/( from '\.\/[\w-]+\.js)'/g, `$1?v=${v}'`)); }
 }
 
 console.log(`Built ${path.relative(root, out) || '.'}/`);

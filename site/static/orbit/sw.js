@@ -1,5 +1,6 @@
 /* Orbit service worker: makes the app installable (Android share target) and opens offline with the last shell. */
 const CACHE = 'orbit-v38';
+const V = ''; // the build, also in the address of the files the browser's panel asks for (build.mjs writes both)
 const SHELL = ['/orbit/', '/orbit/door.js', '/orbit/solo.js', '/orbit/aura.js', '/orbit/core.js', '/orbit/roll.js', '/orbit/lib/number-flow.js', '/orbit/aura.css', '/orbit/peek.css', '/orbit/peek.js', '/orbit/missions.js', '/orbit/missions.css', '/orbit/apps.css', '/orbit/signs.js', '/orbit/places.js', '/orbit/solo.css', '/orbit/core.css', '/orbit/kit.css', '/orbit/app.js', '/orbit/orbit.css', '/orbit/shell.css', '/orbit/triage.js', '/orbit/share.js', '/orbit/rooms.js', '/orbit/chief.js', '/orbit/grow.js', '/orbit/people.js', '/orbit/street.js', '/orbit/day.js', '/orbit/talk.js', '/orbit/line.js', '/orbit/recipes.js', '/orbit/squad.js', '/orbit/desk.js', '/orbit/reach.js', '/orbit/site.js', '/orbit/idea.js', '/orbit/idea.css', '/orbit/sitecard.js', '/orbit/site.css', '/orbit/connect.js', '/orbit/mingle.js', '/orbit/relay.js', '/orbit/penny.js', '/orbit/patch.js', '/orbit/free.js', '/orbit/chatfile.js', '/orbit/hire.js', '/orbit/bots.js', '/orbit/rooms.css', '/orbit/chief.css', '/orbit/reach.css', '/orbit/mingle.css', '/orbit/relay.css', '/orbit/penny.css', '/orbit/patch.css', '/orbit/free.css', '/orbit/hire.css', '/orbit/bots.css', '/orbit/resume.html', '/orbit/starter-resume.json', '/orbit/manifest.webmanifest', '/orbit/icon.svg', '/orbit/apple-touch-icon.png'];
 const SHARED = 'orbit-shared'; // WhatsApp chats another app just handed over; Penny takes them out as soon as it opens
 const DATA = 'orbit-data'; // what the app remembers for the person signed in (app.js); a new version must not delete it
@@ -23,7 +24,7 @@ self.addEventListener('fetch', (e) => {
   const net = () => fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); } return r; });
   // The app's own files come from this version's set: it opens at once, also on a weak signal. A new build has a new CACHE name
   // (build.mjs writes it), so a new set is fetched in the background and used from then on.
-  if (!DEV && SHELL.includes(key)) { e.respondWith(caches.open(CACHE).then((c) => c.match(key)).then((r) => r || net())); return; }
+  if (!DEV && SHELL.includes(key) && (u.searchParams.get('v') || V) === V) { e.respondWith(caches.open(CACHE).then((c) => c.match(key)).then((r) => r || net())); return; }
   e.respondWith(net().catch(() => caches.match(!/\.[a-z]+$/.test(key) ? '/orbit/' : key)));
 });
 

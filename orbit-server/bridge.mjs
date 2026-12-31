@@ -29,11 +29,12 @@ export function sortFirms(elements, city) {
   }
   return rows.filter((x, n) => hosts[x.h] === 1 && rows.findIndex((y) => y.h === x.h) === n).map(({ h, ...x }) => x); // the same site at many places is a chain
 }
+export const QUERY = (lat, lon) => `[out:json][timeout:20];nwr(around:14000,${lat},${lon})["website"][~"^(shop|office|craft|healthcare|tourism|leisure|amenity)$"~"."][!"brand"];out tags 400;`;
 export async function findFirms(ctx, uid, now = new Date()) {
   const { repo, cfg } = ctx, b = await bridgeOf(repo, uid), st = await stateOf(repo, uid), k = await known(repo, uid), places = b.places.filter((c) => CITIES[c]), list = places.length ? places : Object.keys(CITIES), n = (st.city ?? -1) + 1, city = list[n % list.length], [lat, lon] = CITIES[city];
-  const q = `[out:json][timeout:20];nwr(around:14000,${lat},${lon})["website"][~"^(shop|office|craft|healthcare|tourism|leisure|amenity)$"~"."][!"brand"];out tags 400;`;
-  const r = await (cfg.fetchImpl || fetch)('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'aicoworkerr/1.0' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(25_000) }); if (!r.ok) throw new Error('The open map answered ' + r.status);
-  const firms = sortFirms((await r.json()).elements, city).filter((x) => !k.urls.has(normUrl(x.url))); const old = await repo.getSetting(uid, 'bridge_firms', []); await repo.setSetting(uid, 'bridge_firms', [...old, ...firms.filter((x) => !old.some((y) => y.url === x.url))].slice(0, 300));
+  const ready = cfg.firms || (await import('./firms.mjs')).FIRMS, fresh = (xs) => xs.filter((x) => !k.urls.has(normUrl(x.url))); let firms = fresh((ready[city] || []).map(([url, name, kind, what]) => ({ url, name, kind, what, city })));
+  if (!firms.length) { const r = await (cfg.fetchImpl || fetch)('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'aicoworkerr/1.0' }, body: 'data=' + encodeURIComponent(QUERY(lat, lon)), signal: AbortSignal.timeout(25_000) }).catch(() => null); if (r?.ok) firms = fresh(sortFirms((await r.json()).elements, city)); }
+  const old = await repo.getSetting(uid, 'bridge_firms', []); await repo.setSetting(uid, 'bridge_firms', [...old, ...firms.filter((x) => !old.some((y) => y.url === x.url))].slice(0, 300));
   await mark(repo, uid, { city: n % list.length, firms: { at: now.toISOString(), city, n: firms.length } }); return firms.length;
 }
 

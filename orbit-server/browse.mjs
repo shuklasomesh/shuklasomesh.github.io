@@ -9,7 +9,7 @@ import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
 import { layer } from './ai-pool.mjs';
 import { openUrl } from './market.mjs';
 import { fail, line, rid, text, tooMany } from './relay.mjs';
-import { asComment, EACH, isWalk, notHere, walked } from './walk.mjs';
+import { asComment, isWalk, WALK, notHere, walked } from './walk.mjs';
 
 const DAY = 864e5, MIN = 60e3; export const MAX_STEPS = 60, KEEP_LOG = 300;
 const START = { on: true, free: null, cap: 10, never: [] }, OVER = ['done', 'stuck', 'stopped'], AWAY = 150e3; // a browser that was quiet this long is off
@@ -112,9 +112,9 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   const rules = await rulesOf(repo, uid); if (!rules.on) return send(await save(repo, uid, end(job, 'stopped', 'Everything is stopped. Switch it on again when you want to go on.')), null);
   const page = cleanPage(b.page), site = siteOf(page.url);
   if (job.out) await settle(repo, uid, job, page, b.result); else if (b.result?.ok === false && job.steps.length) job.steps.at(-1).note = 'it did not work: ' + line(b.result.why, 120);
-  if (job.walk && walked(job, await logOf(repo, uid), now) >= EACH) return send(await save(repo, uid, end(job, 'done', `${EACH} answers are out.`)), null);
+  if (job.walk && walked(job, await logOf(repo, uid), now) >= (job.each || WALK)) return send(await save(repo, uid, end(job, 'done', `${job.each || WALK} out.`)), null);
   if (job.steps.length >= MAX_STEPS) return send(await save(repo, uid, end(job, 'stuck', `${MAX_STEPS} steps and not finished. Give it a smaller job.`)), null);
-  if (await tooMany(ctx, 'bw:' + uid, 400, DAY)) throw fail(429, 'That is enough for one day.');
+  if (await tooMany(ctx, 'bw:' + uid, 1500, DAY)) throw fail(429, 'That is enough for one day.');
   const m = await think(ctx, uid, job, page); const el = page.els.find((e) => e.ref === m.ref), said = text(m.text, 6000), key = /esc/i.test(said) ? 'Escape' : 'Enter';
   job.page = /^https:/.test(page.url) ? page.url : job.page; // where a new browser goes on
   const step = { say: line(m.say, 240) || 'Going on', at: now.toISOString() }; const again = async (note) => { job.steps.push({ ...step, note }); await save(repo, uid, job); return { job: view(job), move: { act: 'wait' } }; };
@@ -135,11 +135,11 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   const full = boxes(page), words = full.map((x) => x.value).join('\n\n'); const a = { kind, site, url: page.url, title: page.title, act: m.act, ref: m.ref, key, label: el.name, button: m.act === 'press' ? 'Enter' : el.name, words, boxes: full.slice(0, 6).map((x) => ({ ref: x.ref, value: x.value })), edit: full.length === 1 };
   if (['pay', 'human'].includes(kind) || (site === 'news.ycombinator.com' && ['comment', 'post', 'message', 'save', 'other'].includes(kind))) { job.state = 'yours'; job.ask = { ...a, question: kind === 'pay' ? 'This costs money. Look at it and press it yourself.' : kind === 'human' ? 'The site wants to know that you are human. Please do this one yourself.' : 'Hacker News does not allow words written by AI. Write this one yourself.' }; await save(repo, uid, job); await tell(ctx, uid, job, 'This step is yours', job.ask.question); return send(job, null); }
   const log = await logOf(repo, uid), today = log.filter((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < DAY).length;
-  if (today >= rules.cap) return send(await save(repo, uid, end(job, 'stopped', `${rules.cap} on ${site} today is enough. More looks like spam, and the site notices.`)), null);
+  if (today >= rules.cap && !job.walk) /* a walk has its own number, chosen on Mingle's page */ return send(await save(repo, uid, end(job, 'stopped', `${rules.cap} on ${site} today is enough. More looks like spam, and the site notices.`)), null);
   // they said yes to exactly this a moment ago, and the page was a new one before it could be pressed
   const y = job.okd; if (y && !y.used && y.site === site && y.kind === kind && y.button === a.button && squash(y.words) === squash(words) && now - Date.parse(y.at) < 60 * MIN) { y.used = true; await out(repo, uid, job, a, 'you', words); await save(repo, uid, job); return send(job, press(a)); }
-  const mg = job.walk ? await get(repo, uid, 'mingle', {}) : null, no = job.walk ? notHere(job, kind, page, words, log, mg.product, now) : '';
-  if (no === 'stop') return send(await save(repo, uid, end(job, 'done', 'Enough answers for today.')), null); if (no) { job.steps.at(-1).note = no; await save(repo, uid, job); return send(job, { act: 'wait' }); }
+  const mg = job.walk ? await get(repo, uid, 'mingle', {}) : null, no = job.walk ? notHere(job, kind, page, words, log, mg, now) : '';
+  if (no === 'stop') return send(await save(repo, uid, end(job, 'done', 'That is the number you chose for today.')), null); if (no) { job.steps.at(-1).note = no; await save(repo, uid, job); return send(job, { act: 'wait' }); }
   if (rules.free && (!job.walk || mg.go) && !ALWAYS_ASK.includes(kind) && !(job.by === 'chief' && TO_PEOPLE.includes(kind))) { // what Chief thought up by itself does not speak to people unasked
     if (['comment', 'message'].includes(kind) && words && log.some((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < 7 * DAY && squash(x.words) === squash(words))) { job.steps.at(-1).note = 'not pressed: these exact words went out before. Write something that fits this person'; await save(repo, uid, job); return send(job, { act: 'wait' }); }
     await out(repo, uid, job, a, 'alone', words); await save(repo, uid, job); return send(job, press(a));
@@ -167,7 +167,7 @@ export function slot(c, now, tz) {
   const d = new Date(+now + tz * MIN), day = d.toISOString().slice(0, 10), hm = d.toISOString().slice(11, 16); if (!c.every) return '';
   if (c.every === '6h') return `${day} ${Math.floor(d.getUTCHours() / 6)}`; if (hm < (c.at || '09:00')) return ''; if (c.every === 'weekdays' && [0, 6].includes(d.getUTCDay())) return ''; if (c.every === 'week' && d.getUTCDay() !== (c.day ?? 1)) return ''; return day;
 }
-const make = (repo, uid, { task, name = '', url = '', by = '', walk = '' }) => save(repo, uid, { id: rid(), task, name, url, by, ...(walk ? { walk } : {}), state: 'queued', why: '', steps: [], ask: null, at: new Date().toISOString() });
+const make = (repo, uid, { task, name = '', url = '', by = '', walk = '', each = 0 }) => save(repo, uid, { id: rid(), task, name, url, by, ...(walk ? { walk, each } : {}), state: 'queued', why: '', steps: [], ask: null, at: new Date().toISOString() });
 export async function take(ctx, uid, who, now = new Date()) {
   const { repo } = ctx, beat = await get(repo, uid, 'bw_beat', null); if (beat && beat.who !== who && now - Date.parse(beat.at) < AWAY) return { job: null, other: true };
   if (!beat || beat.who !== who || now - Date.parse(beat.at) > 50e3) await repo.setSetting(uid, 'bw_beat', { who, at: now.toISOString() }); if (!(await rulesOf(repo, uid)).on) return { job: null, off: true };
@@ -203,7 +203,7 @@ export async function queueJob(ctx, uid, b) {
   const { repo } = ctx; if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (!(await rulesOf(repo, uid)).on) throw fail(409, 'Everything is stopped in the browser. Switch it on first.');
   const task = text(b.task, 2000); if (task.length < 8) throw fail(400, 'Say what should be done.'); if (await tooMany(ctx, 'bwj:' + uid, 40, DAY)) throw fail(429, 'Forty jobs today is the most.');
   const old = await jobsOf(repo, uid); for (const j of old.slice(25)) if (OVER.includes(j.state)) await repo.delSetting(uid, 'bw:' + j.id); if (old.filter((j) => j.state === 'queued').length >= 10) throw fail(409, 'Ten jobs are waiting already.');
-  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle'].includes(b.by) ? b.by : '', walk: b.by === 'mingle' && isWalk(b.walk) ? b.walk : '' }); await wakeUp(ctx, uid); return j;
+  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle'].includes(b.by) ? b.by : '', walk: b.by === 'mingle' && isWalk(b.walk) ? b.walk : '', each: Math.min(WALK, Math.max(1, b.each | 0)) }); await wakeUp(ctx, uid); return j;
 }
 export async function browseRoute(ctx, { p, M, uid, json }) {
   const m = /^\/api\/browse(?:\/(rules|crew|take|cloud|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body });

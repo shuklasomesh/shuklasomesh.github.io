@@ -6,7 +6,7 @@
 import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
 import { isConnected } from './connect.mjs';
 import { answer, heard, LIMIT, long } from './social.mjs';
-import { cleanPlaces, PLACES, placesOf, walkTask } from './walk.mjs';
+import { cleanEach, cleanPlaces, EACH, PLACES, placesOf, todayOn, WALK, walkTask } from './walk.mjs';
 import { fromBluesky, fromHN, groundedList, normUrl } from './radar.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -19,12 +19,12 @@ const HEARS = ['bluesky', 'threads', 'instagram'];
 const NAMES = { bluesky: 'Bluesky', threads: 'Threads', instagram: 'Instagram', linkedin: 'LinkedIn', hn: 'Hacker News', ...Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, p.name])) };
 
 /* ---------------- what the person told it ---------------- */
-const DEFAULTS = { topics: [], about: '', product: null, auto_reply: false, go: false, places: null };
+const DEFAULTS = { topics: [], about: '', product: null, auto_reply: false, go: false, places: null, each: EACH };
 export async function settingsOf(ctx, uid) { const s = { ...DEFAULTS, ...(await ctx.repo.getSetting(uid, 'mingle', {})) }; if (!s.about) { const r = await ctx.repo.getSetting(uid, 'radar_profile', null); s.about = r?.offering || ''; } return s; }
 export function cleanSettings(b = {}, was = DEFAULTS) {
   const s = { ...was }; if ('topics' in b) s.topics = [...new Set([].concat(b.topics || []).map((x) => line(x, 60)).filter(Boolean))].slice(0, 6); if ('about' in b) s.about = line(b.about, 400);
   if ('product' in b) { const p = b.product || {}; const name = line(p.name, 60); s.product = name ? { name, what: line(p.what, 300), url: /^https:\/\/[^\s"'<>]+$/.test(p.url || '') ? p.url.slice(0, 200) : '', mine: line(p.mine, 80) || `I work on ${name}` } : null; }
-  if ('places' in b) s.places = cleanPlaces(b.places); if ('go' in b) s.go = b.go === true; if ('auto_reply' in b) { s.auto_reply = b.auto_reply === true; if (s.auto_reply && !was.auto_reply) s.auto_since = new Date().toISOString(); } return s;
+  if ('places' in b) s.places = cleanPlaces(b.places); if ('each' in b) s.each = cleanEach(b.each); if ('go' in b) s.go = b.go === true; if ('auto_reply' in b) { s.auto_reply = b.auto_reply === true; if (s.auto_reply && !was.auto_reply) s.auto_since = new Date().toISOString(); } return s;
 }
 
 /* ---------------- one record per comment, so two things at once never overwrite each other ---------------- */
@@ -78,8 +78,10 @@ const openOf = async (repo, uid) => (await repo.getSetting(uid, 'bw_cloud', {}))
 export async function walkNow(ctx, uid, now = new Date(), was = {}) {
   const { repo } = ctx, s = await settingsOf(ctx, uid), all_ = placesOf(s, await openOf(repo, uid)); if (!all_.length || !s.topics.length) return null;
   const day = now.toISOString().slice(0, 10), n = Math.floor(+now / DAY), done = was.day === day ? was.done : [], jobs = (await repo.settingsLike(uid, 'bw:')).map((x) => x.value).filter((j) => j.walk && !['done', 'stuck', 'stopped'].includes(j.state));
-  if (jobs.some((j) => ['queued', 'running'].includes(j.state))) return null; const at = all_.map((_, i) => all_[(i + n) % all_.length]).find((p) => !done.includes(p) && !jobs.some((j) => j.walk === p)); if (!at) return null; // one that waits for a sign-in is not started twice
-  const topic = s.topics[(n + Object.keys(PLACES).indexOf(at)) % s.topics.length], { queueJob } = await import('./browse.mjs'); await queueJob(ctx, uid, { name: 'Mingle on ' + PLACES[at].name, by: 'mingle', walk: at, url: PLACES[at].find(topic), task: walkTask(at, topic, s, VOICE) });
+  if (jobs.some((j) => ['queued', 'running'].includes(j.state))) return null; const log = await repo.getSetting(uid, 'bw_log', []), went = (p) => done.filter((x) => x === p).length, left = (p) => cleanEach(s.each) - todayOn(p, log, +now);
+  const at = all_.map((_, i) => all_[(i + n) % all_.length]).filter((p) => left(p) > 0 && went(p) < Math.ceil(cleanEach(s.each) / WALK) + (done.length ? 1 : 0) && !jobs.some((j) => j.walk === p)).sort((a, b) => went(a) - went(b))[0]; if (!at) return null; // the one with the fewest walks first; one that waits for a sign-in is not started twice
+  const each = Math.min(WALK, left(at));
+  const topic = s.topics[(n + Object.keys(PLACES).indexOf(at) + went(at)) % s.topics.length], { queueJob } = await import('./browse.mjs'); await queueJob(ctx, uid, { name: 'Mingle on ' + PLACES[at].name, by: 'mingle', walk: at, each, url: PLACES[at].find(topic), task: walkTask(at, topic, s, VOICE, each) });
   return { day, done: [...done, at], at: now.toISOString(), place: PLACES[at].name };
 }
 async function noteWalks(ctx, uid, now) {
@@ -192,7 +194,7 @@ export async function mingleTick(ctx, uid, { now, day, hm, on }, notify) {
     try { if (x.web) await byBrowser(ctx, uid, x, now); else await send(ctx, uid, x, now); return 'mingle:sent'; } catch (e) { ctx.log?.('mingle: ' + e.message); return 'mingle:held'; }
   }
   await followJobs(ctx, uid, now); await noteWalks(ctx, uid, now);
-  if (on && hasAI(ctx.cfg) && hm >= '09:00' && hm <= '21:30' && now - Date.parse(st.walk?.at || 0) >= 40 * 60e3) { const w = await walkNow(ctx, uid, now, st.walk).catch((e) => { ctx.log?.('mingle, walk: ' + e.message); return null; }); if (w) { await keep({ walk: w }); return 'mingle:walk=' + w.place; } }
+  if (on && hasAI(ctx.cfg) && hm >= '09:00' && hm <= '21:30' && now - Date.parse(st.walk?.at || 0) >= 20 * 60e3) { const w = await walkNow(ctx, uid, now, st.walk).catch((e) => { ctx.log?.('mingle, walk: ' + e.message); return null; }); if (w) { await keep({ walk: w }); return 'mingle:walk=' + w.place; } }
   if (now - Date.parse(st.score_at || 0) >= 6 * HOUR) { await keep({ score_at: now.toISOString() }); await measure(ctx, uid, now).catch((e) => ctx.log?.('mingle, score: ' + e.message)); }
   if (now - Date.parse(st.heard_at || 0) >= 30 * 60e3) {
     const any = (await Promise.all(HEARS.map((p) => isConnected(repo, uid, p)))).some(Boolean); if (any) { await keep({ heard_at: now.toISOString() }); const r = await listen(ctx, uid, now); if (r.waiting) await notify(ctx, uid, { title: `${r.waiting} ${r.waiting === 1 ? 'person' : 'people'} commented on your post`, body: 'The answers are written. Read them and say yes.', url: '/orbit/#mingle', tag: 'mingle' }); if (r.waiting || r.auto) return `mingle:answers=${r.waiting + r.auto}`; }

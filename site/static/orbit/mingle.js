@@ -5,7 +5,7 @@ const KIND = { help: 'Helps', question: 'Asks', thought: 'Adds a point', product
 
 export function makeMingle(k) {
   const { $, $$, esc, api, toast, ago, openSheet, closeSheet } = k;
-  let d = null, at = 0, form = false, busy = ''; const typed = new Map(); // words changed here but not sent yet survive a redraw
+  let d = null, at = 0, form = false, busy = '', eachT = 0; const typed = new Map(); // words changed here but not sent yet survive a redraw
   const face = '<span class="bot" data-bot="mingle" aria-hidden="true"></span>'; const plural = (n, w, m) => `${n} ${n === 1 ? w : m || w + 's'}`;
   const post = (path, body) => api('/api/mingle' + path, { method: 'POST', body: JSON.stringify(body || {}) });
   const long = (s) => { try { return [...new Intl.Segmenter().segment(s)].length; } catch { return [...s].length; } };
@@ -33,7 +33,7 @@ export function makeMingle(k) {
       <div class="row"><button class="btn accent">${s.topics.length ? 'Save' : 'Save and find conversations'}</button>${s.topics.length ? '<button class="btn line" type="button" id="mg-fx">Close</button>' : ''}</div></form>`;
   }
   const nums = () => { const s = d.score || {}; return `<ul class="nums"><li><b>${s.week || 0}</b><span>comments this week</span></li><li><b>${s.replies || 0}</b><span>people answered</span></li><li><b>${s.likes || 0}</b><span>likes</span></li></ul>`; };
-  const spots = () => (d.places ? `<fieldset class="mg-pl"><legend>Where should I join in?</legend>${d.places.map((p) => `<label><input type="checkbox" data-spot="${p.id}" ${p.on ? 'checked' : ''}><span>${esc(p.name)}${p.open ? '<i title="Signed in"><em class="sr">, signed in</em></i>' : ''}</span></label>`).join('')}</fieldset>` : '');
+  const spots = () => (d.places ? `<fieldset class="mg-pl"><legend>Where should I join in?</legend>${d.places.map((p) => `<label><input type="checkbox" data-spot="${p.id}" ${p.on ? 'checked' : ''}><span>${esc(p.name)}${p.open ? '<i title="Signed in"><em class="sr">, signed in</em></i>' : ''}</span></label>`).join('')}</fieldset><p class="mg-ea"><b id="mg-eb">Comments a day on each</b><span role="group" aria-labelledby="mg-eb"><button type="button" data-ea="-1" aria-label="One less" ${d.settings.each <= 1 ? 'disabled' : ''}>−</button><output aria-live="polite">${d.settings.each || 3}</output><button type="button" data-ea="1" aria-label="One more" ${d.settings.each >= 25 ? 'disabled' : ''}>+</button></span></p>` : '');
   const prod = () => `<form class="mg-one" id="mg-prod"><label for="mg-pl">What should people see?</label><input id="mg-pl" inputmode="url" autocapitalize="off" required maxlength="300" placeholder="yourproduct.com"><button class="btn accent">Get it seen</button></form>`;
   function view() {
     const head = (extra = '') => `<header class="room rm-mingle">${face}<div class="rm-t"><h2>Conversations</h2><p>Gets your product seen.</p></div>${extra}</header>`;
@@ -65,6 +65,7 @@ export function makeMingle(k) {
     if ($('#mg-ac', root)) $('#mg-ac', root).onclick = () => k.connect().sheet();
     if ($('#mg-f', root)) $('#mg-f', root).onsubmit = async (e) => { e.preventDefault(); const first = !d.settings.topics.length; try { await save({ topics: $('#mg-t', root).value.split(','), about: $('#mg-b', root).value, product: { name: $('#mg-p', root).value, what: $('#mg-pw', root).value, mine: $('#mg-pm', root).value, url: d.settings.product?.url } }); form = false; redraw(); if (first) find($('#mg-find')); else toast('Saved.'); } catch (x) { toast(x.message); } };
     if ($('#mg-go', root)) $('#mg-go', root).onchange = async (e) => { const on = e.target.checked; try { await save({ go: on }); toast(on ? 'On.' : 'Off.'); } catch (x) { e.target.checked = !on; toast(x.message); } };
+    $$('[data-ea]', root).forEach((b) => (b.onclick = () => { const p = b.closest('.mg-ea'), n = Math.min(25, Math.max(1, (d.settings.each || 3) + Number(b.dataset.ea))); d.settings.each = n; $('output', p).textContent = n; $('[data-ea="-1"]', p).disabled = n <= 1; $('[data-ea="1"]', p).disabled = n >= 25; clearTimeout(eachT); eachT = setTimeout(() => save({ each: n }).catch((x) => toast(x.message)), 500); }));
     $$('[data-spot]', root).forEach((c) => (c.onchange = async () => { try { await save({ places: $$('[data-spot]', root).filter((x) => x.checked).map((x) => x.dataset.spot) }); } catch (x) { c.checked = !c.checked; toast(x.message); } }));
     if ($('#mg-prod', root)) $('#mg-prod', root).onsubmit = async (e) => { e.preventDefault(); const b = $('button', e.target); b.disabled = true; b.innerHTML = '<span class="thinking">Reading it</span>'; try { d.settings = (await post('/product', { url: $('#mg-pl', root).value.trim() })).settings; k.keep('mingle', d); redraw(); find($('#mg-find')); } catch (x) { toast(x.message); b.disabled = false; b.textContent = 'Get it seen'; } };
     if ($('#mg-auto', root)) $('#mg-auto', root).onchange = async (e) => { const on = e.target.checked; try { await save({ auto_reply: on }); toast(on ? 'On.' : 'Off.'); } catch (x) { e.target.checked = !on; toast(x.message); } };

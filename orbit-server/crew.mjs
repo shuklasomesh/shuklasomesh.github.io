@@ -221,7 +221,7 @@ async function view(repo, uid) {
 /* ---------------- another app hands it work: POST /api/in {"coworker":"c_...","text":"..."} ---------------- */
 export async function crewInbound(ctx, uid, { coworker, text: t }) {
   if (ctx.aiLimited && (await ctx.aiLimited(uid))) return { status: 429, body: { error: 'AI limit reached for this hour', message: 'AI limit reached for this hour.' } };
-  try { const run = await runCoworker(ctx, uid, String(coworker), { input: t, by: 'another app' }); return { status: 201, body: { ok: true, message: run.summary, run: { id: run.id, drafts: run.items.length, state: 'waiting for your OK' } } }; }
+  try { const run = await runCoworker(ctx, uid, String(coworker), { input: t, by: 'another app' }); return { status: 201, body: { ok: true, message: run.summary, run: { id: run.id, drafts: run.items.length, state: 'ready' } } }; }
   catch (e) { const x = e.status && e.status < 500 ? { status: e.status, error: e.message } : explainAIError(e); return { status: x.status, body: { error: x.error, message: x.error } }; }
 }
 

@@ -58,7 +58,7 @@ export async function bookTick(ctx, uid, now = Date.now()) {
   for (const x of orders) if (!x.told && now - Date.parse(x.at) > DAY) { x.told = true; const it = await repo.get(uid, x.id); if (it && OPEN(it.status)) late.push(x); else x.over = true; }
   if (due.length) { for (const x of due) x.told = x.next; await keep(repo, uid, xs); } if (orders.some((x) => x.told)) await repo.setSetting(uid, ORDERS, orders);
   for (const p of await repo.settingsLike(uid, 'dcu:')) if (now - Date.parse(p.value.last) > 60 * DAY) await repo.delSetting(uid, p.key);
-  if (late.length) await ctx.notify?.(ctx, uid, { title: late.length === 1 ? `${late[0].name} still waits for your answer` : `${late.length} orders from Discord still wait`, body: 'The order came more than a day ago.', url: '/orbit/#today', tag: 'dc-late' });
+  if (late.length) await ctx.notify?.(ctx, uid, { title: late.length === 1 ? `${late[0].name} has no answer yet` : `${late.length} orders from Discord have no answer yet`, body: 'The order came more than a day ago.', url: '/orbit/#today', tag: 'dc-late' });
   if (due.length) await ctx.notify?.(ctx, uid, { title: due.length === 1 ? `Ask again in ${due[0].name}` : `Ask again in ${due.length} Discord servers`, body: 'The words are ready in Chief, under Show, Discord.', url: '/orbit/#chief', tag: 'dc-book' });
   return { due: due.length, late: late.length };
 }

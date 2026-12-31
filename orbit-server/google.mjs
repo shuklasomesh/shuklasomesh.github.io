@@ -10,7 +10,8 @@ import { triage } from '../site/static/orbit/triage.js';
 
 const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly', DRAFT_SCOPE = 'https://www.googleapis.com/auth/gmail.compose';
-const mayRead = async (ctx, uid) => !!ctx.cfg.googleRead || String(uid) === String(await ctx.repo.firstUserId());
+const SEARCH_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+export const mayRead = async (ctx, uid) => !!ctx.cfg.googleRead || String(uid) === String(await ctx.repo.firstUserId());
 const holds = (g, scope) => !!g?.refresh_token && !g.broken && String(g.scope || '').split(/\s+/).includes(scope);
 const QUERY = '(is:starred OR label:orbit) newer_than:30d';
 const te = new TextEncoder();
@@ -48,7 +49,7 @@ export async function googleStart(ctx, uid, origin) {
   if (!c) throw fail(501, 'Gmail is not open yet.', { setup: true });
   const payload = b64u(te.encode(JSON.stringify({ uid, exp: Date.now() + 15 * 60_000 })));
   const state = payload + '.' + (await ctx.sign('google:' + payload));
-  const q = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri(origin), response_type: 'code', scope: ['openid', 'email', SEND_SCOPE, ...((await mayRead(ctx, uid)) ? [READ_SCOPE, DRAFT_SCOPE] : [])].join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
+  const q = new URLSearchParams({ client_id: c.id, redirect_uri: redirectUri(origin), response_type: 'code', scope: ['openid', 'email', SEND_SCOPE, ...((await mayRead(ctx, uid)) ? [READ_SCOPE, DRAFT_SCOPE, SEARCH_SCOPE] : [])].join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
   return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q };
 }
 
@@ -75,6 +76,8 @@ export async function googleFinish(ctx, uid, { code, state } = {}, origin) {
   return { ok: true, who: email };
 }
 
+export const holdsSearch = async (ctx, uid) => holds(await ctx.repo.getSetting(uid, 'google', null), SEARCH_SCOPE) && !!(await clientOf(ctx, uid));
+export const googleToken = (ctx, uid) => accessToken(ctx, uid);
 async function accessToken(ctx, uid) {
   const g = await ctx.repo.getSetting(uid, 'google', null);
   if (!g?.refresh_token) return null;

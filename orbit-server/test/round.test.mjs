@@ -13,11 +13,11 @@ const PRODUCTS = [{ name: 'Host', url: 'https://host.example', about: 'puts apps
 test('it says who it works for, drops unknown products and links, and never sends a post twice', async () => {
   const { ctx, told } = make(); assert.deepEqual((await roundSet(ctx, 1, { on: true, products: PRODUCTS })).products, ['Host']);
   assert.equal((await round(ctx, 1, T)).sent, 2); // three picks at most, one of them for an unknown product
-  assert.match(told[0].body, /\(I work on Host: https:\/\/host\.example\)/); assert.doesNotMatch(told[0].body, /evil/); assert.equal(told[0].body.match(/```/g).length, 2);
-  await round(ctx, 1, T); assert.equal(new Set(told.map((m) => m.body.split('\n')[0])).size, told.length);
+  assert.match(told[0].body, /\(I work on Host: https:\/\/host\.example\)/); assert.doesNotMatch(told[0].body, /evil/); assert.equal(told.length, 1); assert.equal(told[0].body.match(/```/g).length, 4); assert.ok(told[0].body.length < 1900);
+  await round(ctx, 1, T); const links = told.flatMap((m) => m.body.match(/^https:\S+$/gm)); assert.equal(new Set(links).size, links.length);
 });
-test('once an hour, only when on, only in the hours', async () => {
+test('once a day, only when on, only in the hours', async () => {
   const { ctx } = make(), at = (hm) => roundTick(ctx, 1, { now: T, day: '2026-12-30', hm });
-  assert.equal(await at('11:00'), ''); await roundSet(ctx, 1, { on: true, products: PRODUCTS });
-  assert.equal(await at('09:55'), ''); assert.equal(await at('20:00'), ''); assert.match(await at('11:00'), /chief:round/); assert.equal(await at('11:40'), '');
+  assert.equal(await at('17:00'), ''); await roundSet(ctx, 1, { on: true, products: PRODUCTS });
+  assert.equal(await at('16:55'), ''); assert.equal(await at('20:00'), ''); assert.match(await at('17:00'), /chief:round/); assert.equal(await at('18:40'), '');
 });

@@ -2,17 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.aicoworkerr.si; img-src 'self' data:; form-action 'none'; base-uri 'none'">
-<title>Your browser coworker · aicoworkerr</title>
+<meta name="theme-color" content="#F7F9FF">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.aicoworkerr.si wss://live.browser.run; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<title>Browser · aicoworkerr</title>
 <link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="/orbit/aura.css">
 <link rel="stylesheet" href="/orbit/browser.css">
 </head>
 <body>
-<main>
-<div class="bar"><a href="/orbit/" id="home">← aicoworkerr</a><span class="on" id="on" role="status"></span></div>
+<div class="sky" aria-hidden="true"><i></i><i></i></div>
+<header class="bar"><a href="/orbit/" id="home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18"/><path d="M22.500 26v8M41.500 26v8"/></svg>aicoworkerr</a><span class="on" id="on" role="status"></span><button type="button" id="m-open" aria-haspopup="dialog" aria-controls="menu" hidden>Menu</button></header>
 
+<main>
 <form id="gate" hidden>
 <h1>Sign in to aicoworkerr</h1>
 <p class="q">The same account as in the app.</p>
@@ -23,34 +28,45 @@
 </form>
 
 <div id="desk" hidden>
-<h1>What should be done?</h1>
-<p class="q" id="sub">It works in its own browser, in the accounts you signed in to there.</p>
-
-<section class="card" id="get" hidden>
-<h3>First, put the browser on your computer</h3>
-<p>For Windows 10 and 11. Download it, unpack the file and open <b>aicoworkerr</b> in the folder. Then sign in to your accounts there, once each.</p>
-<p class="q">Windows may say that it does not know the maker. That is because we are new and have no paid certificate yet. Choose More info, then Run anyway, if you want to go on.</p>
-<div class="row"><a class="btn do" href="/aicoworkerr-browser.zip" download>Download for Windows</a></div>
-</section>
-
-<fieldset class="pick card" id="first" hidden>
-<legend>Before it starts: may it send by itself?</legend>
-<label><input type="radio" name="free" value="yes"><span><b>Yes, work without asking</b>It posts, answers and sends in your name. Paying, deleting and accepting terms still come to you.</span></label>
-<label><input type="radio" name="free" value="no"><span><b>Ask me before anything goes out</b>You see the exact words and say yes or no, also from your phone.</span></label>
-<p class="q">LinkedIn, Instagram and some others do not allow automatic work and can limit an account. That is why there is a number for each day, and why the same words do not go out twice in a week.</p>
-</fieldset>
-
+<div class="top">
+<div class="ask">
+<h1>What should I do?</h1>
 <form id="give">
-<label for="task">The job, in your own words</label>
-<textarea id="task" rows="3" maxlength="2000" placeholder="Look at the replies on my last LinkedIn post and answer the ones that ask something"></textarea>
-<div class="row"><button class="do">Start</button><button type="button" class="bad" id="stop" hidden>Stop this job</button><button type="button" id="pause" hidden>Let me use the browser</button></div>
+<label for="task" class="sr">The job, in your own words</label>
+<div class="say"><textarea id="task" rows="1" maxlength="2000" placeholder="Answer my new comments"></textarea><button class="do go" aria-label="Start"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.500 9.500 10 4l5.500 5.500"/></svg></button></div>
+<div class="row"><button type="button" class="bad" id="stop" hidden>Stop this job</button><button type="button" id="pause" hidden>Let me use the browser</button></div>
 <p class="err" id="give-err" role="alert"></p>
 </form>
+<p id="need" hidden>Works in the Windows app. <a href="/aicoworkerr-browser.zip" download>Download it</a></p>
+<fieldset class="pick" id="first" hidden>
+<legend>May it post and send for you?</legend>
+<label><input type="radio" name="free" value="yes"><span><b>Yes, by itself</b>Payments still come to you.</span></label>
+<label><input type="radio" name="free" value="no"><span><b>Ask me first</b></span></label>
+<p class="q">LinkedIn and Instagram may limit accounts that work automatically.</p>
+</fieldset>
+</div>
 
-<section id="now" aria-live="polite"></section>
+<section id="win" class="win" aria-label="The browser" hidden>
+<div class="w-bar"><button type="button" id="w-back" aria-label="Back"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.500 5.500"/></svg></button><form id="w-go"><input id="w-url" aria-label="Address" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Your accounts"></form><button type="button" id="w-x">Close</button></div>
+<div class="w-page" id="w-page">
+<div class="dial" id="dial">
+<h2>Sign in once</h2>
+<ul id="sites"></ul>
+<form id="other"><label for="o-url" class="sr">Another website</label><input id="o-url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Any website"><button>Open</button></form>
+</div>
+<canvas id="w-cv" role="img" aria-label="The screen of the browser. Tap it like a page."></canvas>
+<div id="w-hand" aria-hidden="true"><svg viewBox="0 0 28 32"><path d="M3 2v23l6.5-6 4.5 10 5-2.2-4.5-9.8H24z"/></svg><i></i></div>
+<p id="w-say" role="status"></p>
+</div>
+<div class="w-keys"><input id="w-type" aria-label="Type into the page" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" id="w-tab">Next field</button><button type="button" id="w-enter">Enter</button></div>
+<div class="w-foot"><span id="w-left"></span><button type="button" id="w-take" hidden>Take over</button><button type="button" class="do" id="w-done" hidden>I am done</button></div>
+</section>
+<section id="now" aria-live="polite" aria-label="Jobs"></section>
+</div>
 
-<h2>Every day by itself</h2>
-<p class="q">A coworker with one job, at a time you choose. The browser has to be running then.</p>
+<dialog id="menu" aria-label="Menu"><button type="button" id="m-x">Close</button>
+<section class="part">
+<h2>Every day</h2>
 <ul class="list" id="crew"></ul>
 <details><summary>Add one</summary>
 <form id="hire">
@@ -59,27 +75,38 @@
 <div class="two"><div><label for="c-every">How often</label><select id="c-every"><option value="day">Every day</option><option value="weekdays">Monday to Friday</option><option value="week">Every Monday</option><option value="6h">Every 6 hours</option><option value="">Only when I press Start</option></select></div><div><label for="c-at">At</label><input id="c-at" type="time" value="09:00"></div></div>
 <div class="row"><button class="do">Add</button></div><p class="err" id="c-err" role="alert"></p>
 </form></details>
+</section>
 
-<h2 id="agents">Agents you already have</h2>
-<p class="q">Made one in Claude, Muse or somewhere else? Give it an address. It picks up jobs from here and says how they went, so you follow everything in one place.</p>
+<section class="part">
+<h2 id="agents">Your Claude and Muse agents</h2>
 <ul class="list" id="mates"></ul>
 <section class="card wait" id="made" hidden></section>
-<form id="mate"><label for="m-name">Name of the agent</label><input id="m-name" maxlength="40" required><div class="row"><button>Connect it</button></div><p class="err" id="m-err" role="alert"></p></form>
+<form id="mate"><label for="m-name">Name of the agent</label><div class="line"><input id="m-name" maxlength="40" required><button>Connect</button></div><p class="err" id="m-err" role="alert"></p></form>
 <ul class="list" id="mtasks"></ul>
+</section>
 
-<details id="how"><summary>What it may do</summary>
-<fieldset class="pick" id="may"><legend>Things that go out in your name</legend>
-<label><input type="radio" name="may" value="yes"><span><b>Without asking</b></span></label>
+<section class="part">
+<details id="how"><summary>Rules</summary>
+<fieldset class="pick" id="may"><legend>Posting and sending</legend>
+<label><input type="radio" name="may" value="yes"><span><b>By itself</b></span></label>
 <label><input type="radio" name="may" value="no"><span><b>Ask me first</b></span></label></fieldset>
-<label for="cap">At most this many a day on each site</label><input id="cap" type="number" min="1" max="25">
-<label for="never">Never touch (one on each line: a name, a page, a word)</label><textarea id="never" rows="3"></textarea>
+<label for="cap">Most per day on each site</label><input id="cap" type="number" min="1" max="25">
+<label for="never">Never touch</label><textarea id="never" rows="3"></textarea>
 <label class="tick" id="auto-l" hidden><input type="checkbox" id="auto">Start together with Windows</label>
-<div class="row"><button id="keep">Save</button><button class="bad" id="off">Stop everything</button></div><p class="err" id="r-err" role="status"></p>
+<div class="row"><button id="keep">Save</button><button class="bad" id="off">Stop everything</button><button class="bad" id="forget" hidden>Sign out everywhere</button></div><p class="err" id="r-err" role="status"></p>
 </details>
 
-<details><summary>Everything that went out</summary>
+<details><summary>History</summary>
 <ul class="list" id="log"></ul><div class="row"><button id="csv">Download the list</button></div>
 </details>
+
+<details id="get"><summary>Windows app</summary>
+<p>No daily limit. Unpack it, open <b>aicoworkerr</b>.</p>
+<p class="q">Windows may warn you that it does not know the maker: we have no paid certificate yet.</p>
+<div class="row"><a class="btn" href="/aicoworkerr-browser.zip" download>Download for Windows</a></div>
+</details>
+</section>
+</dialog>
 </div>
 </main>
 <script type="module" src="/orbit/browser.js"></script>

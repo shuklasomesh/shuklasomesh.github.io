@@ -28,9 +28,12 @@ import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
 import { freeRoute, tapped } from './free.mjs';
+import { yesRoute } from './yes.mjs';
+import { consoleRoute } from './console.mjs';
 import { toolClient } from './tools.mjs';
 import { webFile } from './relay-web.mjs';
 import { gateClass } from './relay-gate.mjs';
+import { roomClass, cloudWaker } from './cloud.mjs';
 import { brainKeys } from './keys.mjs';
 import { studioRoute, autoApplyPack, runIntent } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
@@ -44,6 +47,7 @@ import { growRoute } from './grow.mjs';
 import { mailroomRoute } from './mailroom.mjs';
 import { chiefRoute } from './chief.mjs';
 import { waRoute, waHook, sendBatch } from './broadcast.mjs';
+import { appPage, isHost, ourOrigin, sessionRoute } from './hosts.mjs';
 import { pageRoute, servePage, handleFromHost, pageDomain, RESERVED, PAGE_HEADERS } from './pages.mjs';
 
 const MAX_BODY = 256 * 1024, BIG_BODY = 12 * 1024 * 1024, MAX_ITEM = 96 * 1024, MAX_ITEMS = 20000;
@@ -52,6 +56,7 @@ function cfgFrom(env) {
   return {
     anthropicKey: env.ANTHROPIC_API_KEY || '', anthropicBase: env.ANTHROPIC_BASE_URL || '',
     model: env.ORBIT_MODEL || 'claude-opus-5-5', fastModel: env.ORBIT_FAST_MODEL || 'claude-haiku-5-5',
+    cloudFor: env.ORBIT_CLOUD_FOR || 'owner', cloudMinutes: env.ORBIT_CLOUD_MINUTES || 10,
     geminiKey: env.GEMINI_API_KEY || '', geminiPaid: env.ORBIT_GEMINI_PAID === '1', // set this once billing is on: Google then no longer learns from what is sent
     geminiModel: env.GEMINI_MODEL || '', geminiMainModel: env.GEMINI_MAIN_MODEL || '', geminiBase: env.GEMINI_BASE_URL || '', geminiUpload: true,
     cfAI: env.AI || null, log: console.log, // Cloudflare's own AI: takes over when the free Gemini questions are used up
@@ -156,6 +161,7 @@ function setup(env) {
   const agent = { cfg, repo, capture, profileFor, telegram, enqueue, sign: (t) => hmac(env.ORBIT_SECRET, t), log: console.log, notify, startWork: (uid, run) => env.ENRICH.create({ params: { uid, run } }), startSend: (uid, send) => env.ENRICH.create({ params: { uid, send } }), review: (uid, id, jd) => steps.review(uid, id, jd), plan: (uid, id) => steps.plan(uid, id, { force: true }), aiLimited: async (uid) => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000) };
   // the open line to Discord lives in one Durable Object; waking it twice does no harm
   agent.wakeGate = async (again) => { if (env.GATE) await env.GATE.get(env.GATE.idFromName('discord')).fetch('https://gate/' + (again ? 'again' : 'wake')).catch((e) => console.log('discord line: ' + e.message)); };
+  if (env.ROOM && env.BROWSER) agent.wakeCloud = cloudWaker(env.ROOM);
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log: console.log });
   return { cfg, repo, steps, enqueue, profileFor, capture, telegram, reminders, agent };
 }
@@ -198,6 +204,7 @@ export class EnrichFlow extends WorkflowEntrypoint {
 }
 
 export const DiscordGate = gateClass(setup);
+export const CloudRoom = roomClass(setup); // one person's browser in the cloud
 
 export default {
   async scheduled(controller, env, ctx) {
@@ -228,8 +235,9 @@ export default {
     const origin = req.headers.get('origin');
     // the person's own name (somesh.aicoworkerr.si) serves the same pages, so its request form may talk to us; nothing else may
     const ownName = origin && /^\/api\/hire\//.test(new URL(req.url).pathname) && Object.keys(cfg.pageProxy || {}).some((h) => origin === `https://${h}.${pageDomain(cfg)}`);
-    const cors = origin && (cfg.origins.includes(origin) || ownName)
-      ? { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type, x-orbit-key', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400' }
+    const ours = origin && ourOrigin(origin, cfg, pageDomain(cfg)), session = new URL(req.url).pathname === '/api/session';
+    const cors = origin && (ours || ownName)
+      ? { 'access-control-allow-origin': origin, vary: 'Origin', 'access-control-allow-headers': 'authorization, content-type, x-orbit-key', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-max-age': '86400', ...(ours && session ? { 'access-control-allow-credentials': 'true' } : {}) }
       : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const send = (status, body) => json(status, body, cors);
@@ -240,6 +248,7 @@ export default {
     try {
       /* public pages: <handle>.aicoworkerr.si, and /p/<handle> as a preview on any host */
       const sub = handleFromHost(req.headers.get('host') || url.host, pageDomain(cfg));
+      if (sub && isHost(sub)) return M === 'GET' || M === 'HEAD' ? appPage(sub, p, url.search, { site: cfg.portfolioUrl || 'https://aicoworkerr.si', get: (u) => fetch(u, { cf: { cacheTtl: 60 } }) }) : new Response('method not allowed', { status: 405 });
       if (sub && !RESERVED.has(sub)) {
         if (M !== 'GET' && M !== 'HEAD') return new Response('method not allowed', { status: 405 });
         if (cfg.pageProxy[sub]) return proxyPage(cfg.pageProxy[sub], p, url.search);
@@ -302,6 +311,12 @@ export default {
         return send(r.status, r.body);
       }
 
+      if (session) {
+        if (await repo.limited('session:' + ip, 240, 10 * 60_000)) return fail(429, 'slow down');
+        const valid = (t) => readToken(env, new Request('https://x/', { headers: { authorization: 'Bearer ' + t } }), repo, cfg); const r = await sessionRoute({ M, ours, bearer: /^Bearer ([\w.-]+)$/.exec(req.headers.get('authorization') || '')?.[1], cookies: req.headers.get('cookie'), valid, body: M === 'POST' ? await readJson(req, 1024) : null });
+        const out = send(r.status, r.body); if (r.cookie) out.headers.append('set-cookie', r.cookie); return out;
+      }
+
       if ((p === '/api/signup' || p === '/api/login') && M === 'POST') {
         if (await repo.limited('auth:' + ip, 10, 10 * 60_000)) return fail(429, 'too many attempts, wait a few minutes');
         const { email: raw, password } = await readJson(req);
@@ -361,6 +376,7 @@ export default {
       if (st) return send(st.status, st.body);
       const id = await ideaRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (id) return send(id.status, id.body);
+      const ys = (await yesRoute(agent, { p, M, uid, json: () => readJson(req, 1024) })) || (await consoleRoute(agent, { p, M, uid, json: () => readJson(req, 1024) })); if (ys) return send(ys.status, ys.body);
       const fr = await freeRoute(agent, { p, M, uid, json: () => readJson(req, 8 * 1024) });
       if (fr) return send(fr.status, fr.body);
       const sr = await studioRoute(agent, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });

@@ -26,6 +26,8 @@ ORBIT_API_ORIGIN = "https://api.aicoworkerr.si"  # sign-in pages send people bac
 # ORBIT_GOOGLE_CHECKED = "1"              # once Google has verified the app: hides the note about its warning
 # ORBIT_GOOGLE_READ = "1"                 # only after Google allowed reading mail for everybody (yearly security check)
 ORBIT_OWN_SITE = "on"          # aicoworkerr.si is its own first customer: checked weekly, one article a week from topics.mjs
+ORBIT_CLOUD_FOR = "owner"      # who may use the cloud browser: owner or all. The free share is 10 minutes a day for everybody together
+ORBIT_CLOUD_MINUTES = "10"     # minutes a day for each person
 ORBIT_PAGES_LIVE = "1"         # <name>.aicoworkerr.si is routed to this Worker (Cloudflare DNS, 2026-12-12)
 ORBIT_PAGE_PROXY = "somesh=https://aicoworkerr.si/somesh/"  # owner's hand-made portfolio
 
@@ -49,9 +51,21 @@ binding = "AI"
 name = "GATE"
 class_name = "DiscordGate"
 
+# a person's own browser in the cloud (cloud.mjs): one object each, a hosted browser only while there is work
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "CloudRoom"
+
+[browser]
+binding = "BROWSER"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DiscordGate"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["CloudRoom"]
 
 [triggers]
 crons = ["*/5 * * * *"]

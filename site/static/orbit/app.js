@@ -6,6 +6,7 @@ import { makeRooms, roomOf, takerOf, LOOP, ROOMS } from './rooms.js';
 import { CHIEF_VIEW } from './chief.js';
 import { makeDesk } from './desk.js';
 import { bot, mountBots, wakeBots } from './bots.js';
+import { rolling } from './roll.js';
 import { makeReach } from './reach.js';
 import { makeConnect } from './connect.js';
 import { makeMingle } from './mingle.js';
@@ -15,6 +16,8 @@ import { makePatch } from './patch.js';
 import { makeSite } from './site.js';
 import { makeIdea } from './idea.js';
 import { makeFree } from './free.js';
+import { keep as keepSession, known, leave as leaveSession } from './door.js';
+import { makeSolo, addressOf, nameOf, ONLY } from './solo.js';
 
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);
@@ -141,7 +144,7 @@ function showGate() {
     : waiting ? 'Make an account and it joins your team. Nothing goes out without your OK.'
     : sent ? `What you shared is kept safe. ${gateMode === 'up' ? 'Make an account' : 'Sign in'} and your team starts on it.`
     : gateMode === 'up' ? 'Coworkers with one job each. They show you what they did, and ask before anything goes out. Free during early access.' : 'Your coworkers kept going while you were away.';
-  $('#g-err').textContent = '';
+  solo?.door(gateMode === 'up'); $('#g-err').textContent = '';
   if (!$('#g-email').value && !remote) $('#g-email').value = lock?.email || '';
   setTimeout(() => ($('#g-email').value ? $('#g-pass') : $('#g-email')).focus(), 50);
 }
@@ -176,10 +179,10 @@ $('#gate-form').onsubmit = async (e) => {
   }
   try {
     const r = await api(gateMode === 'up' ? '/api/signup' : '/api/login', { method: 'POST', body: JSON.stringify({ email, password: pass }) });
-    localStorage.setItem('desk.token', r.token); LS.set('desk.seen', true); enter();
+    localStorage.setItem('desk.token', r.token); LS.set('desk.seen', true); LS.set('desk.kept', ymd(new Date())); keepSession(cfg.api, r.token); enter();
   } catch (x) { err(x.message === 'Failed to fetch' ? 'Could not reach the server. Check your connection and try again.' : x.message); }
 };
-const signOut = () => { localStorage.removeItem('desk.token'); warm.clear(); if ('caches' in window) caches.delete('orbit-shared').catch(() => {}); // chats shared but not opened yet must not wait for the next person
+const signOut = () => { if (useApi()) leaveSession(cfg.api); localStorage.removeItem('desk.token'); localStorage.removeItem('desk.kept'); warm.clear(); if ('caches' in window) caches.delete('orbit-shared').catch(() => {}); // chats shared but not opened yet must not wait for the next person
  localStorage.removeItem('desk.open'); sessionStorage.removeItem('desk.open'); gateMode = 'in'; $('#g-pass').value = ''; showGate(); };
 
 /* ================= capture ================= */
@@ -338,6 +341,7 @@ const ICON = {"team":"<circle cx=\"9\" cy=\"8.5\" r=\"3.2\"/><path d=\"M3.5 19c.
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
 /* on a computer everything stands at the side, grouped; on a phone the four that matter most stand at the bottom */
 function buildTabs() {
+  if (solo) return solo.bar();
   const nav = $('#tabs'); nav.replaceChildren(); const bar = server?.owner ? ['chief', 'people', 'team', 'more'] : ['team', 'radar', 'builder', 'more'];
   const add = ([k, label, view, face]) => {
     const b = document.createElement('button'), name = ROOMS[k]?.name; b.role = 'tab'; b.dataset.k = k;
@@ -348,8 +352,9 @@ function buildTabs() {
   TOP.filter(allowed).forEach(add); LOOP.forEach(([id, name]) => { title(name); PLACES[id].filter(allowed).forEach(add); }); add(['more', 'Menu']);
   const g = document.createElement('span'); g.className = 'gap'; g.setAttribute('aria-hidden', 'true'); nav.append(g); mark();
 }
-function mark() { const at = placeOf(current); $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === at || (b.dataset.k === 'more' && !$(`#tabs .bar[data-k="${at}"]`) && isPhone())))); }
+function mark() { if (solo) return; const at = placeOf(current); $$('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === at || (b.dataset.k === 'more' && !$(`#tabs .bar[data-k="${at}"]`) && isPhone())))); }
 function openMore() {
+  if (solo) return solo.others();
   const acct = useApi() && server ? [['phone', 'Share from any app'], ['num', 'Count views and likes'], ['hands', 'Hands-free'], ['auto', 'When they work'], ['conn', 'Your accounts'], ['page', 'My page'], ...(server.owner ? [['users', 'Users']] : [])] : [];
   const n = (k) => rooms.countFor(k) || '';
   const line = ([k, label, view]) => `<button data-go="${view}"><span>${label}${ROOMS[k] && ROOMS[k].name !== label ? ` <small>${ROOMS[k].name}</small>` : ''}</span><b>${n(k)}</b></button>`;
@@ -360,9 +365,11 @@ function openMore() {
   });
 }
 function badges() {
+  if (solo) return;
   $$('#tabs button').forEach((b) => { const k = b.dataset.k; b.querySelector('.n').textContent = (k === 'team' ? rooms.countFor('crew') : k === 'more' ? 0 : rooms.countFor(k)) || ''; });
 }
 function select(k) {
+  if (solo && !solo.mine(k)) return solo.go(k);
   if (location.hash.slice(1) !== k) history[location.hash ? 'pushState' : 'replaceState'](null, '', '#' + k); // so the phone's Back goes to the last room
   current = k;
   const room = roomOf(k); document.documentElement.dataset.room = room;
@@ -437,7 +444,7 @@ function card(i, idx, mode = 'list') {
   const stepsDone = (i.done_steps || []).length;
   return `<article class="card ${freshIds.has(i.id) ? 'fresh' : ''}" data-id="${i.id}" style="--k:var(--k-${i.kind}); --d:${Math.min(idx, 8) * 0.04}s" ${compact ? 'draggable="true"' : ''}>
     ${i.status === 'inbox' && mode === 'list' ? `<span class="stamp">${esc(i.kind)}</span>` : ''}
-    <div class="meta">${isPhone() && expandedId === i.id ? '<button class="row-x" data-act="collapse" aria-label="Close"></button>' : ''}${kindSel}${e.author || (i.source && i.source !== 'manual') ? `<span class="src">${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source)}</span>` : ''}${dueChip(i)}${i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : ''}${work}</div>
+    <div class="meta">${isPhone() && expandedId === i.id ? '<button class="row-x" data-act="collapse" aria-label="Close"></button>' : ''}${kindSel}${e.author || (i.source && i.source !== 'manual') ? `<span class="src">${esc(e.author ? '@' + e.author.replace(/^@/, '') : i.source)}</span>` : ''}${dueChip(i)}${i.remind_at ? `<span class="rem">${esc(when(i.remind_at))}</span>` : ''}${work}</div>
     <h3>${title}</h3>
     ${verdict}
     ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
@@ -455,7 +462,7 @@ function card(i, idx, mode = 'list') {
       <div class="secondary">
         <button class="btn ghost small" data-act="done">${i.kind === 'decision' ? 'Settled' : 'Done'}</button>
         <button class="btn ghost small" data-act="snooze" title="Push 3 days">+3d</button>
-        <button class="btn ghost small" data-act="remind" title="Remind me">⏰</button>
+        <button class="btn ghost small" data-act="remind" title="Remind me" aria-label="Remind me"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/></svg></button>
         <span class="sp"></span>
         ${(i.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join(' ')}
         ${useApi() && i.url ? '<button class="linkish" data-act="enrich" title="Read the link again">refresh</button>' : ''}
@@ -501,8 +508,20 @@ function paint(view, html, quiet) {
   if (opened.size) $$('details:not([open]) > summary', view).forEach((s) => { if (opened.has(s.textContent.trim())) s.parentElement.open = true; });
   return true;
 }
-let soonT; const renderSoon = () => { clearTimeout(soonT); soonT = setTimeout(() => { if (!$('#app').hidden) render(true); }, 80); }; // several answers at once: one redraw
+/* in the whole team every room says where its own page is; on that page it gets its own dress */
+const HOME = { jobs: 'orbit', radar: 'radar', builder: 'builder', writer: 'writer', patch: 'patch', mingle: 'mingle', relay: 'relay', penny: 'penny', inbox: 'inbox' };
 function render(quiet) {
+  if (solo?.ownerOnly && server?.owner === false) { $('#view').innerHTML = solo.shut(); return; }
+  draw(quiet); const view = $('#view'); if (solo) return solo.dress(view);
+  const w = current === 'grow' ? 'grow' : HOME[roomOf(current)], head = $('.room', view); if (w && useApi() && head && !$('.own-go', head)) { const a = document.createElement('a'); a.className = 'own-go'; a.href = addressOf(w); a.textContent = nameOf(w); a.title = 'Its own page'; $('.rm-t', head)?.append(a); }
+}
+/* one question, once: after this nobody asks again */
+async function once() {
+  if (LS.get('desk.yes', '')) return; let y; try { y = (await api('/api/yes')).yes; } catch { return; } if (y) return LS.set('desk.yes', y); if (!$('#sheet').hidden || document.activeElement?.matches?.('textarea, input')) return;
+  openSheet(`<div class="once"><span class="bot" data-bot="${solo ? ONLY : 'chief'}"></span><h2>May your team send and post for you?</h2><button class="btn accent" data-y="all">Yes, always</button><button class="btn line" data-y="ask">No, show me first</button><p>Never money, passwords or deleting.</p></div>`, (b) => { mountBots(b); $$('[data-y]', b).forEach((x) => (x.onclick = async () => { x.disabled = true; try { await api('/api/yes', { method: 'PUT', body: JSON.stringify({ yes: x.dataset.y }) }); LS.set('desk.yes', x.dataset.y); closeSheet(); toast(x.dataset.y === 'all' ? 'Your team is on it.' : 'You see everything first.'); rooms.load(true); render(true); } catch (e) { toast(e.message); x.disabled = false; } })); });
+}
+let soonT; const renderSoon = () => { clearTimeout(soonT); soonT = setTimeout(() => { if (!$('#app').hidden) render(true); }, 80); }; // several answers at once: one redraw
+function draw(quiet) {
   quiet = quiet === true; const view = $('#view'); badges();
   if (rooms.owns(current)) {
     // never redraw over something being typed
@@ -590,11 +609,11 @@ function jobFeedBlock() {
   const body = f.need_resume ? '<p class="jf-empty">Add your resume first. Orbit matches every role against it. <a href="/orbit/resume.html">Add resume</a></p>'
     : !f.at ? '<p class="jf-empty">Nothing checked yet. Press <b>Check now</b> to look today.</p>'
     : jobs.length ? `<div class="jlist">${jobs.map(jobCard).join('')}</div>${f.more_coming ? '<p class="muted jf-more">More roles are being read; they appear on the next check.</p>' : ''}`
-    : '<p class="jf-empty">No new role fits well today. Widen what you want, or add companies you like.</p>';
+    : '<p class="jf-empty">Nothing new fits today.</p>';
   return `<section class="jfeed" aria-labelledby="jf-h"><div class="jf-head"><div><h2 id="jf-h">New roles for you${jobs.length ? ` <span class="jf-n">${jobs.length}</span>` : ''}</h2><p class="jf-meta">${meta}</p></div>
     <div class="jf-acts"><button class="btn small accent" id="jf-check">Check now</button><button class="btn small ghost" id="jf-prefs">What I want</button><button class="btn small ghost" id="jf-cos">Companies</button><button class="btn small ghost" id="jf-ans">Form answers</button></div></div>
     ${f.error ? `<p class="jc-warn">${esc(f.error)}</p>` : ''}${body}
-    <p class="jf-rule">Orbit never applies for you. It finds, checks and prepares; you press Submit on the company's own page.</p></section>`;
+    <p class="jf-rule">You press Submit.</p></section>`;
 }
 function wireJobFeed() {
   if (!$('#jf-check')) return;
@@ -657,7 +676,7 @@ async function openJobCompanies() {
   let d; try { d = await api('/api/jobs/boards'); } catch (x) { return toast(x.message); }
   const rows = d.boards.map((b) => `<li><b>${esc(b.company || b.key)}</b> <span class="muted">${b.fetched_at ? (b.ok ? `${b.n} recent roles` : 'could not read') : 'waiting'}${b.mine ? ' · added by you' : ''}</span></li>`).join('');
   openSheet(`<h3 class="sheet-title">Companies Orbit reads</h3>
-    <p class="sheet-note">Straight from each company's own careers page, so roles show up the day they are posted.</p>
+    
     <div class="field"><label for="jc-url">Add a company: paste its careers link</label><input id="jc-url" placeholder="jobs.lever.co/company, boards.greenhouse.io/company, jobs.ashbyhq.com/company"></div>
     <div class="row"><button class="btn small" id="jc-add">Add</button></div>
     <ul class="jc-list">${rows}</ul>`, (b) => {
@@ -752,6 +771,7 @@ async function wireRadar() {
 }
 
 /* ================= card actions ================= */
+rolling($('#view'));
 $('#view').addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const c = el.closest('.card'); if (!c) return;
@@ -911,7 +931,7 @@ function openReview(i) {
   const head = `<h2>${esc(rv ? `${rv.role}${rv.company ? ' · ' + rv.company : ''}` : i.title)}</h2>
     <p class="muted" style="margin:0 0 8px">${esc([rv?.location, rv?.work_mode !== 'unknown' && rv?.work_mode, rv?.seniority].filter(Boolean).join(' · '))}${i.url ? ` · <a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">open the post</a>` : ''}</p>`;
   const verdict = rv ? `<div class="verdict" style="font-size:.85rem"><span class="v v-${rv.verdict}">${esc(rv.verdict)}</span><span>fit ${rv.fit_score}/100</span><span class="fit" style="width:120px"><i style="width:${rv.fit_score}%"></i></span></div>
-    <p style="margin:6px 0">${esc(rv.verdict_reason)}</p>${rv.jd_was_complete ? '' : '<p class="problems">The job text was thin. Paste the full description below for a sharper review.</p>'}` : '';
+    <p style="margin:6px 0">${esc(rv.verdict_reason)}</p>${rv.jd_was_complete ? '' : '<p class="problems">Paste the full job text for a better check.</p>'}` : '';
   const noReview = !rv ? `<p class="muted">${!useApi() ? 'Connect your Orbit server for a review of this job against your resume.' : !server?.ai ? 'Add your Gemini key on the backend (GEMINI_API_KEY) to get reviews.' : i.enrich && WORKING.includes(i.enrich.status) ? 'The review is being written…' : 'No review yet. Add your resume, then press "Review this job". If the link could not be read, paste the job text below.'}</p>` : '';
   const body = rv ? `
     <div class="rv-grid">
@@ -932,7 +952,7 @@ function openReview(i) {
       ${canAI ? `<button class="btn accent" id="rv-tailor">${i.resume_version ? 'Make a fresh tailored copy' : 'Tailor my resume'}</button>` : ''}
       ${i.resume_version ? `<a class="btn ghost" href="/orbit/resume.html?v=${esc(i.resume_version)}" target="_blank">Open my tailored resume</a>` : ''}
       <a class="btn ghost" href="/orbit/resume.html" target="_blank">Master resume</a></div>
-      <p class="muted" style="font-size:.82rem;margin:6px 0 0">Same layout as your master; only the wording and order change, and nothing is added that your master does not say.</p></div>
+      <p class="muted" style="font-size:.82rem;margin:6px 0 0">Same layout. Nothing invented.</p></div>
     ${canAI ? `<div class="rv-sec"><h3>${rv ? 'Paste the full job description (optional)' : 'Job description'}</h3><textarea id="rv-jd" rows="4" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg)" placeholder="Paste the job text here if the link was thin or could not be read"></textarea>
       <div class="row" style="justify-content:flex-start"><button class="btn" id="rv-run">${rv ? 'Review again' : 'Review this job'}</button></div></div>` : ''}
     <div class="rv-sec"><h3>Tracking</h3>${tl.length ? `<ul class="timeline">${tl.map((t) => `<li><time>${esc(when(t.at))}</time>${esc(EVENTS[t.type]?.label || t.type)}${t.note ? ' · ' + esc(t.note) : ''}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0 0 8px">Nothing logged yet.</p>'}
@@ -974,7 +994,7 @@ const isPhone = () => matchMedia('(max-width: 760px)').matches;
 function write(text = '', intent = '') {
   const box = $('#cap-text'); if (text) { box.value = text; box.dispatchEvent(new Event('input')); }
   if (intent && capIntent !== intent) $(`#cap-intents [data-int="${intent}"]`)?.click();
-  if (isPhone()) openCapture(); else { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => box.focus(), 250); }
+  if (isPhone() || solo) openCapture(); else { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => box.focus(), 250); }
 }
 /* the keyboard covers the bottom of the screen on phones: sheets sit on top of it, and the bar steps aside */
 if (window.visualViewport) {
@@ -1057,7 +1077,7 @@ function checkReminders() {
     if (!i.remind_at || i.remind_at > now || !open(i)) continue;
     const key = i.id + '|' + i.remind_at; if (seen[key]) continue;
     seen[key] = 1; changed = true;
-    toast('⏰ ' + i.title);
+    toast('Now: ' + i.title);
     if ('Notification' in window && Notification.permission === 'granted' && !server?.telegram && !LS.get('desk.push', false)) new Notification('Orbit: ' + i.title, { body: i.next_action || '', icon: '/orbit/icon-192.png', tag: key });
   }
   if (changed) { LS.set('desk.notified', seen); render(); }
@@ -1458,7 +1478,7 @@ function rowCard(i, idx) {
   const sub = i.next_action || i.summary || e.ai?.summary || '';
   const thumb = e.thumb && ['instagram', 'youtube'].includes(e.platform) ? `<img class="row-img" src="${esc(e.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
   const bits = [
-    dueChip(i), i.remind_at ? `<span class="rem">⏰ ${esc(when(i.remind_at))}</span>` : '',
+    dueChip(i), i.remind_at ? `<span class="rem">${esc(when(i.remind_at))}</span>` : '',
     working(i) ? `<span class="work">${esc(STATUS[e.status] || 'reading')}</span>` : e.status === 'partial' && e.retry_at ? `<span class="src">continues ${esc(clock(e.retry_at))}</span>` : '',
     fuReady(i) ? '<span class="rflag">follow-up ready</span>' : '',
     i.review ? `<span class="src">fit ${i.review.fit_score}</span>` : '',
@@ -1578,6 +1598,8 @@ function outreachList(list) {
   const keep = outFilter === 'open' ? outOpen : (i) => i.outreach.stage === outFilter;
   return list.filter(keep).sort((a, b) => (OUT_ORDER[a.outreach.stage] ?? 9) - (OUT_ORDER[b.outreach.stage] ?? 9) || (b.outreach.fit || 0) - (a.outreach.fit || 0) || String(b.created_at).localeCompare(String(a.created_at)));
 }
+/* from the first look to a customer */
+const pipe = (s) => { const b = s.by_stage || {}, xs = [['Found', s.total], ['Written to', ['contacted', 'replied', 'recommended', 'won'].reduce((n, x) => n + (b[x] || 0), 0)], ['Answered', ['replied', 'recommended', 'won'].reduce((n, x) => n + (b[x] || 0), 0)], ['Offer sent', (b.recommended || 0) + (b.won || 0)], ['Won', b.won || 0]]; return `<ol class="pipe" aria-label="From found to won">${xs.map(([l, n], i) => `<li style="--n:${i}"><b>${n}</b><span>${l}</span></li>`).join('')}</ol>`; };
 function outreachHead() {
   if (!useApi()) return '<div class="radar-head"><p>Outreach needs your Orbit server.</p></div>';
   const all = items.filter(FILTERS.outreach);
@@ -1585,7 +1607,7 @@ function outreachHead() {
   return `<div class="radar-head"><button class="rfor" id="o-setup">${outProfile?.offering ? 'For: ' + esc(outProfile.name || outProfile.offering.slice(0, 40)) : 'Set up for a product'} ›</button>
     ${aiOn() ? '<button class="btn accent" id="o-find">Find people</button>' : ''}<button class="btn ghost" id="o-add">Add a post</button>
     ${outStats?.profile ? `<span class="o-sent">${outStats.sent_today}/${outStats.cap} emails today</span>` : ''}</div>
-    <p class="o-rule">Orbit writes, you send. The first message only helps. The product comes after they reply, with a line saying you work on it.</p>
+    ${outStats?.profile ? pipe(outStats) : ''}
     <div class="chips">${OUT_STAGES.map(([k, l]) => `<button class="chip ${k === outFilter ? 'on' : ''}" data-ostage="${k}">${l} <b>${count(k) || ''}</b></button>`).join('')}</div>`;
 }
 const refreshOutStats = (rerender = false) => api('/api/outreach/stats').then((s) => { const first = !outStats; outStats = s; if ((first || rerender) && viewKey() === 'outreach') render(); }).catch(() => {});
@@ -1732,7 +1754,7 @@ function openMessage(i, step) {
 }
 function openOutreachAdd() {
   if (!outProfile?.offering) return openOutreachSetup();
-  openSheet(`<h3 class="sheet-title">Add a post</h3><p class="sheet-note">A LinkedIn post, a tweet or any thread where someone has the problem. Orbit reads it and makes a lead.</p>
+  openSheet(`<h3 class="sheet-title">Add a post</h3>
     <label class="rs-l" for="oa-url">Link</label><input id="oa-url" class="o-in" placeholder="https://www.linkedin.com/posts/…" inputmode="url">
     <label class="rs-l" for="oa-name">Their name (optional)</label><input id="oa-name" class="o-in">
     <label class="rs-l" for="oa-mail">Their email, if you have it (optional)</label><input id="oa-mail" class="o-in" inputmode="email">
@@ -1752,7 +1774,7 @@ async function openOutreachSetup() {
   let d; try { d = await api('/api/outreach/profile'); } catch (x) { return toast(x.message); }
   const p = d.profile || {}; const df = d.defaults || {};
   const f = (id, label, v, ph = '', rows = 0, mode = '') => `<label class="rs-l" for="${id}">${label}</label>${rows ? `<textarea id="${id}" class="o-in" rows="${rows}" placeholder="${esc(ph)}">${esc(v ?? '')}</textarea>` : `<input id="${id}" class="o-in" value="${esc(v ?? '')}" placeholder="${esc(ph)}"${mode ? ` inputmode="${mode}"` : ''}>`}`;
-  openSheet(`<h3 class="sheet-title">Outreach</h3><p class="sheet-note">The product Orbit finds people for, and who is writing to them.</p>
+  openSheet(`<h3 class="sheet-title">Outreach</h3>
     <div class="rs-site"><input id="os-web" placeholder="product website" value="${esc(p.website || '')}" inputmode="url" aria-label="Product website"><button class="btn small" id="os-read">Read it</button></div>
     ${f('os-name', 'Product name', p.name, 'e.g. Acme SMS')}
     ${f('os-off', 'What it solves', p.offering, 'e.g. OTP and WhatsApp messages that reach users', 2)}
@@ -1882,7 +1904,7 @@ async function openWebhook() {
   let s; try { s = await api('/api/capture/setup'); } catch (x) { return toast(x.message); }
   const curl = `curl -X POST ${s.endpoint} -H "x-orbit-key: ${s.key}" -H "content-type: application/json" -d '{"text":"https://example.com/job"}'`;
   openSheet(`<h3 class="sheet-title">Any app</h3>
-    <p class="sheet-note">Send a POST with your key; Orbit files it like anything you share. Works with Zapier and Make (Webhooks), n8n, scripts, email rules.</p>
+    <p class="sheet-note">Works with Zapier, Make and n8n.</p>
     <div class="kv"><span>URL</span><code>${esc(s.endpoint)}</code><button class="pact" data-c="endpoint">Copy</button></div>
     <div class="kv"><span>Header</span><code>x-orbit-key</code><button class="pact" data-c="key">Copy key</button></div>
     <div class="kv"><span>Body</span><code>{"text": "…"}</code></div>
@@ -1908,7 +1930,7 @@ async function openAutofill() {
   const D = contactFrom(r);
   const code = `javascript:(()=>{const D=${JSON.stringify(D)};const M=[[/first.?name|given.?name/i,D.first],[/last.?name|family.?name|surname/i,D.last],[/full.?name|^\\s*name\\s*$|your.?name|candidate.?name|legal.?name/i,D.name],[/e-?mail/i,D.email],[/phone|mobile|tel/i,D.phone],[/linkedin/i,D.linkedin],[/github/i,D.github],[/portfolio|website|personal.?site|blog/i,D.site],[/city|location|current.?address/i,D.location]];let n=0;const set=(el,v)=>{const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d&&d.set?d.set.call(el,v):(el.value=v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));n++;};document.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]):not([type=submit]),textarea').forEach(el=>{if(el.value)return;const lab=(el.labels&&el.labels[0]&&el.labels[0].innerText)||el.closest('label,div')?.querySelector('label')?.innerText||'';const k=[el.name,el.id,el.placeholder,el.getAttribute('aria-label'),el.autocomplete,lab].join(' ');for(const[re,v]of M){if(v&&re.test(k)){set(el,v);break;}}});const t=document.createElement('div');t.textContent='Orbit filled '+n+' fields. Check them, attach your resume, then submit.';t.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#15171C;color:#fff;padding:10px 16px;border-radius:12px;font:14px system-ui;z-index:2147483647;box-shadow:0 8px 24px rgba(0,0,0,.3)';document.body.appendChild(t);setTimeout(()=>t.remove(),5000);})()`;
   openSheet(`<h3 class="sheet-title">Job form filler</h3>
-    <p class="sheet-note">On any job application page, tap it and your details are filled in. It never submits. Attach the tailored PDF from that job's application.</p>
+    <p class="sheet-note">Fills in your details. You press Submit.</p>
     <div class="ff-who">${esc(D.name)}${D.email ? ' · ' + esc(D.email) : ''}${D.phone ? ' · ' + esc(D.phone) : ''}</div>
     ${isPhone() ? '<ol class="howto"><li>Copy it</li><li>Bookmark any page, then edit the bookmark: name it <b>Fill with Orbit</b>, paste into the address</li><li>On a job form, open bookmarks → Fill with Orbit</li></ol>' : '<p class="sheet-note">Drag this to your bookmarks bar:</p><p><a class="bm" id="ff-bm" href="#">Fill with Orbit</a></p>'}
     <div class="row"><button class="btn do small" id="ff-copy">Copy</button></div>`, (b) => {
@@ -1954,13 +1976,15 @@ const reach = makeReach({ connect: () => connect, mingle: () => mingle, soon: re
 });
 const site = makeSite({ $, $$, esc, api, toast, ago: (x) => ago(x), clock: (x) => clock(x), select, soon: renderSoon, render: () => render(), keep: (k, v) => warm.set(k, v), current: () => current, remote: () => useApi() && !!server, connect: () => connect, patch: () => patch, people: () => { radarMode = 'product'; select('radar'); }, changed: async () => { items = await store.list(); mingle.load(true); patch.load(true); renderSoon(); } });
 const idea = makeIdea({ $, $$, esc, api, toast, ago: (x) => ago(x), clock: (x) => clock(x), select, soon: renderSoon, render: () => render(), keep: (k, v) => warm.set(k, v), current: () => current, remote: () => useApi() && !!server, ai: aiOn, base: () => cfg.api || location.origin, capture: (t) => capture(t), route: (t) => rooms.route(t, triage(t)), changed: async () => { items = await store.list(); renderSoon(); } });
-const rooms = makeRooms({ gmailSetup: () => openGmail(), link: (id, b) => connect.start(id, { view: 'chief' }, b), accounts: (b) => connect.start('linkedin', { view: 'grow' }, b), reach, mingle, relay, penny, patch, site, idea, free, share, soon: renderSoon, keep: (k, v) => warm.set(k, v), waitLine, canPush, enablePush, put: (i) => store.put(i),
+const rooms = makeRooms({ gmailSetup: () => openGmail(), link: (id, b) => connect.start(id, { view: 'chief' }, b), accounts: (b) => connect.start('linkedin', { view: 'grow' }, b), reach, mingle, relay, penny, patch, site, idea, free, share, soon: renderSoon, alone: !!ONLY, keep: (k, v) => warm.set(k, v), waitLine, canPush, enablePush, put: (i) => store.put(i),
   $, $$, esc, api, toast, ago, copy, openSheet, closeSheet, render, badges, byId, isJob, fuReady, jump, select, openBlog, working, refreshCard,
   isOpen: open, items: () => items, current: () => current, server: () => server, ai: aiOn, async voice(blob) { let r; try { r = await fetch(cfg.api + '/api/voice', { method: 'POST', headers: { authorization: 'Bearer ' + token(), 'content-type': blob.type }, body: blob }); } catch { throw new Error('No connection.'); } const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'I could not hear that.'); return j; }, remote: () => useApi() && !!server, base: () => cfg.api || location.origin,
-  dueNow: (i) => FILTERS.today(i) || FILTERS.inbox(i), openDesk: (i) => desk.open(i), radarSetup: openRadarSetup, focusCapture: () => (isPhone() ? openCapture() : $('#cap-text').focus()),
+  dueNow: (i) => FILTERS.today(i) || FILTERS.inbox(i), openDesk: (i) => desk.open(i), radarSetup: openRadarSetup, focusCapture: () => (isPhone() || solo ? openCapture() : $('#cap-text').focus()),
   async newItem(text, kind, tags) { const i = { id: uid(), ...triage(text)[0], kind, tags, by: 'me', stage: null, status: 'kept', done_steps: [], created_at: new Date().toISOString() }; items.unshift(i); await store.put(i); return i; },
   writeBlog: (i, btn) => writeBlogNow(i, btn).then(render),
 });
+const solo = makeSolo({ $, $$, esc, ago, roomOf, rooms: () => rooms, current: () => current, chiefView: (v) => CHIEF_VIEW.test(v) && v !== 'grow', owner: () => !!server?.owner, openSheet, closeSheet, auto: () => openAutopilot(), accounts: () => openConnections(), settings: () => openSettings(), signOut });
+if (solo && !solo.mine(current)) current = solo.home;
 const desk = makeDesk({ $, $$, esc, api, toast, copy, store, refreshCard, logEvent, answers: openApplyAnswers, base: () => cfg.api || location.origin });
 
 /* ================= boot ================= */
@@ -1995,13 +2019,14 @@ async function enter(later) {
   }
   $('#gate').hidden = true; $('#app').hidden = false;
   $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn(); $('#cap-intents').hidden = !aiOn();
-  buildTabs(); select(current); $('#fab').hidden = false; $('#fab').onclick = () => write();
+  if (useApi() && token() && LS.get('desk.kept', '') !== todayISO()) { LS.set('desk.kept', todayISO()); keepSession(cfg.api, token()); } // the coworkers' own pages know it too
+  $('#fab').hidden = false; buildTabs(); select(current); $('#fab').onclick = () => write();
   if (!later) rooms.load(true);
   await share.drain(); // first: whoever pressed Share is looking at the screen right now
   if (later) { const ok = await later; if (ok === null || !token()) return; if (ok) { for (const i of items) if (applyAI(i)) store.put(i); $('#ask').hidden = !aiOn(); $('#m-ask').hidden = !aiOn(); $('#cap-intents').hidden = !aiOn(); render(true); rooms.load(true); } }
   await rooms.adopt(); site.adopt();
   if (items.some(working)) watch();
-  if (useApi() && server) api('/api/agent/settings').then((s) => { server.publish = !!s.publish; const was = !!server.owner; server.owner = !!s.owner; warm.set('server', server); if (server.owner !== was) { buildTabs(); } if (server.owner) { rooms.chief.load(); if (current === 'team') renderSoon(); badges(); } }).catch(() => {});
+  if (useApi() && server) api('/api/agent/settings').then((s) => { server.publish = !!s.publish; const was = !!server.owner; server.owner = !!s.owner; warm.set('server', server); once(); if (server.owner !== was || solo?.ownerOnly) { buildTabs(); if (solo) render(true); } if (server.owner) { rooms.chief.load(); if (current === 'team') renderSoon(); badges(); } }).catch(() => {});
   if (useApi() && server) api('/api/google/status').then(mailFlags).catch(() => {});
   runIntent();
   checkReminders(); setInterval(checkReminders, 30000);
@@ -2014,7 +2039,7 @@ async function enter(later) {
 takeIntent();
 share.take();
 if (location.search && sessionStorage.getItem('desk.intent')) history.replaceState(null, '', location.pathname + location.hash);
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !ONLY) {
   // a new build arrived while the old one was on the screen: show the new one at once, unless somebody is already writing
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (performance.now() < 20000 && !$$('textarea, input:not([type=hidden])').some((x) => x === document.activeElement && x.value)) location.reload(); }, { once: true });
   navigator.serviceWorker.register('/orbit/sw.js', { scope: '/orbit/' }).catch(() => {});
@@ -2036,6 +2061,7 @@ wakeBots();
   if (useApi() && !server) server = await probe(cfg.api) || (token() ? await probe(cfg.api, 8000) : null); // signed in: one slow reply must not look like signed out
   if (useApi()) {
     if (!server) toast('Cannot reach the server right now.');
+    if (server && (solo || !token())) { const t = await known(cfg.api); if (t) localStorage.setItem('desk.token', t); else if (t === '' && solo) localStorage.removeItem('desk.token'); } // signed in at one address is signed in at all of them
     if (token() && server) return enter();
     return showGate();
   }

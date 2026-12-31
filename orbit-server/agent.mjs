@@ -301,8 +301,8 @@ export function describeRun(tag) {
   if (k === 'gmail' && n > 0) return { who: 'inbox', text: `Saved ${plural(n, 'starred email')} as tasks`, url: '/orbit/#inbox' };
   if (k === 'radar') return { who: 'radar', text: n > 0 ? `Found ${plural(n, 'problem')} you could solve` : 'Scanned; nothing worth your time this round', url: '/orbit/#radar' };
   if (k === 'clients') return n > 0 ? { who: 'radar', text: `Found ${n} ${n === 1 ? 'person who wants' : 'people who want'} something built`, url: '/orbit/#radar' } : null;
-  if (k === 'outreach') { const r = v.split(',').filter((x) => x === 'reply').length, f = v.split(',').filter((x) => x === 'followup').length; return r || f ? { who: 'radar', text: [r && `${plural(r, 'reply')} came in`, f && `drafted ${plural(f, 'follow-up')}`].filter(Boolean).join(', ') + ' (product outreach)', url: '/orbit/#radar' } : null; }
-  if (k === 'mingle') { const f = Number((/^found=(\d+)/.exec(v) || [])[1] || 0), a = Number((/^answers=(\d+)/.exec(v) || [])[1] || 0); return v === 'sent' ? { who: 'mingle', text: 'Posted a comment you approved', url: '/orbit/#mingle' } : f ? { who: 'mingle', text: `Wrote ${plural(f, 'comment')} for you to check`, url: '/orbit/#mingle' } : a ? { who: 'mingle', text: `Wrote ${plural(a, 'answer')} for people under your posts`, url: '/orbit/#mingle' } : null; }
+  if (k === 'outreach') { const r = v.split(',').filter((x) => x === 'reply').length, f = v.split(',').filter((x) => x === 'followup').length, ml = v.split(',').filter((x) => x === 'mail').length; return r || f || ml ? { who: 'radar', text: [ml && 'Wrote to a new customer', r && `${plural(r, 'reply')} came in`, f && `drafted ${plural(f, 'follow-up')}`].filter(Boolean).join(', '), url: '/orbit/#radar' } : null; }
+  if (k === 'mingle') { const f = Number((/^found=(\d+)/.exec(v) || [])[1] || 0), a = Number((/^answers=(\d+)/.exec(v) || [])[1] || 0); return v === 'sent' ? { who: 'mingle', text: 'Joined a conversation', url: '/orbit/#mingle' } : f ? { who: 'mingle', text: `Wrote ${plural(f, 'comment')} for you to check`, url: '/orbit/#mingle' } : a ? { who: 'mingle', text: `Wrote ${plural(a, 'answer')} for people under your posts`, url: '/orbit/#mingle' } : null; }
   if (k === 'blog') return v === 'queued' ? { who: 'writer', text: 'Wrote an article. It goes out by itself unless you stop it', url: '/orbit/?hands=1' } : v === 'published' ? { who: 'writer', text: 'Published a blog post', url: '/orbit/#radar' } : v === 'draft' ? { who: 'writer', text: 'Drafted a blog post for you to read', url: '/orbit/#radar' } : null;
   return null;
 }
@@ -324,11 +324,11 @@ async function coworkerStatus(ctx, uid) {
     jobs: jm ? `${plural((jm.jobs || []).length, 'match')} waiting` : 'Starts tomorrow morning, or press Run now',
     radar: [rl ? `last scan read ${rl.checked} posts` : 'No scan yet', op?.offering ? `product mode: ${op.name || 'set up'}` : ''].filter(Boolean).join(' · '),
     inbox: [`brief at ${s.brief_time}`, gmail ? 'Gmail connected' : 'Gmail not connected'].join(' · '),
-    builder: 'works when you hand it something',
-    mingle: 'you approve each comment',
-    penny: 'you press send', patch: (await may(repo, uid, 'fix')) ? 'opens pull requests by itself' : 'you say yes to each change',
+    builder: 'ready for an idea',
+    mingle: (await repo.getSetting(uid, 'mingle', {})).go ? 'posts by itself' : 'shows you each comment',
+    penny: 'ready for a chat', patch: (await may(repo, uid, 'fix')) ? 'opens pull requests by itself' : 'you say yes to each change',
     relay: bots.length ? plural(bots.length, 'bot') : 'No bot yet',
-    writer: (await may(repo, uid, 'publish')) ? 'publishes by itself, after a pause' : 'you publish',
+    writer: (await may(repo, uid, 'publish')) ? 'publishes by itself' : 'shows you first',
   };
   return COWORKERS.map((c) => ({ ...c, on: on[c.key], note: note[c.key], last: last(c.key) }));
 }
@@ -352,6 +352,8 @@ export async function agentTick(ctx, now = new Date()) {
 async function userTick(ctx, uid, now) {
   ctx = await (await import('./keys.mjs')).withBrain(ctx, uid, { background: true }); // nobody is waiting: leave the best models for people who are
   const { repo, cfg } = ctx;
+  try { const { quietTick } = await import('./quiet.mjs'); await quietTick(ctx, uid, now, async (m) => (await import('./relay-places.mjs')).tellNow(ctx, uid, m)); } catch (e) { ctx.log?.('quiet: ' + e.message); }
+  if (ctx.wakeCloud) try { const { cloudDue } = await import('./cloud.mjs'); if (await cloudDue(ctx, uid, +now)) await ctx.wakeCloud(uid); } catch (e) { ctx.log?.('cloud: ' + e.message); } // work for the browser runs beside everything else
   const s = await agentSettings(repo, uid);
   const hm = localHM(now, s.tz_minutes), day = localDay(now, s.tz_minutes);
   const st = await repo.getSetting(uid, 'agent_state', {});
@@ -404,6 +406,7 @@ async function userTick(ctx, uid, now) {
   }
   if (ago('outreach_at') >= 10 * 60_000 && (await repo.getSetting(uid, 'outreach_profile', null))?.offering) {
     await mark('outreach_at', now.toISOString());
+    await (await import('./console.mjs')).consoleTick(ctx, uid, now).catch((e) => ctx.log?.('search console: ' + e.message));
     const { outreachTick } = await import('./outreach.mjs');
     const d = await outreachTick(ctx, uid, now);
     if (d.length) return ['outreach:' + d.join(',')];

@@ -20,7 +20,7 @@ export async function nextMoves(ctx, uid, now = new Date()) {
   if (clients[0]) { const r = clients[0].enrich.radar; add('client', 'radar', `Answer: ${clients[0].text || clients[0].title}`, [`Posted ${since(r.posted, now)} on ${r.where}`, r.budget && `budget ${r.budget}`, 'your answer is written'].filter(Boolean).join(', ') + '.', { item: clients[0].id, act: 'reply' }); }
   const live = items.filter((i) => i.blog?.status === 'published' && i.blog.url);
   const tell = live.find((i) => i.enrich?.radar && !i.article_sent_at); if (tell) add('tell', 'radar', `Send your article to the person who asked`, `"${tell.blog.title}" is live and answers their question.`, { item: tell.id, act: 'reply' });
-  const draft = items.find((i) => i.blog && i.blog.status !== 'published'); if (draft) add('draft', 'writer', `Read and publish: ${draft.blog.title}`, 'The draft is waiting for you.', { item: draft.id, act: 'blog' });
+  const draft = items.find((i) => i.blog && i.blog.status !== 'published'); if (draft) add('draft', 'writer', `Read and publish: ${draft.blog.title}`, 'The draft is ready.', { item: draft.id, act: 'blog' });
   const alone = live.find((i) => Object.keys(i.blog.shared || {}).length < 2); if (alone) add('spread', 'writer', `Take "${alone.blog.title}" to more places`, `It is on ${some(1 + Object.keys(alone.blog.shared || {}).length, 'place')} of ${PLACES.length + 1}. The text for each is ready to paste.`, { item: alone.id, act: 'share' });
   const question = finds.filter((i) => i.enrich.radar.ask !== 'build' && !i.blog).sort((a, b) => (b.enrich.radar.severity || 0) - (a.enrich.radar.severity || 0) || (b.enrich.radar.comments || 0) - (a.enrich.radar.comments || 0))[0];
   if (question && hasAI(cfg)) add('write', 'writer', `Write: ${question.enrich.radar.blog_title || question.title}`, `Someone asked this on ${question.enrich.radar.where}. Answer it once, send it to many.`, { item: question.id, act: 'blog' });
@@ -32,7 +32,7 @@ export async function nextMoves(ctx, uid, now = new Date()) {
   if (!profile?.offering && !sells) missing.push(['offer', 'Tell Radar what you offer', 'It takes a minute, and everything it finds gets closer to your work.', { do: 'radar-setup' }]);
   if (owner && !cfg.ownerClaudeKey && !keys.claude) missing.push(['brain', 'Give your team its own brain', 'With your free Claude or Muse credits nobody waits for the shared allowance.', { brains: true }]);
   if (owner && !cfg.githubToken && !keys.github) missing.push(['github', 'Connect GitHub', 'Then you publish an article with one press, and Radar can send people its link.', { connect: 'github' }]);
-  if (!keys.bluesky) missing.push(['bluesky', 'Connect Bluesky', 'Sign in and allow. Mingle finds conversations there and posts what you approve.', { connect: 'bluesky' }]);
+  if (!keys.bluesky) missing.push(['bluesky', 'Connect Bluesky', 'Sign in and allow. Mingle finds conversations there and joins them.', { connect: 'bluesky' }]);
   if (!keys.dev && live.length) missing.push(['dev', 'Connect DEV', 'Your articles land there as drafts, ready to publish.', { key: 'dev' }]);
   if (missing[0]) { const [k, t, w, go] = missing[0]; add('set-' + k, { offer: 'radar', bluesky: 'mingle', brain: 'chief', github: 'writer', dev: 'writer' }[k], t, w, go); }
   if (!finds.length && !(sells && !last.at) && (!last.at || now - Date.parse(last.at) > 24 * HOUR)) add('scan', 'radar', 'Send Radar out', last.at ? `Last looked ${since(last.at, now)}.` : 'It has not looked yet.', { do: 'scan' });

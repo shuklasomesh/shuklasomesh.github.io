@@ -23,7 +23,7 @@ export function makeReach(k) {
     const [one, ...rest] = moves.moves;
     return `<section class="nx" aria-label="What to do next"><button class="nx-1" data-nx="0">${face(one.who)}<span><b>${esc(one.title)}</b><em>${esc(one.why)}</em></span><i aria-hidden="true">→</i></button>
       ${rest.length ? `<ol class="nx-l">${rest.map((m, n) => `<li><button data-nx="${n + 1}">${face(m.who)}<span><b>${esc(m.title)}</b><em>${esc(m.why)}</em></span></button></li>`).join('')}</ol>` : ''}
-      ${waitN ? `<details class="nx-w"><summary>Everything waiting for you <b>${waitN}</b></summary>${waitHtml}</details>` : ''}</section>`;
+      ${waitN ? `<details class="nx-w"><summary>Everything ready <b>${waitN}</b></summary>${waitHtml}</details>` : ''}</section>`;
   }
   function wireMoves(root) {
     loadMoves(); $$('[data-nx]', root).forEach((b) => (b.onclick = () => go(moves.moves[+b.dataset.nx].go)));
@@ -136,14 +136,14 @@ export function makeReach(k) {
     try { i.stats = (await api(`/api/items/${i.id}/numbers`, { method: 'POST', body: JSON.stringify({ follow: a === 'r-follow' || undefined }) })).stats; k.refreshCard(i.id); if (a === 'r-follow') toast('Builder counts it once a day for 30 days.'); } catch (x) { toast(x.message); undo(); }
   }
   function numbersSheet(first = '') {
-    openSheet(`<h3 class="sheet-title">Count any post</h3><p class="sheet-note">Yours or anyone's, as long as it is public. Instagram, YouTube and LinkedIn. LinkedIn shows likes and comments, but keeps views for the person who posted.</p>
+    openSheet(`<h3 class="sheet-title">Count any post</h3><p class="sheet-note">Any public account on Instagram, YouTube or LinkedIn.</p>
       <form id="nu-f"><label class="rs-l" for="nu-u">Links, one per line (up to 10)</label><textarea id="nu-u" class="rp-text" rows="4" placeholder="https://www.instagram.com/reel/…">${esc(first)}</textarea><div class="row"><button class="btn do">Count</button></div></form><div id="nu-r" aria-live="polite"></div>`, (b) => {
       $('#nu-f', b).onsubmit = async (e) => {
         e.preventDefault(); const urls = $('#nu-u', b).value.split(/\s+/).filter(Boolean); if (!urls.length) return $('#nu-u', b).focus(); const undo = busy($('.btn.do', b), 'Counting');
         try {
           const d = await api('/api/numbers', { method: 'POST', body: JSON.stringify({ urls }) });
           $('#nu-r', b).innerHTML = `<div class="nu-w"><table class="nu"><thead><tr><th scope="col">Post</th><th scope="col">Views</th><th scope="col">Likes</th><th scope="col">Comments</th></tr></thead><tbody>${d.rows.map((r) => (r.error ? `<tr><th scope="row">${esc(host(r.url))}</th><td colspan="3" class="nu-x">${esc(r.error)}</td></tr>` : `<tr><th scope="row"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.author ? '@' + r.author.replace(/^@/, '') : r.title || host(r.url))}</a></th><td>${big(r.views)}</td><td>${big(r.likes)}</td><td>${big(r.comments)}</td></tr>`)).join('')}</tbody>${d.counted > 1 ? `<tfoot><tr><th scope="row">Total</th><td>${big(d.total.views)}</td><td>${big(d.total.likes)}</td><td>${big(d.total.comments)}</td></tr></tfoot>` : ''}</table></div>
-            <p class="sheet-note">A dash means the owner hides that number, or the site does not show it.</p>${d.counted ? '<button class="btn small line" id="nu-c">Copy as a table</button>' : ''}`;
+            ${d.counted ? '<button class="btn small line" id="nu-c">Copy as a table</button>' : ''}`;
           if ($('#nu-c', b)) $('#nu-c', b).onclick = () => copy(['Link\tViews\tLikes\tComments', ...d.rows.filter((r) => !r.error).map((r) => [r.url, r.views ?? '', r.likes ?? '', r.comments ?? ''].join('\t'))].join('\n'), 'Copied. It pastes into a sheet as columns');
         } catch (x) { toast(x.message); } finally { undo(); }
       };

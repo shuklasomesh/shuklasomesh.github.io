@@ -6,6 +6,7 @@ export const PAL = {
  orbit:{c:'#3D6AF2',d:'#2447B8',a:'#F5B83D'}, radar:{c:'#F0662E',d:'#C2410C',a:'#FDE68A'},
  writer:{c:'#8B5CF6',d:'#6D28D9',a:'#F5C451'}, inbox:{c:'#14A394',d:'#0F766E',a:'#FFFFFF'},
  cite:{c:'#1597BB',d:'#0B6480',a:'#FFE08A'}, knot:{c:'#B0703A',d:'#74451F',a:'#FFD9A8'}, spark:{c:'#EC4899',d:'#BE185D',a:'#FBCFE8'}, ping:{c:'#22A45D',d:'#136B3B',a:'#D9FBE6'},
+ browser:{c:'#1C86A8',d:'#0B3F52',a:'#FFD25E'},
  mingle:{c:'#D99A06',d:'#8A5A00',a:'#FFF1C2'},
  relay:{c:'#D6455D',d:'#8E1F35',a:'#FFD7DE'},
  penny:{c:'#2B8A57',d:'#12492C',a:'#FFCF4D'}, patch:{c:'#4C5B73',d:'#232E40',a:'#6EE7C8'},
@@ -21,6 +22,7 @@ function acc(kind,p){
    <g transform="rotate(-16 60 9)"><path id="${id}" d="M41 9 a19 5.5 0 1 0 38 0 a19 5.5 0 1 0 -38 0" fill="none" stroke="${p.a}" stroke-width="2.2"/>
    <circle cx="60" cy="9" r="5.5" fill="${p.c}" stroke="${p.d}" stroke-width="1.5"/>
    <circle r="3" fill="${p.a}"><animateMotion dur="2.8s" repeatCount="indefinite"><mpath href="#${id}"/></animateMotion></circle></g>`; }
+  case 'browser': return `<path d="M50 -8 v30 l7.5 -7 5 11 6 -2.7 -5 -10.8 h10.5 Z" fill="${p.a}" stroke="${p.d}" stroke-width="2.2" stroke-linejoin="round"/>`;
   case 'radar': return `<line x1="60" y1="26" x2="60" y2="14" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/>
    <path class="sig" d="M46 -2 q14 -10 28 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>
    <path class="sig s2" d="M40 -8 q20 -14 40 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>

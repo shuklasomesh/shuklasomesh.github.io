@@ -9,6 +9,7 @@ import { readLink } from './fetchers.mjs';
 import { groundedList, normUrl } from './radar.mjs';
 import { profileFromSite, threadText } from './studio.mjs';
 import { notify } from './agent.mjs';
+import { daytime } from './free.mjs';
 import { googleConnected, googleDraft, googleDrafts, googleReads, googleSend, googleThread, canSend } from './google.mjs';
 
 const DAY = 864e5;
@@ -345,6 +346,11 @@ export async function outreachTick(ctx, uid, now = new Date()) {
   if (hasAI(cfg)) {
     const due = leads.filter((i) => i.outreach.stage === 'contacted' && i.outreach.contacted_at && !i.outreach.followup_at && !i.outreach.followup_sent_at
       && now - Date.parse(i.outreach.contacted_at) >= prof.followup_days * DAY).slice(0, 3);
+    /* said yes once: a first mail goes to people who wrote their own address under their post. One at a time, working hours, inside the number for a day */
+    if ((await repo.getSetting(uid, 'yes', null)) === 'all' && (await canSend(ctx, uid)) && +daytime(now, 330, true) === +now) {
+      const last = (await sentToday(repo, uid, +now)).at(-1), wrote = new Set(await repo.getSetting(uid, 'outreach_emailed', [])); const lead = leads.find((i) => i.outreach.stage === 'found' && EMAIL_RE.test(String(i.outreach.person?.email || '')) && !wrote.has(i.outreach.person.email.toLowerCase()) && !(i.outreach.tries >= 2));
+      if (lead && !(last && now - Date.parse(last) < 20 * 60e3)) try { await draftMessage(ctx, uid, lead.id, { step: 'open', channel: 'email' }); await emailLead(ctx, uid, lead.id, { step: 'open', mode: 'send' }); done.push('mail'); } catch (e) { ctx.log?.('outreach, first mail: ' + e.message); const f = await repo.get(uid, lead.id); await repo.patchServer(uid, lead.id, { outreach: { ...f.outreach, tries: (f.outreach.tries || 0) + 1 } }); }
+    }
     for (const lead of due) {
       try { await draftMessage(ctx, uid, lead.id, { step: 'followup', channel: lead.outreach.contact_channel || 'dm' }); } catch (e) { ctx.log?.('outreach follow-up: ' + e.message); continue; }
       const fresh = await repo.get(uid, lead.id);

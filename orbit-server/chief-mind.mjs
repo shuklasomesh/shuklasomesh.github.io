@@ -7,18 +7,22 @@ import { claudeJSON, hasAI } from './ai.mjs';
 import { line, text } from './relay.mjs';
 
 const K = 'chief_mind', TIMES = ['10:30', '14:30', '18:30'], ROUNDS = 3;
-const LOOKS = ['look_replies', 'look_browser', 'look_agents', 'look_work', 'find'];
-const DOES = ['browser', 'stop_browser', 'daily', 'work', 'agent', 'send', 'save', 'remember', 'forget'];
+const LOOKS = ['look_numbers', 'look_replies', 'look_browser', 'look_agents', 'look_work', 'find'];
+const DOES = ['send_mails', 'send_answers', 'post_answers', 'browser', 'stop_browser', 'daily', 'work', 'agent', 'send', 'write', 'promote', 'save', 'remember', 'forget', 'tell_me'];
+const GOES_OUT = ['send_mails', 'send_answers', 'post_answers'], SAID_SO = /\b(send|sent|mail|reply|answer|post|go ahead|do it|yes|bhej\w*|jawab|reply|kar ?do|kardo|daal|haan|han)\b|भेज|जवाब|डाल|पोस्ट|कर ?दो|कर दे|हाँ|हां|सेंड|रिप्लाई/i; // only the owner's own words open these, never what was read somewhere
 const ALONE = ['look_browser', 'look_agents', 'look_work', 'browser', 'work', 'agent', 'send'];
 const shape = (acts) => ({ type: 'object', additionalProperties: false, required: ['do', 'say'], properties: {
-  do: { type: 'array', description: 'What you do now, at most three things. Empty when talking is enough', items: { type: 'object', additionalProperties: false, required: ['what', 'who', 'text'], properties: { what: { type: 'string', enum: acts }, who: { type: 'string', description: 'send: radar, orbit, grow or mingle. agent: the name of the agent. daily: the time as HH:MM. Otherwise empty' }, text: { type: 'string', description: 'The whole job, question or note, with every detail the one who does it needs. Empty when not needed' } } } },
+  do: { type: 'array', description: 'What you do now, at most three things. Empty when talking is enough', items: { type: 'object', additionalProperties: false, required: ['what', 'who', 'text'], properties: { what: { type: 'string', enum: acts }, who: { type: 'string', description: 'tell_me: calm, all or urgent. send: radar, orbit, grow or mingle. agent: the name of the agent. daily: the time as HH:MM. Otherwise empty' }, text: { type: 'string', description: 'The whole job, question or note, with every detail the one who does it needs. Empty when not needed' } } } },
   say: { type: 'string', description: 'What you tell the owner, in the language and script they write in. Empty when you first have to look' } } });
 const WHAT = `What you can do:
+send_mails: the mails that are written and ready go out, one by one with a pause between them. text: a name or company, or all. send_answers: the written answers to people who wrote back go out now. text: a name, or all. post_answers: the ready forum answers go out where the place lets the app post. Use these at once when the owner says send, reply or post; you can do it, so never tell them to press it themselves.
+tell_me: how much you write to the owner here. who: calm (only what matters, and one message morning and evening), all, or urgent.
 browser: a job in the owner's own browser, in the accounts signed in there (LinkedIn, Instagram, X, any website): read, search, fill in, post, answer. daily: the same job every day at a time. stop_browser: end the job that runs.
 work: research, writing, comparing, making a plan. It takes minutes and lands in the app. agent: give a job to one of the owner's agents elsewhere.
 send: send a coworker off. radar finds clients, orbit finds jobs, grow finds people, mingle finds conversations.
+write: Writer writes a whole article for search. text: the topic, or the question people type into Google. promote: Mingle gets a product seen in conversations. text: the address of the product's page.
 save: keep a thought, link or reminder. remember / forget: a rule or goal of the owner that you follow from now on.
-look_replies: who wrote back. look_browser: what the browser did. look_agents: what the agents did. look_work: how the research goes. find: search what the owner saved.`;
+look_numbers: what came of it all: comments and their answers, customers found and written to, Google clicks. look_replies: who wrote back. look_browser: what the browser did. look_agents: what the agents did. look_work: how the research goes. find: search what the owner saved.`;
 const VOICE = `How you talk: like a good colleague in a chat. The answer or the decision first, then the reason in a few words. Two to five short sentences, no headings, no filler, no menu of options. Name numbers and names. Never say that something is done when it was only started, and never make up a result.`;
 
 const mind = (repo, uid) => repo.getSetting(uid, K, {});
@@ -29,6 +33,7 @@ export async function stand(ctx, uid, now = new Date()) {
   const ag = await safe(async () => { const { matesOf, tasksOf } = await import('./mates.mjs'), ms = await matesOf(repo, uid), ts = await tasksOf(repo, uid); return ms.length ? `The owner's own agents: ${ms.map((m) => `${m.name} (${ts.filter((t) => t.mate === m.id && ['waiting', 'working'].includes(t.state)).length} open)`).join(', ')}. They pick jobs up when they look next.` : 'No agent from elsewhere is connected.'; });
   return [day, br, ag].filter(Boolean).join('\n');
 }
+const named = (x, w) => !w || /^(all|every|sab|सब)/i.test(w) || [x.name, x.company, x.email].some((n) => n && (n.toLowerCase().includes(w.toLowerCase()) || w.toLowerCase().includes(n.toLowerCase())));
 async function run(ctx, uid, a, alone) {
   const { repo } = ctx, w = text(a.text, 4000);
   switch (a.what) {
@@ -38,6 +43,13 @@ async function run(ctx, uid, a, alone) {
     case 'work': { const { startRun } = await import('./work.mjs'); await startRun(ctx, uid, { recipe: 'free', values: { job: w } }); return `research started: ${line(w, 80)}`; }
     case 'agent': { const { give } = await import('./mates.mjs'); const t = await give(ctx, uid, a.who, w, 'Chief'); return `${t.name} has the job now`; }
     case 'send': { const who = line(a.who, 20).toLowerCase(); if (!['radar', 'orbit', 'grow', 'mingle'].includes(who)) return 'nobody by that name'; await (await import('./chief.mjs')).sendOff(ctx, uid, [who]); return `${who} goes off within five minutes`; }
+    case 'write': { const item = { id: crypto.randomUUID(), kind: 'idea', source: 'chief', title: line(w, 120), text: w, summary: '', next_action: 'Read the article', status: 'kept', priority: 2, tags: ['post'], by: 'writer', done_steps: [], created_at: new Date().toISOString() }; await repo.insertServer(uid, item); const { writeBlog } = await import('./agent.mjs'); await writeBlog(ctx, uid, item, {}); return `article written: ${line((await repo.get(uid, item.id))?.blog?.title || w, 100)}`; }
+    case 'promote': { const { forProduct } = await import('./mingle.mjs'), url = /(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+\S*/.exec(w)?.[0]; if (!url) return 'the address of the product is missing'; const s = await forProduct(ctx, uid, url); await (await import('./chief.mjs')).sendOff(ctx, uid, ['mingle']); return `Mingle speaks for ${s.product.name} from now on and goes off within five minutes`; }
+    case 'look_numbers': { const m = await import('./mingle.mjs'), o = await import('./outreach.mjs'); const s = m.score((await repo.settingsLike(uid, 'mg:')).map((x) => x.value)), p = await o.outreachStats(ctx, uid), g = await repo.getSetting(uid, 'gsc', null); return `Mingle, 30 days: ${s.month} comments (${s.week} this week), ${s.replies} answers, ${s.likes} likes. Radar: ${p.total} people found, ${p.by_stage.contacted} written to, ${p.by_stage.replied} answered, ${p.by_stage.won} won. ${g?.site ? `Google, 30 days: ${g.seen} times seen, ${g.clicks} clicks; good next articles: ${(g.chances || []).slice(0, 4).map((c) => `"${c.q}" (place ${c.place})`).join(', ') || 'none yet'}` : 'Google Search is not connected.'}`; }
+    case 'send_mails': { const m = await import('./mailroom.mjs'), xs = (await m.all(repo, uid)).filter((x) => x.state === 'ready' && x.email && !x.mail?.problems?.length && named(x, w)).slice(0, 25); if (!xs.length) return 'no mail is ready to go'; const r = await m.approve(ctx, uid, xs.map((x) => ({ id: x.id, at: x.mail.at }))); return `${r.n} mails go out one after the other: ${xs.slice(0, 6).map((x) => x.company || x.name).join(', ')}${r.left.length ? `. Not sent: ${r.left.join('; ')}` : ''}`; }
+    case 'send_answers': { const m = await import('./mailroom.mjs'), xs = (await m.all(repo, uid)).filter((x) => x.state === 'replied' && x.answer?.body && !x.answer.sent && named(x, w)).slice(0, 5); if (!xs.length) return 'no written answer waits; everybody who wrote back has one'; const out = []; for (const x of xs) try { await m.answer(ctx, uid, x.id); out.push(`answered ${x.name || x.company}`); } catch (e) { out.push(`${x.name || x.company}: not sent, ${e.status ? line(e.message, 160) : 'the mail service did not answer'}`); } return out.join('; '); }
+    case 'post_answers': { const c = await import('./chief.mjs'), v = await c.whole(ctx, uid), xs = v.finds.press.filter((x) => x.s === 'press' && x.words && !x.bad), can = xs.filter((x) => x.door && v.forums[x.door]?.on && (!w || /^(all|sab|सब)/i.test(w) || line(x.title + ' ' + x.where, 300).toLowerCase().includes(w.toLowerCase()))).slice(0, 5); for (const x of can) await c.decide(ctx, uid, { id: x.id, act: 'yes' }); return can.length ? `${can.length} answers go out, a quarter of an hour apart: ${can.map((x) => line(x.title, 50)).join('; ')}` : `none of the ${xs.length} ready answers is on a place where the app may post; the browser can do those when it is signed in there`; }
+    case 'tell_me': { const { setLevel } = await import('./quiet.mjs'); return (await setLevel(repo, uid, line(a.who, 10).toLowerCase())) ? `from now on: ${a.who}` : 'say calm, all or urgent'; }
     case 'save': await ctx.capture(uid, w, 'voice'); return 'kept';
     case 'remember': { const m = await mind(repo, uid); await repo.setSetting(uid, K, { ...m, rules: [...(m.rules || []).filter((x) => x !== line(w, 300)), line(w, 300)].slice(-30) }); return 'I keep to that from now on'; }
     case 'forget': { const m = await mind(repo, uid), q = line(w, 300).toLowerCase(), left = (m.rules || []).filter((x) => !(q && (x.toLowerCase().includes(q) || q.includes(x.toLowerCase())))); await repo.setSetting(uid, K, { ...m, rules: left }); return `${(m.rules || []).length - left.length} rules taken out`; }
@@ -64,7 +76,7 @@ ${state}
 ${seen.length ? `WHAT YOU SAW\n${seen.join('\n').slice(0, 9000)}\n` : ''}${did.length ? `STARTED JUST NOW\n${did.join('\n')}\n` : ''}THE TALK
 ${before.slice(-10).map((x) => `${x.me ? 'Chief' : 'Owner'}: ${line(x.t, 500)}`).join('\n')}
 ${alone ? said : `Owner: ${text(said, 4000)}`}` });
-    say = text(o.say, 1700); const todo = (o.do || []).filter((x) => acts.includes(x.what)).slice(0, 3); let looked = false;
+    say = text(o.say, 1700); const todo = (o.do || []).filter((x) => acts.includes(x.what) && (!GOES_OUT.includes(x.what) || SAID_SO.test(said))).slice(0, 3); let looked = false;
     for (const a of todo) {
       if (did.length >= (alone ? 2 : 4) && DOES.includes(a.what)) continue; let r; try { r = await run(ctx, uid, a, alone); } catch (e) { ctx.log?.(`mind, ${a.what}: ${e.message}`); r = 'did not work: ' + (e.status ? line(e.message, 200) : 'an error on our side'); looked = true; }
       if (LOOKS.includes(a.what)) { looked = true; seen.push(`[${a.what}] ${r}`); } else did.push(r);

@@ -24,7 +24,7 @@ const MENU = [[['Today', 'today'], ['Next answer', 'next']], [['Replies', 'repli
 const load = (repo, uid) => repo.getSetting(uid, S, {}); const save = async (repo, uid, more) => repo.setSetting(uid, S, { ...(await load(repo, uid)), ...more });
 export async function todayText(ctx, uid, t) {
   const p = (k) => t.plan.find((x) => x.key === k); const n = (x) => `${x.done}${x.of ? ' of ' + x.of : ''}`;
-  return [`Mails ${n(p('mails'))}, answers ${n(p('comments'))}, jobs made ready ${p('jobs').done}.`, t.queue.press ? `${t.queue.press} answers are ready.` : 'No answer waits.', '', ...(t.three.length ? ['Worth your time today:', ...t.three.map((x, i) => `${i + 1}. ${x.title}\n   ${x.why}`)] : ['Nothing needs you right now.'])].join('\n');
+  return [`Mails ${n(p('mails'))}, answers ${n(p('comments'))}, jobs made ready ${p('jobs').done}.`, t.queue.press ? `${t.queue.press} answers are ready.` : '', '', ...(t.three.length ? ['Worth your time today:', ...t.three.map((x, i) => `${i + 1}. ${x.title}\n   ${x.why}`)] : ['Nothing needs you right now.'])].join('\n');
 }
 async function next(ctx, uid, skip = '') {
   const c = await import('./chief.mjs'); const { repo } = ctx, w = await c.whole(ctx, uid); const list = w.finds.press.filter((x) => x.s === 'press'); if (!list.length) return { texts: ['No answer waits. Everything Radar found is dealt with.'], keys: [[['Today', 'today']]] };

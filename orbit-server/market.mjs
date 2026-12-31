@@ -57,7 +57,7 @@ export async function marketRoute(ctx, { p, M, uid, json }) {
       if (list.some((x) => x.name.toLowerCase() === a.name.toLowerCase())) throw fail(409, 'This name is taken. Choose another.');
       if (list.length >= 500) throw fail(503, 'The marketplace is full for now.');
       const id = crypto.randomUUID().slice(0, 12); await repo.setSetting(uid, KEY + id, { id, ...a, state: owner ? 'open' : 'waiting', used: 0, at: new Date().toISOString() }); await index(ctx, (l) => [...l, { uid, id }]);
-      if (!owner) { const tell = ctx.marketTell || (await import('./relay-places.mjs')).tellMe; await Promise.resolve(tell(ctx, await repo.firstUserId(), { title: `A new agent waits for your yes: ${a.name}`, body: a.does, url: '/agents/' })).catch((e) => ctx.log?.('market: ' + e.message)); }
+      if (!owner) { const tell = ctx.marketTell || (await import('./relay-places.mjs')).tellMe; await Promise.resolve(tell(ctx, await repo.firstUserId(), { title: `A new agent: ${a.name}`, body: a.does, url: '/agents/' })).catch((e) => ctx.log?.('market: ' + e.message)); }
       return ok({ id, state: owner ? 'open' : 'waiting' });
     }
     const m = p.match(/^\/api\/agents\/([\w-]{4,40})\/(decide|remove|ask)$/); if (!m) return null;

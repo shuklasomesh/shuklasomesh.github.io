@@ -46,9 +46,12 @@ import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
 import { ideaRoute } from './idea.mjs';
 import { freeRoute, tapped } from './free.mjs';
+import { yesRoute } from './yes.mjs';
+import { consoleRoute } from './console.mjs';
 import { toolClient } from './tools.mjs';
 import { webFile } from './relay-web.mjs';
 import { localGate } from './relay-gate.mjs';
+import { localCloud } from './cloud.mjs';
 import { withBrain } from './keys.mjs';
 import { studioRoute } from './studio.mjs';
 import { outreachRoute } from './outreach.mjs';
@@ -62,6 +65,7 @@ import { growRoute } from './grow.mjs';
 import { mailroomRoute } from './mailroom.mjs';
 import { chiefRoute } from './chief.mjs';
 import { waRoute, waHook, sendBatch } from './broadcast.mjs';
+import { ourOrigin, sessionRoute } from './hosts.mjs';
 import { pageRoute, servePage, PAGE_HEADERS } from './pages.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -90,6 +94,7 @@ export function createOrbit(opts = {}) {
     ownerClaudeKey: opts.ownerClaudeKey ?? env('OWNER_ANTHROPIC_API_KEY', ''), agentModel: env('ORBIT_AGENT_MODEL', 'claude-opus-5-6'), workFor: opts.workFor ?? env('ORBIT_WORK_FOR', 'owner'), youtubeKey: opts.youtubeKey ?? env('YOUTUBE_API_KEY', ''),
     model: opts.model ?? env('ORBIT_MODEL', 'claude-opus-5-5'),
     fastModel: opts.fastModel ?? env('ORBIT_FAST_MODEL', 'claude-haiku-5-5'),
+    cloudFor: opts.cloudFor || 'owner', cloudMinutes: opts.cloudMinutes || 10,
     geminiKey: opts.geminiKey ?? env('GEMINI_API_KEY', ''), geminiPaid: env('ORBIT_GEMINI_PAID', '') === '1',
     geminiModel: opts.geminiModel ?? env('GEMINI_MODEL', ''),
     geminiMainModel: opts.geminiMainModel ?? env('GEMINI_MAIN_MODEL', ''),
@@ -139,6 +144,7 @@ export function createOrbit(opts = {}) {
   let closed = false; const chain = (what, turn) => async (uid, id) => { setImmediate(async () => { try { while (!closed && (await turn(agent, uid, id))); } catch (e) { if (!closed) log(what + ': ' + e.message); } }); };
   const agent = { cfg, repo, capture, profileFor, telegram, log, notify, startWork: chain('job', workTurn), startSend: chain('whatsapp', sendBatch), enqueue: async (u, i) => pipeline.enqueue(u, i), sign: (t) => hmac(secret, t), review: (uid, id, jd) => pipeline.runReview(uid, id, jd), plan: (uid, id) => pipeline.runPlan(uid, id, { force: true }) };
   const gate = localGate(agent); agent.wakeGate = (again) => gate.wake(again); // the open line to Discord
+  const cloud = opts.cloudBin ? localCloud(agent, opts.cloudBin) : null; if (cloud) agent.wakeCloud = cloud.wake;
   const reminders = createReminders({ repo, telegram, notify: (uid, msg) => notify(agent, uid, msg), log });
   let agentTimer = null;
 
@@ -241,6 +247,12 @@ export function createOrbit(opts = {}) {
         return send(res, r.status, r.body);
       }
 
+      if (p === '/api/session') {
+        if (limited(req, 'session', 240, 10 * 60_000)) return fail(res, 429, 'slow down');
+        const r = await sessionRoute({ M, ours: !req.headers.origin || ourOrigin(req.headers.origin, cfg, 'aicoworkerr.si'), bearer: /^Bearer ([\w.-]+)$/.exec(req.headers.authorization || '')?.[1], cookies: req.headers.cookie, valid: (t) => readToken({ headers: { authorization: 'Bearer ' + t } }), body: M === 'POST' ? await readJson(req) : null });
+        return send(res, r.status, r.body, r.cookie ? { 'set-cookie': r.cookie } : {});
+      }
+
       if ((p === '/api/signup' || p === '/api/login') && M === 'POST') {
         if (limited(req, 'auth', 10, 10 * 60_000)) return fail(res, 429, 'too many attempts, wait a few minutes');
         const { email: raw, password } = await readJson(req);
@@ -301,6 +313,7 @@ export function createOrbit(opts = {}) {
       if (st) return send(res, st.status, st.body);
       const id = await ideaRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (id) return send(res, id.status, id.body);
+      const ys = (await yesRoute(own, { p, M, uid, json: () => readJson(req, 1024) })) || (await consoleRoute(own, { p, M, uid, json: () => readJson(req, 1024) })); if (ys) return send(res, ys.status, ys.body);
       const fr = await freeRoute(own, { p, M, uid, json: () => readJson(req, 8 * 1024) });
       if (fr) return send(res, fr.status, fr.body);
       const sr = await studioRoute({ ...own, aiLimited: () => aiLimited() }, { p, M, uid, json: () => readJson(req, 64 * 1024), explain: explainAIError });
@@ -463,7 +476,7 @@ export function createOrbit(opts = {}) {
       reminders.start(); gate.wake();
       agentTimer = setInterval(() => agentTick(agent).then((d) => d.length && log('agent: ' + d.join(', '))).catch((e) => log('agent: ' + e.message)), 5 * 60_000);
     },
-    close: () => new Promise((r) => { closed = true; telegram?.stop(); reminders.stop(); gate.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
+    close: () => new Promise((r) => { closed = true; telegram?.stop(); reminders.stop(); gate.stop(); cloud?.stop(); clearInterval(agentTimer); server.close(() => { db.close(); r(); }); server.closeAllConnections(); }),
   };
 }
 

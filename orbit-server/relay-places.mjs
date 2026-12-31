@@ -210,12 +210,16 @@ async function attachTelegram(ctx, uid, bot, token, me, origin) {
 const keysOf = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => ({ text, callback_data: data.slice(0, 64) }))) });
 /* a button under a message from Chief does the same as the button on a notification */
 async function tapIn(ctx, uid, data) { const [, kind, id, act, n] = data.split(':'); const { tapToken, tapped } = await import('./free.mjs'); return tapped(ctx, await tapToken(ctx, uid, { kind, id, act, ...(n ? { n: Number(n) } : {}) })); }
-/* what is new goes to the person's own bot as well, wherever it is linked to them */
+/* what is new goes to the person's own bot as well, wherever it is linked to them: at once when it matters, else in the two messages of the day (quiet.mjs) */
 export async function tellMe(ctx, uid, msg) {
+  if (!(await linked(ctx.repo, uid))) return 0; const { pass } = await import('./quiet.mjs'); return pass(ctx, uid, msg, (m) => tellNow(ctx, uid, m));
+}
+const linked = async (repo, uid) => { for (const b of await botsOf(repo, uid)) if (b.job === 'me' && b.on && (await placesOf(repo, uid, b.id)).some((x) => x.me && !x.code)) return true; return false; };
+export async function tellNow(ctx, uid, msg) {
   let n = 0; const { repo } = ctx; const bots = (await botsOf(repo, uid)).filter((b) => b.job === 'me' && b.on); if (!bots.length) return 0; const words = [msg.title, msg.body, msg.url ? new URL(msg.url, 'https://aicoworkerr.si').href : ''].filter(Boolean).join('\n');
   const keys = (msg.act || []).filter((a) => a.kind && a.id).map((a) => [a.label, ['tap', a.kind, a.id, a.act || '', a.n ?? ''].join(':')]).filter(([, d]) => d.length <= 64); const told = new Set();
   for (const b of bots) for (const x of await placesOf(repo, uid, b.id)) { if (!x.me || x.code || told.has(x.place + x.me)) continue; told.add(x.place + x.me);
-    try { if (x.place === 'telegram') { await tg(ctx, await secretOf(ctx, uid, x), 'sendMessage', { chat_id: x.me, text: words.slice(0, 4096), link_preview_options: { is_disabled: true }, ...(keys.length ? { reply_markup: keysOf([keys]) } : {}) }); n++; } else if (x.place === 'discord') { const a = await dcApp(ctx); const d = await dc(ctx, a.token, '/users/@me/channels', { method: 'POST', body: JSON.stringify({ recipient_id: x.me }) }); const r = await dc(ctx, a.token, `/channels/${d.j.id}/messages`, { method: 'POST', body: dcSay({ content: words.slice(0, 1900) }) }); if (r.ok) n++; } } catch (e) { ctx.log?.(`tell me, ${x.place}: ${e.message}`); } }
+    try { if (x.place === 'telegram') { await tg(ctx, await secretOf(ctx, uid, x), 'sendMessage', { chat_id: x.me, text: words.slice(0, 4096), link_preview_options: { is_disabled: true }, ...(keys.length ? { reply_markup: keysOf([keys]) } : {}) }); n++; } else if (x.place === 'discord') { const a = await dcApp(ctx); const d = await dc(ctx, a.token, '/users/@me/channels', { method: 'POST', body: JSON.stringify({ recipient_id: x.me }) }); const r = await dc(ctx, a.token, `/channels/${d.j.id}/messages`, { method: 'POST', body: dcSay({ content: words.slice(0, 1990), flags: 4 }) }); if (r.ok) n++; } } catch (e) { ctx.log?.(`tell me, ${x.place}: ${e.message}`); } }
   return n;
 }
 export async function telegramHook(ctx, ext, u, key) {

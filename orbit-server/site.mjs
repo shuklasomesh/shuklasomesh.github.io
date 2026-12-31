@@ -108,7 +108,7 @@ async function writeHome(ctx, uid, s, now = new Date()) {
   let last = unread.at(-1); if (last?.source === 'site' && !last.blog.seo && !line_.some((x) => x.key === 'publish:' + last.id) && seoFaults(last.blog.markdown, wants(last)).length) last = await words(last, TOPICS.find((x) => x.ask === last.text) || { ask: last.text, title: last.title }); // written before articles were counted
   if (last) { // the switch may have been turned on since. An article that is held or was stopped waits for its reader, and does not keep the next one from being written
     const q = line_.find((x) => x.key === 'publish:' + last.id); if (q?.state === 'waiting') return { state: 'done', n: used.length, held: true, note: 'An article goes out by itself soon. You can still stop it.' };
-    const note = q ? 'An article waits for you.' : await alone(last); if (/goes out/.test(note)) return { state: 'done', n: used.length, held: true, note };
+    const note = q ? 'An article is ready.' : await alone(last); if (/goes out/.test(note)) return { state: 'done', n: used.length, held: true, note };
     if (unread.length >= MAX_UNREAD || now - Date.parse(last.blog.drafted_at || last.created_at || 0) < HOME_EVERY) return { state: 'done', n: used.length, held: true, note };
   }
   const t = [...(await repo.getSetting(uid, 'asked_topics', [])), ...TOPICS].find((x) => !used.some((u) => u.ask === x.ask)); // what people asked us twice comes first

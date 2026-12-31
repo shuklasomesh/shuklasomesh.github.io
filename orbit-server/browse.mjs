@@ -86,7 +86,7 @@ ${page.text || 'an empty page'}${page.more ? '\n(more further down: scroll)' : '
 
 const end = (job, state, why) => { job.state = state; job.why = text(why, 3000); job.ask = null; job.move = null; return job; };
 const send = (job, move) => ({ job: view(job), move });
-const tell = (ctx, uid, job, title, body) => ctx.notify?.(ctx, uid, { title, body: text(body, 900), url: '/orbit/browser.html', tag: 'bw-' + job.id }).catch?.(() => {});
+const tell = (ctx, uid, job, title, body) => ctx.notify?.(ctx, uid, { title, body: text(body, 900), url: '/orbit/browser.html', tag: 'bw-' + job.id, ...(job.by && OVER.includes(job.state) ? { later: true } : {}) }).catch?.(() => {});
 export const view = ({ id, task, url, state, why, steps, ask, at, name }) => ({ id, task, url, state, why, steps: steps.slice(-40).map(({ say, note, at: t }) => ({ say, note, at: t })), ask: ask && { kind: ask.kind, site: ask.site, button: ask.button, words: ask.words, edit: ask.edit, question: ask.question, title: ask.title, url: ask.url }, at, name });
 
 /* the move that a yes sets free: it carries what the person saw, and the helper checks it against the page once more */
@@ -98,7 +98,7 @@ async function out(repo, uid, job, a, who, words) {
 async function settle(repo, uid, job, page, result) { // was it really there afterwards?
   const log = await logOf(repo, uid), x = log.find((y) => y.id === job.out); job.out = null; if (!x) return;
   const first = squash(x.words).slice(0, 50), still = boxes(page).some((b) => first && squash(b.value).includes(first));
-  x.seen = result?.ok === false ? 'failed' : first && !still && squash(page.text).includes(first) ? 'seen' : still ? 'unclear' : 'pressed'; x.after = page.url;
+  x.seen = result?.ok === false ? 'failed' : first && !still && squash(page.text).includes(first) ? 'seen' : still ? 'unclear' : 'pressed'; x.after = page.url; if (x.seen !== 'failed') job.okd = null;
   await repo.setSetting(uid, 'bw_log', log); const last = job.steps.at(-1); if (last) last.note = { failed: 'it did not work: ' + line(result?.why, 100), seen: 'done, and it is on the page', unclear: 'pressed, but the words are still in the box', pressed: 'pressed' }[x.seen];
 }
 
@@ -110,10 +110,11 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   if (job.steps.length >= MAX_STEPS) return send(await save(repo, uid, end(job, 'stuck', `${MAX_STEPS} steps and not finished. Give it a smaller job.`)), null);
   if (await tooMany(ctx, 'bw:' + uid, 400, DAY)) throw fail(429, 'That is enough for one day.');
   const m = await think(ctx, uid, job, page); const el = page.els.find((e) => e.ref === m.ref), said = text(m.text, 6000), key = /esc/i.test(said) ? 'Escape' : 'Enter';
+  job.page = /^https:/.test(page.url) ? page.url : job.page; // where a new browser goes on
   const step = { say: line(m.say, 240) || 'Going on', at: now.toISOString() }; const again = async (note) => { job.steps.push({ ...step, note }); await save(repo, uid, job); return { job: view(job), move: { act: 'wait' } }; };
   const same = [m.act, m.ref, said, page.url].join('|'); job.same = job.last === same ? (job.same || 0) + 1 : 0; job.last = same; if (job.same >= 3) return send(await save(repo, uid, end(job, 'stuck', 'The page does not react to what I do. ' + step.say)), null);
   if (m.act === 'done' || m.act === 'stuck') { if (m.act === 'done') job.steps.push(step); await save(repo, uid, end(job, m.act, said || step.say)); await tell(ctx, uid, job, m.act === 'done' ? 'Done: ' + line(job.name || job.task, 60) : 'It got stuck', job.why); return send(job, null); }
-  const login = async () => { job.state = 'signin'; job.ask = { site }; await save(repo, uid, job); await tell(ctx, uid, job, `Sign in to ${site} once`, 'Open your aicoworkerr browser and sign in there. Then it goes on by itself.'); return send(job, null); };
+  const login = async () => { job.state = 'signin'; job.ask = { site }; await save(repo, uid, job); await tell(ctx, uid, job, `Sign in to ${site} once`, 'Open this and sign in there, on your phone or computer. Then it goes on by itself.'); return send(job, null); };
   if (m.act === 'signin') { job.steps.push(step); return login(); }
   if (m.act === 'ask') { job.steps.push(step); job.state = 'ask'; job.ask = { question: said || step.say, site }; await save(repo, uid, job); await tell(ctx, uid, job, 'A question about your job', job.ask.question); return send(job, null); }
   if (m.act === 'open') { const u = openUrl(said); if (!u) return again('that address cannot be opened'); const to = new URL(u); if (siteOf(u) !== site && !job.task.includes(to.hostname) && to.search.length > 160) return again('an address that carries that much text is not opened'); job.steps.push(step); await save(repo, uid, job); return send(job, { act: 'open', url: u }); }
@@ -129,6 +130,8 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   if (['pay', 'human'].includes(kind) || (site === 'news.ycombinator.com' && ['comment', 'post', 'message', 'save', 'other'].includes(kind))) { job.state = 'yours'; job.ask = { ...a, question: kind === 'pay' ? 'This costs money. Look at it and press it yourself.' : kind === 'human' ? 'The site wants to know that you are human. Please do this one yourself.' : 'Hacker News does not allow words written by AI. Write this one yourself.' }; await save(repo, uid, job); await tell(ctx, uid, job, 'This step is yours', job.ask.question); return send(job, null); }
   const log = await logOf(repo, uid), today = log.filter((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < DAY).length;
   if (today >= rules.cap) return send(await save(repo, uid, end(job, 'stopped', `${rules.cap} on ${site} today is enough. More looks like spam, and the site notices.`)), null);
+  // they said yes to exactly this a moment ago, and the page was a new one before it could be pressed
+  const y = job.okd; if (y && !y.used && y.site === site && y.kind === kind && y.button === a.button && squash(y.words) === squash(words) && now - Date.parse(y.at) < 60 * MIN) { y.used = true; await out(repo, uid, job, a, 'you', words); await save(repo, uid, job); return send(job, press(a)); }
   if (rules.free && !ALWAYS_ASK.includes(kind) && !(job.by === 'chief' && TO_PEOPLE.includes(kind))) { // what Chief thought up by itself does not speak to people unasked
     if (['comment', 'message'].includes(kind) && words && log.some((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < 7 * DAY && squash(x.words) === squash(words))) { job.steps.at(-1).note = 'not pressed: these exact words went out before. Write something that fits this person'; await save(repo, uid, job); return send(job, { act: 'wait' }); }
     await out(repo, uid, job, a, 'alone', words); await save(repo, uid, job); return send(job, press(a));
@@ -145,7 +148,7 @@ export async function answer(ctx, uid, id, b) {
   if (was !== 'asks') { last.note = was === 'ask' ? 'the person said: ' + line(b.text, 600) : b.yes === false ? 'the person did not do this' : 'the person did this part'; return go({ act: 'wait' }); }
   if (!b.yes) { last.note = 'the person said no' + (b.text ? ': ' + line(b.text, 300) : ''); return go({ act: 'wait' }); }
   if (!(await rulesOf(repo, uid)).on) throw fail(409, 'Everything is stopped. Switch it on first.');
-  const now = b.text == null ? null : text(b.text, 6000), edited = a.edit && now && now !== a.words; await out(repo, uid, job, a, 'you', edited ? now : a.words); return go(press(a, edited ? now : null));
+  const now = b.text == null ? null : text(b.text, 6000), edited = a.edit && now && now !== a.words; await out(repo, uid, job, a, 'you', edited ? now : a.words); job.okd = { site: a.site, kind: a.kind, button: a.button, words: edited ? now : a.words, at: new Date().toISOString() }; return go(press(a, edited ? now : null));
 }
 
 /* ---------------- the browser asks for work ---------------- */
@@ -165,12 +168,18 @@ export async function take(ctx, uid, who, now = new Date()) {
   const move = job.move || null; job.move = null; job.state = 'running'; await save(repo, uid, job); return { job: view(job), move };
 }
 
+/* is anything waiting for a browser? Looked at by the clock */
+export async function anyWork(repo, uid, now = new Date()) {
+  const crew = await get(repo, uid, 'bw_crew', []); if (crew.some((c) => c.every)) { const tz = await TZ(repo, uid); if (crew.some((c) => { const s = slot(c, now, tz); return s && s !== c.last; })) return true; } return (await jobsOf(repo, uid)).some((j) => ['queued', 'running'].includes(j.state));
+}
+const wakeUp = async (ctx, uid) => { try { const { cloudDue } = await import('./cloud.mjs'); if (await cloudDue(ctx, uid)) await ctx.wakeCloud(uid); } catch (e) { ctx.log?.('cloud: ' + e.message); } };
+
 /* ---------------- the routes ---------------- */
 export async function homeOf(repo, uid) {
   const [rules, log, jobs, crew, beat] = await Promise.all([rulesOf(repo, uid), logOf(repo, uid), jobsOf(repo, uid), get(repo, uid, 'bw_crew', []), get(repo, uid, 'bw_beat', null)]);
-  return { rules: { on: rules.on, free: rules.free, cap: rules.cap, never: rules.never }, log, jobs: jobs.slice(0, 12).map(view), crew: crew.map(({ last, ...c }) => c), browser: beat ? { on: Date.now() - Date.parse(beat.at) < AWAY, at: beat.at } : null };
+  return { rules: { on: rules.on, free: rules.free, cap: rules.cap, never: rules.never }, log, jobs: jobs.slice(0, 12).map(view), crew: crew.map(({ last, ...c }) => c), browser: beat ? { on: Date.now() - Date.parse(beat.at) < AWAY, at: beat.at, who: beat.who === 'cloud' ? 'cloud' : 'pc' } : null };
 }
-async function setRules(repo, uid, b) {
+export async function setRules(repo, uid, b) {
   const r = await rulesOf(repo, uid); if (typeof b.on === 'boolean') r.on = b.on; if (typeof b.free === 'boolean') r.free = b.free; if (Number.isInteger(b.cap)) r.cap = Math.min(25, Math.max(1, b.cap));
   if (Array.isArray(b.never)) r.never = [...new Set(b.never.map((x) => line(x, 60)).filter((x) => x.length > 1))].slice(0, 20);
   await repo.setSetting(uid, 'bw_rules', r); if (!r.on) for (const j of await jobsOf(repo, uid)) if (!OVER.includes(j.state)) await save(repo, uid, end(j, 'stopped', 'You stopped everything.'));
@@ -186,18 +195,19 @@ export async function queueJob(ctx, uid, b) {
   const { repo } = ctx; if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (!(await rulesOf(repo, uid)).on) throw fail(409, 'Everything is stopped in the browser. Switch it on first.');
   const task = text(b.task, 2000); if (task.length < 8) throw fail(400, 'Say what should be done.'); if (await tooMany(ctx, 'bwj:' + uid, 40, DAY)) throw fail(429, 'Forty jobs today is the most.');
   const old = await jobsOf(repo, uid); for (const j of old.slice(25)) if (OVER.includes(j.state)) await repo.delSetting(uid, 'bw:' + j.id); if (old.filter((j) => j.state === 'queued').length >= 10) throw fail(409, 'Ten jobs are waiting already.');
-  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); return make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: b.by === 'chief' ? 'chief' : '' });
+  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle'].includes(b.by) ? b.by : '' }); await wakeUp(ctx, uid); return j;
 }
 export async function browseRoute(ctx, { p, M, uid, json }) {
-  const m = /^\/api\/browse(?:\/(rules|crew|take|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body });
+  const m = /^\/api\/browse(?:\/(rules|crew|take|cloud|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body });
   try {
-    if (!m[1] && M === 'GET') return ok(await homeOf(repo, uid));
-    if (m[1] === 'rules' && M === 'PUT') { await setRules(repo, uid, await json()); return ok(await homeOf(repo, uid)); }
+    const homeAll = async () => ({ ...(await homeOf(repo, uid)), cloud: await (await import('./cloud.mjs')).cloudHome(ctx, uid) });
+    if (!m[1] && M === 'GET') return ok(await homeAll()); if (m[1] === 'cloud') return M === 'POST' ? ok(await (await import('./cloud.mjs')).cloudRoute(ctx, uid, await json())) : null;
+    if (m[1] === 'rules' && M === 'PUT') { await setRules(repo, uid, await json()); await wakeUp(ctx, uid); return ok(await homeAll()); }
     if (m[1] === 'take') return M === 'POST' ? ok(await take(ctx, uid, line((await json()).who, 40) || 'browser')) : null;
     if (m[1] === 'crew') {
-      if (M === 'DELETE' && m[2]) await repo.setSetting(uid, 'bw_crew', (await get(repo, uid, 'bw_crew', [])).filter((x) => x.id !== m[2])); else if (M === 'POST') await addMate(ctx, uid, await json()); else return null; return ok(await homeOf(repo, uid));
+      if (M === 'DELETE' && m[2]) await repo.setSetting(uid, 'bw_crew', (await get(repo, uid, 'bw_crew', [])).filter((x) => x.id !== m[2])); else if (M === 'POST') await addMate(ctx, uid, await json()); else return null; return ok(await homeAll());
     }
     if (!m[1] && M === 'POST') return ok({ job: view(await queueJob(ctx, uid, await json())) });
-    if (m[1] && m[2] === 'next' && M === 'POST') return ok(await next(ctx, uid, m[1], await json())); if (m[1] && m[2] === 'answer' && M === 'POST') return ok(await answer(ctx, uid, m[1], await json())); return null;
+    if (m[1] && m[2] === 'next' && M === 'POST') return ok(await next(ctx, uid, m[1], await json())); if (m[1] && m[2] === 'answer' && M === 'POST') { const r = await answer(ctx, uid, m[1], await json()); await wakeUp(ctx, uid); return ok(r); } return null;
   } catch (e) { if (e.status && !e.quota && e.status < 500 || e.status === 501) return { status: e.status, body: { error: e.message } }; ctx.log?.('browse: ' + e.message); const x = explainAIError(e); return { status: x.status, body: { error: x.error } }; }
 }

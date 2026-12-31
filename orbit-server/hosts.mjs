@@ -22,7 +22,7 @@ export async function appPage(sub, path, search, { site, get }) {
   h.set('x-frame-options', 'DENY'); return new Response(dress(await r.text(), sub), { headers: h });
 }
 export function dress(html, sub) {
-  const [name, does, color] = HOSTS[sub]; return html.replace('<html lang="en">', `<html lang="en" data-only="${sub}">`).replace(/<title>[^<]*<\/title>/, `<title>${name} · aicoworkerr</title>\n<meta name="description" content="${does}">\n<link rel="apple-touch-icon" href="/orbit/faces/${sub}.png">${/rel="manifest"/.test(html) ? '' : '\n<link rel="manifest" href="/app.webmanifest">'}`)
+  const [name, does, color] = HOSTS[sub]; return html.replace('<html lang="en">', `<html lang="en" data-only="${sub}" style="--face:url(/orbit/faces/${sub}.svg)">`).replace(/<title>[^<]*<\/title>/, `<title>${name} · aicoworkerr</title>\n<meta name="description" content="${does}">\n<link rel="apple-touch-icon" href="/orbit/faces/${sub}.png">${/rel="manifest"/.test(html) ? '' : '\n<link rel="manifest" href="/app.webmanifest">'}`)
     .replace(/<meta name="theme-color"[^>]*>\s*/g, '').replace('</title>', `</title>\n<meta name="theme-color" content="${color}">`).replace('href="/orbit/manifest.webmanifest"', 'href="/app.webmanifest"').replace(/<link rel="apple-touch-icon" href="\/orbit\/apple-touch-icon\.png">\s*/, '').replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="/orbit/faces/${sub}.svg" type="image/svg+xml">`).replace(/(name="apple-mobile-web-app-title" content=")[^"]*/, `$1${name}`);
 }
 

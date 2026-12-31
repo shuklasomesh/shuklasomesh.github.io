@@ -2054,7 +2054,7 @@ wakeBots();
     const w = await warm.load(); if (w.items && w.server && typeof w.cfg?.api === 'string' && (!useApi() || cfg.api === w.cfg.api)) { cfg = w.cfg; server = w.server; items = w.items; rooms.warm(w); return enter(freshen()); }
   }
   if (!useApi() && !cfg.local) {
-    const here = await probe('', 1500);
+    const here = /(^|\.)aicoworkerr\.si$/.test(location.hostname) ? null : await probe('', 1500); // our own addresses never have a server of their own: do not wait for one
     if (here) { cfg = { ...cfg, api: '' }; server = here; }
     else { try { const c = await (await fetch('/orbit/config.json', { cache: 'no-store' })).json(); if (c.api) cfg = { api: c.api.replace(/\/+$/, ''), ai: true }; } catch { /* no config: this browser only */ } }
   }

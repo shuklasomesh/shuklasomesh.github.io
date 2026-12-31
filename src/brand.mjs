@@ -2,7 +2,7 @@
 import { esc } from './markdown.mjs';
 import { jsonLd } from './templates.mjs';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap';
-const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#14161B"/><rect x="18" y="21" width="9" height="17" rx="4.5" fill="#fff"/><rect x="37" y="21" width="9" height="17" rx="4.5" fill="#fff"/><circle cx="51" cy="12" r="5" fill="#7D9BFF"/></svg>';
+const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#16171D"/><path d="M41.500 17.300A18 18 0 1 0 41.500 46.700" fill="none" stroke="#fff" stroke-width="9.500" stroke-linecap="round"/><circle cx="43" cy="32" r="9.500" fill="#FF7A3D"/><ellipse cx="40.300" cy="31.300" rx="1.700" ry="2.700" fill="#16171D"/><ellipse cx="45.900" cy="31.300" rx="1.700" ry="2.700" fill="#16171D"/></svg>';
 const fmtDate = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function brandPage(cfg, o) {
@@ -32,7 +32,7 @@ ${(o.ld || []).map(jsonLd).join('\n')}
 <main id="main"><div class="wrap">
 ${o.body}
 </div></main>
-<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/discord/">For Discord</a><a href="/coworkers/">All coworkers</a><a href="/agents/">Add your agent</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
+<footer class="foot"><div class="wrap"><span>© ${new Date().getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/design/">Design</a><a href="/discord/">For Discord</a><a href="/coworkers/">All coworkers</a><a href="/agents/">Add your agent</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
 ${o.script ? `<script type="module">${o.script}</script>` : ''}
 </body>
 </html>

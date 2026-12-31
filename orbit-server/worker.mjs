@@ -23,6 +23,7 @@ import { patchRoute } from './patch.mjs';
 import { profileRoute } from './profile-kit.mjs';
 import { marketOpenRoute, marketRoute } from './market.mjs';
 import { browseRoute } from './browse.mjs';
+import { insightRoute } from './insight.mjs';
 import { mateMcp, matesRoute } from './mates.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
@@ -367,6 +368,8 @@ export default {
       if (pk) return send(pk.status, pk.body);
       const mk = await marketRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(mk.status, mk.body);
+      const it = await insightRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (it) return send(it.status, it.body);
       const bw = await browseRoute(agent, { p, M, uid, json: () => readJson(req, 768 * 1024) });
       if (bw) return send(bw.status, bw.body);
       const mr = await matesRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024), origin: here });

@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="/orbit/peek.css">
 <link rel="stylesheet" href="/orbit/browser.css">
 <link rel="stylesheet" href="/orbit/missions.css">
+
+<link rel="stylesheet" href="/orbit/insights.css">
 <link rel="stylesheet" href="/orbit/apps.css">
 </head>
 <body>
@@ -25,9 +27,10 @@
 <p class="pk-swap"><span id="g-ask">New here?</span> <button type="button" id="g-swap">Make an account</button></p>
 </div></form>
 <div class="app" id="desk" hidden>
-<aside class="rail"><a class="brand" href="/orbit/" id="to-app"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18"/><path d="M22.500 26v8M41.500 26v8"/></svg>aicoworkerr</a>
+<aside class="rail"><a class="brand" href="/orbit/" id="to-app"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#16171D"/><path d="M41.500 17.300A18 18 0 1 0 41.500 46.700" fill="none" stroke="#fff" stroke-width="9.500" stroke-linecap="round"/><circle cx="43" cy="32" r="9.500" fill="#FF7A3D"/><ellipse cx="40.300" cy="31.300" rx="1.700" ry="2.700" fill="#16171D"/><ellipse cx="45.900" cy="31.300" rx="1.700" ry="2.700" fill="#16171D"/></svg>aicoworkerr</a>
 <nav id="nav" aria-label="Main">
 <a href="#home" data-go="home"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 8.700 10 3.400l6.500 5.300v6.600a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500z"/><path d="M8 16.500v-4.200h4v4.200"/></svg><span>Home</span><b class="n" id="n-home" hidden></b></a>
+<a href="#insights" data-go="insights"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11.500" r="3.300"/><path d="M10 3v2M3.500 6 5 7.400M16.500 6 15 7.400M2.500 16.800h15"/></svg><span>Insights</span><b class="n" id="n-insights" hidden></b></a>
 <a href="#daily" data-go="daily"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.500 8.500A6.700 6.700 0 0 0 4.300 6.600M3.500 11.500a6.700 6.700 0 0 0 12.200 1.900"/><path d="M4 3.200v3.600h3.600M16 16.800v-3.600h-3.600"/></svg><span>Every day</span><b class="n" id="n-daily" hidden></b></a>
 <a href="#activity" data-go="activity"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.500h3l2.200-6 3.800 11 2.100-5H17"/></svg><span>Activity</span><b class="n" id="n-activity" hidden></b></a>
 <a href="#accounts" data-go="accounts"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5.800" height="5.800" rx="1.800"/><rect x="11.200" y="3" width="5.800" height="5.800" rx="1.800"/><rect x="3" y="11.200" width="5.800" height="5.800" rx="1.800"/><rect x="11.200" y="11.200" width="5.800" height="5.800" rx="1.800"/></svg><span>Accounts</span><b class="n" id="n-accounts" hidden></b></a>
@@ -78,6 +81,7 @@
 <section id="today" class="card" aria-label="Today" hidden></section>
 </div>
 </section>
+<section class="view" data-view="insights" aria-labelledby="t-insights" id="insight" hidden></section>
 <section class="view" data-view="daily" aria-labelledby="t-daily" hidden>
 <h1 id="t-daily">Every day</h1>
 <p class="none" id="ms-none" hidden>Tell me a goal on Home. I work on it every day.</p>
@@ -115,6 +119,7 @@
 </section>
 <section class="view" data-view="settings" aria-labelledby="t-settings" hidden>
 <h1 id="t-settings">Settings</h1>
+<div class="block only-ph"><div class="row"><button type="button" id="to-mem">What I remember</button></div></div>
 <div class="block"><fieldset class="pick" id="may"><legend>Posting and sending</legend>
 <label><input type="radio" name="may" value="yes"><span><b>By itself</b>Payments still come to you.</span></label>
 <label><input type="radio" name="may" value="no"><span><b>Ask me first</b></span></label></fieldset>

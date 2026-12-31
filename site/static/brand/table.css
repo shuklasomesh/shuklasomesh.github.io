@@ -1,0 +1,12 @@
+/* The table. One belief holds the whole product: a coworker is known by what lies on your table in the morning.
+   One thing: the sheet. One colour rule: a sheet has the colour of the hands it is in, and white is yours.
+   Four movements, no others: put down, pick up, pass on, stamp. */
+:root { --yours: #fff; --you: #16171D; --land: cubic-bezier(.2, 1.35, .35, 1); --lift: cubic-bezier(.5, 0, .75, 0); --slide: cubic-bezier(.5, 0, .2, 1); }
+.sheet-t { --c: #8A8D99; --d: #16171D; position: relative; border-radius: 22px; padding: 20px 22px; color: #16171D; background: var(--yours); box-shadow: 0 0 0 1px #16171d1f, 0 18px 34px -24px #16171d80; transition: background-color .45s var(--slide), box-shadow .3s; }
+.sheet-t.held { background: color-mix(in srgb, var(--c) 42%, #fff); box-shadow: 0 26px 44px -26px var(--d); }
+@media (prefers-reduced-motion: no-preference) {
+  .m-put { animation: m-put .6s var(--land) both; } @keyframes m-put { from { transform: translateY(-46px) rotate(-5deg) scale(1.06); } 62% { transform: translateY(3px) rotate(.6deg) scale(.992); } }
+  .m-pick { animation: m-pick .45s var(--land) both; } @keyframes m-pick { to { transform: translateY(-14px) rotate(-2.5deg) scale(1.03); } }
+  .m-pass { animation: m-pass .85s var(--slide) both; } @keyframes m-pass { 45% { transform: translateX(38%) rotate(5deg); } 46% { transform: translateX(-38%) rotate(-5deg); } }
+  .m-stamp { animation: m-stamp .42s cubic-bezier(.3, 1.5, .5, 1) both; } @keyframes m-stamp { from { transform: scale(2.6) rotate(16deg); opacity: 0; } }
+}

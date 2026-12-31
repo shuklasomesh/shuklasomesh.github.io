@@ -18,8 +18,8 @@
 <link rel="stylesheet" href="/orbit/bots.css">
 <style>
 /* Orbit's room; the page itself (.paper) never changes with the theme */
-:root { --bg: #F3F2EF; --surface: #FFFFFF; --surface-2: #F7F6F3; --ink: #15171C; --ink-2: #3D414B; --muted: #636875; --line: #E5E2DC; --line-strong: #CFCBC2; --accent: #2F5BEA; --accent-soft: rgba(47, 91, 234, .1); --good: #11804F; --warn: #A45306; --bad: #B42318; --on: #fff; --ease: cubic-bezier(.2, .8, .2, 1); --serif: "Geist","Noto Sans Devanagari",system-ui,sans-serif; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0F1115; --surface: #171A21; --surface-2: #1C2028; --ink: #E9EBF1; --ink-2: #BAC0CC; --muted: #969CAB; --line: #262A34; --line-strong: #3C4250; --accent: #7D9BFF; --accent-soft: rgba(125, 155, 255, .15); --good: #3FD08E; --warn: #F0B54A; --bad: #FF7A66; --on: #0F1115; } }
+:root { --bg: #F3F2EF; --surface: #FFFFFF; --surface-2: #F7F6F3; --ink: #15171C; --ink-2: #3D414B; --muted: #636875; --line: #E5E2DC; --line-strong: #CFCBC2; --accent: #16171D; --accent-soft: rgba(22, 23, 29, .1); --good: #11804F; --warn: #A45306; --bad: #B42318; --on: #fff; --ease: cubic-bezier(.2, .8, .2, 1); --serif: "Geist","Noto Sans Devanagari",system-ui,sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0F1115; --surface: #171A21; --surface-2: #1C2028; --ink: #E9EBF1; --ink-2: #BAC0CC; --muted: #969CAB; --line: #262A34; --line-strong: #3C4250; --accent: #F4F4F6; --accent-soft: rgba(255, 216, 77, .15); --good: #3FD08E; --warn: #F0B54A; --bad: #FF7A66; --on: #0F1115; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Geist","Noto Sans Devanagari",system-ui,sans-serif; }
@@ -69,8 +69,8 @@ h2 { font: 600 1.43rem/1.15 var(--serif); margin: 0 0 8px; } .side p { margin: 0
 .paper .r-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; }
 .paper .r-row b:last-child { white-space: nowrap; }
 .paper [contenteditable="true"] { outline: none; border-radius: 2px; transition: background .2s; }
-.paper [contenteditable="true"]:hover { background: rgba(47, 91, 234, .08); }
-.paper [contenteditable="true"]:focus { background: rgba(47, 91, 234, .14); }
+.paper [contenteditable="true"]:hover { background: rgba(22, 23, 29, .08); }
+.paper [contenteditable="true"]:focus { background: rgba(22, 23, 29, .14); }
 .paper .changed { background: rgba(21, 128, 61, .1); box-shadow: inset 2px 0 0 #15803D; }
 @media screen { .paper.blank::after { content: "Your page fills in here."; position: absolute; inset: 40% 0 auto; text-align: center; color: #767676; font-size: 13pt; } }
 .overflow-line { position: absolute; left: 0; right: 0; top: calc(297mm - .42in); border-top: 2px dashed #DC2626; pointer-events: none; }

@@ -1380,6 +1380,7 @@ function openTriage() {
 function takeIntent() {
   const p = new URLSearchParams(location.search); const o = {};
   const h = new URLSearchParams(location.hash.slice(1)); if (h.get('connect')) { o.connect = Object.fromEntries(h); history.replaceState(null, '', location.pathname + location.search); } // back from "Allow": the one-time answer leaves the address at once
+  if (h.get('job')) { o.job = h.get('job').slice(0, 2000); history.replaceState(null, '', location.pathname + location.search); } // written on the first page
   for (const k of ['do', 'item', 'blog', 'hands']) if (p.get(k)) o[k] = p.get(k);
   if (p.get('open')) o.item = p.get('open'); // from the "Ready" notification
   if (Object.keys(o).length) sessionStorage.setItem('desk.intent', JSON.stringify(o));
@@ -1395,6 +1396,7 @@ function runIntent() {
   if (o.item) { const i = byId(o.item); if (i) setTimeout(() => { jump(i.id); if (o.blog && i.blog) openBlog(i); }, 350); }
   if (o.do === 'note' || o.do === 'voice') { if (isPhone()) openCapture(); else $('#cap-text').focus(); if (o.do === 'voice') toast('Tap the mic, or hold + to talk.'); }
   if (o.do === 'ask') openAsk();
+  if (o.job) setTimeout(() => { openCapture(); const t = $('#cap-text'); t.value = o.job; t.dispatchEvent(new Event('input', { bubbles: true })); }, 350);
 }
 
 /* ================= radar: open the thread, write your reply, blog only if you want ================= */
@@ -1862,7 +1864,7 @@ async function openMyPage() {
           await loadRazorpay();
           const res = await new Promise((resolve, reject) => {
             const rz = new window.Razorpay({ key: o.key_id, order_id: o.order_id, amount: o.amount, currency: o.currency, name: o.name, description: o.description, prefill: { email: o.email },
-              theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2F5BEA' },
+              theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#16171D' },
               handler: resolve, modal: { ondismiss: () => reject(new Error('Payment closed. Nothing was charged.')) } });
             rz.on('payment.failed', (e) => reject(new Error(e?.error?.description || 'The payment did not go through.')));
             rz.open();

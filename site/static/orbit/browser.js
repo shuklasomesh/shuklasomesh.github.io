@@ -4,6 +4,7 @@ import { SIGNS } from './signs.js';
 import { SPOTS, spotsIn } from './places.js';
 import { peek as atDoor } from './peek.js';
 import { makeMissions } from './missions.js';
+import { makeInsights } from './insights.js';
 // Inside the aicoworkerr browser it also does the work: look at the page, ask the server for the next move, make it, look again.
 const $ = (s) => document.querySelector(s), wv = window.chrome?.webview, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== '')); return e; };
@@ -17,9 +18,14 @@ const words = (e) => (e.message === 'Failed to fetch' ? 'No connection. Try agai
 const busy = async (b, out, f) => { b.disabled = true; out.textContent = ''; try { await f(); } catch (e) { out.textContent = words(e); } finally { b.disabled = false; } };
 const when = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-/* ---------- the six pages: a list at the side, on a phone at the bottom ---------- */
+const morning = makeInsights($('#insight'), { api, onJob: () => { if (home) load().catch(() => {}); nudge(); } });
+/* a job written on the first page comes along in the address, through the sign-in, into the box */
+{ const j = new URLSearchParams(location.hash.slice(1)).get('job'); if (j) { sessionStorage.setItem('bw.job', j.slice(0, 2000)); history.replaceState(null, '', location.pathname); } }
+function handIn() { const j = sessionStorage.getItem('bw.job'); if (!j) return; sessionStorage.removeItem('bw.job'); const t = $('#task'); t.value = j; t.oninput(); t.focus(); }
+
+/* ---------- the pages: a list at the side, on a phone at the bottom ---------- */
 const VIEWS = [...document.querySelectorAll('.view')].map((v) => v.dataset.view); let view = '';
-function go(to, push = true) { if (!VIEWS.includes(to)) to = 'home'; if (to === view) return; view = to; for (const v of document.querySelectorAll('.view')) v.hidden = v.dataset.view !== to; for (const a of document.querySelectorAll('[data-go]')) { if (a.dataset.go === to) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } document.body.dataset.view = to; if (push && location.hash.slice(1) !== to) history.pushState(null, '', '#' + to); document.querySelector('.sheet').scrollTop = 0; scrollTo(0, 0); }
+function go(to, push = true) { if (!VIEWS.includes(to)) to = 'home'; if (to === view) return; view = to; for (const v of document.querySelectorAll('.view')) v.hidden = v.dataset.view !== to; for (const a of document.querySelectorAll('[data-go]')) { if (a.dataset.go === to) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } document.body.dataset.view = to; if (to === 'insights') morning.show(); if (push && location.hash.slice(1) !== to) history.pushState(null, '', '#' + to); document.querySelector('.sheet').scrollTop = 0; scrollTo(0, 0); }
 $('#nav').onclick = (e) => { const a = e.target.closest('[data-go]'); if (a && !e.ctrlKey && !e.metaKey) { e.preventDefault(); go(a.dataset.go); } }; addEventListener('popstate', () => go(location.hash.slice(1), false));
 for (const b of document.querySelectorAll('[data-say]')) b.onclick = () => { const t = $('#task'); t.value = b.dataset.say; t.oninput(); t.focus(); t.setSelectionRange(t.value.length, t.value.length); };
 const badge = (k, n) => { const b = $('#n-' + k); b.hidden = !n; b.textContent = n; };
@@ -118,6 +124,7 @@ $('#s-done').onclick = (e) => busy(e.currentTarget, $('#s-err'), async () => {
   if ($('#keep-show').hidden) { if (shown.filter((x) => x.act !== 'open').length < 1) throw new Error('Do the job in the tab first.'); await hand('watch', { on: false }); $('#keep-show').hidden = false; $('#s-done').textContent = 'Keep it'; $('#s-does').focus(); return; }
   const does = $('#s-does').value.trim(); if (does.length < 8) throw new Error('Say in a few words what this job is.'); const site = shown.find((x) => x.site)?.site; home = await api('/api/browse/crew', { name: does.slice(0, 40), does, every: $('#s-every').value, steps: shown, ...(site ? { url: `https://${site}/` } : {}) }); $('#keep-show').reset(); await endShow(); draw(); go('daily');
 });
+$('#to-mem').onclick = () => go('memory');
 const setRules = async (b) => { home = await api('/api/browse/rules', b, 'PUT'); draw(); fillRules(); nudge(); };
 $('#first').onchange = (e) => busy($('#send'), $('#give-err'), () => setRules({ free: e.target.value === 'yes' }));
 $('#give').onsubmit = (e) => { e.preventDefault(); const t = $('#task').value.trim(); if (home?.rules.free === null) { $('#give-err').textContent = 'Choose first: by itself, or ask you.'; $('#first input').focus(); return; } busy($('#send'), $('#give-err'), async () => { const to = places(), r = await api('/api/browse/say', { task: t, places: to }); home = r; picked.clear(); $('#task').value = ''; spotSig = ''; grow(); nudge(); await load(); const see = { mission: 'daily', routine: 'daily', lesson: 'memory' }[r.did]; if (see) go(see); else if (r.did === 'many') $('#many').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); };
@@ -185,6 +192,6 @@ async function open() {
   document.documentElement.classList.toggle('wv', !!wv);
   if (!token()) return gate(); $('#desk').hidden = false; $('#give-err').textContent = ''; try { await load(); fillRules(); drawMates(await api('/api/mates')); } catch (e) { $('#give-err').textContent = words(e); if (e.status === 401) return; }
   if (wv) { $('#auto-l').hidden = false; hand('keep').then((r) => { if (r?.ok && 'on' in r) { $('#pw-l').hidden = false; $('#pw').checked = r.on; } }); hand('start').then((r) => ($('#auto').checked = !!r?.on)); loop(); } else (async () => { while (token()) { await nap(document.hidden ? 30_000 : home?.jobs.some((j) => ['queued', 'running'].includes(j.state)) ? 3000 : 12_000); if (!document.hidden) await load().catch(() => {}); } })();
-  if (location.hash === '#agents') { go('settings', false); $('#agents').scrollIntoView(); } else go(location.hash.slice(1), false);
+  if (location.hash === '#agents') { go('settings', false); $('#agents').scrollIntoView(); } else go(location.hash.slice(1), false); handIn();
 }
 open();

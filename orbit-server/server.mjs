@@ -41,6 +41,7 @@ import { patchRoute } from './patch.mjs';
 import { profileRoute } from './profile-kit.mjs';
 import { marketOpenRoute, marketRoute } from './market.mjs';
 import { browseRoute } from './browse.mjs';
+import { insightRoute } from './insight.mjs';
 import { mateMcp, matesRoute } from './mates.mjs';
 import { siteOpenRoute, siteRoute } from './site.mjs';
 import { mcpRoute } from './mcp.mjs';
@@ -304,6 +305,8 @@ export function createOrbit(opts = {}) {
       if (pk) return send(res, pk.status, pk.body);
       const mk = await marketRoute(own, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(res, mk.status, mk.body);
+      const it = await insightRoute(own, { p, M, uid, json: () => readJson(req, 16 * 1024) });
+      if (it) return send(res, it.status, it.body);
       const bw = await browseRoute(own, { p, M, uid, json: () => readJson(req, 768 * 1024) });
       if (bw) return send(res, bw.status, bw.body);
       const mr = await matesRoute(own, { p, M, uid, json: () => readJson(req, 32 * 1024), origin: here });

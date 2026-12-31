@@ -6,6 +6,7 @@
 import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
 import { isConnected } from './connect.mjs';
 import { answer, heard, LIMIT, long } from './social.mjs';
+import { cleanPlaces, PLACES, placesOf, walkTask } from './walk.mjs';
 import { fromBluesky, fromHN, groundedList, normUrl } from './radar.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -15,15 +16,15 @@ const HOUR = 3600e3, DAY = 864e5; const rid = () => crypto.randomUUID().replace(
 export const MAX_DAY = 15, MAX_AUTO = 20, GAP = 4 * 60e3; // comments a day, answers by itself a day, and the pause between two
 export const DIRECT = ['bluesky']; // the only place where commenting on other people's posts has an official door
 const HEARS = ['bluesky', 'threads', 'instagram'];
-const NAMES = { bluesky: 'Bluesky', threads: 'Threads', instagram: 'Instagram', linkedin: 'LinkedIn', hn: 'Hacker News' };
+const NAMES = { bluesky: 'Bluesky', threads: 'Threads', instagram: 'Instagram', linkedin: 'LinkedIn', hn: 'Hacker News', ...Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, p.name])) };
 
 /* ---------------- what the person told it ---------------- */
-const DEFAULTS = { topics: [], about: '', product: null, auto_reply: false, go: false };
+const DEFAULTS = { topics: [], about: '', product: null, auto_reply: false, go: false, places: null };
 export async function settingsOf(ctx, uid) { const s = { ...DEFAULTS, ...(await ctx.repo.getSetting(uid, 'mingle', {})) }; if (!s.about) { const r = await ctx.repo.getSetting(uid, 'radar_profile', null); s.about = r?.offering || ''; } return s; }
 export function cleanSettings(b = {}, was = DEFAULTS) {
   const s = { ...was }; if ('topics' in b) s.topics = [...new Set([].concat(b.topics || []).map((x) => line(x, 60)).filter(Boolean))].slice(0, 6); if ('about' in b) s.about = line(b.about, 400);
   if ('product' in b) { const p = b.product || {}; const name = line(p.name, 60); s.product = name ? { name, what: line(p.what, 300), url: /^https:\/\/[^\s"'<>]+$/.test(p.url || '') ? p.url.slice(0, 200) : '', mine: line(p.mine, 80) || `I work on ${name}` } : null; }
-  if ('go' in b) s.go = b.go === true; if ('auto_reply' in b) { s.auto_reply = b.auto_reply === true; if (s.auto_reply && !was.auto_reply) s.auto_since = new Date().toISOString(); } return s;
+  if ('places' in b) s.places = cleanPlaces(b.places); if ('go' in b) s.go = b.go === true; if ('auto_reply' in b) { s.auto_reply = b.auto_reply === true; if (s.auto_reply && !was.auto_reply) s.auto_since = new Date().toISOString(); } return s;
 }
 
 /* ---------------- one record per comment, so two things at once never overwrite each other ---------------- */
@@ -71,6 +72,19 @@ async function followJobs(ctx, uid, now) {
     const j = await repo.getSetting(uid, 'bw:' + x.job, null), log = (await repo.getSetting(uid, 'bw_log', [])).find((l) => l.job === x.job && l.seen && l.seen !== 'failed');
     if (log) await put(repo, uid, { ...x, state: 'posted', link: log.after || x.url, seen: log.seen, done_at: log.at }); else if (!j || ['done', 'stuck', 'stopped'].includes(j.state)) await put(repo, uid, { ...x, state: 'missed', problem: line(j?.why || 'The job is gone.', 200), done_at: now.toISOString() });
   }
+}
+/* the browser goes and looks for itself, one place after the other. What went out there is written into the same book */
+const openOf = async (repo, uid) => (await repo.getSetting(uid, 'bw_cloud', {})).open || [];
+export async function walkNow(ctx, uid, now = new Date(), was = {}) {
+  const { repo } = ctx, s = await settingsOf(ctx, uid), all_ = placesOf(s, await openOf(repo, uid)); if (!all_.length || !s.topics.length) return null;
+  const day = now.toISOString().slice(0, 10), n = Math.floor(+now / DAY), done = was.day === day ? was.done : [], jobs = (await repo.settingsLike(uid, 'bw:')).map((x) => x.value).filter((j) => j.walk && !['done', 'stuck', 'stopped'].includes(j.state));
+  if (jobs.some((j) => ['queued', 'running'].includes(j.state))) return null; const at = all_.map((_, i) => all_[(i + n) % all_.length]).find((p) => !done.includes(p) && !jobs.some((j) => j.walk === p)); if (!at) return null; // one that waits for a sign-in is not started twice
+  const topic = s.topics[(n + Object.keys(PLACES).indexOf(at)) % s.topics.length], { queueJob } = await import('./browse.mjs'); await queueJob(ctx, uid, { name: 'Mingle on ' + PLACES[at].name, by: 'mingle', walk: at, url: PLACES[at].find(topic), task: walkTask(at, topic, s, VOICE) });
+  return { day, done: [...done, at], at: now.toISOString(), place: PLACES[at].name };
+}
+async function noteWalks(ctx, uid, now) {
+  const { repo } = ctx, log = (await repo.getSetting(uid, 'bw_log', [])).filter((x) => x.walk && x.kind === 'comment' && x.seen && x.seen !== 'failed' && now - Date.parse(x.at) < 2 * DAY); if (!log.length) return; const had = new Set((await all(repo, uid)).map((x) => x.log).filter(Boolean)), p = (await settingsOf(ctx, uid)).product;
+  for (const x of log) if (!had.has(x.id)) await put(repo, uid, { id: rid(), log: x.id, job: x.job, place: x.walk, url: x.url, by: '', post: line(x.title, 200), kind: p && x.words.toLowerCase().includes(p.name.toLowerCase()) ? 'product' : 'help', draft: x.words, why: '', state: 'posted', auto: x.who === 'alone', link: x.after || x.url, seen: x.seen, at: x.at, done_at: x.at });
 }
 /* what came of it: likes and answers under our own comments, counted by Bluesky itself */
 async function measure(ctx, uid, now) {
@@ -177,7 +191,9 @@ export async function mingleTick(ctx, uid, { now, day, hm, on }, notify) {
     const x = line_[0]; await keep({ sent_at: now.toISOString() }); const st_ = await settingsOf(ctx, uid); if (x.auto && !(x.kind === 'answer' ? st_.auto_reply : st_.go)) { await put(repo, uid, { ...x, state: 'waiting', auto: undefined }); return 'mingle:held'; } // the switch was turned off meanwhile
     try { if (x.web) await byBrowser(ctx, uid, x, now); else await send(ctx, uid, x, now); return 'mingle:sent'; } catch (e) { ctx.log?.('mingle: ' + e.message); return 'mingle:held'; }
   }
-  await followJobs(ctx, uid, now); if (now - Date.parse(st.score_at || 0) >= 6 * HOUR) { await keep({ score_at: now.toISOString() }); await measure(ctx, uid, now).catch((e) => ctx.log?.('mingle, score: ' + e.message)); }
+  await followJobs(ctx, uid, now); await noteWalks(ctx, uid, now);
+  if (on && hasAI(ctx.cfg) && hm >= '09:00' && hm <= '21:30' && now - Date.parse(st.walk?.at || 0) >= 40 * 60e3) { const w = await walkNow(ctx, uid, now, st.walk).catch((e) => { ctx.log?.('mingle, walk: ' + e.message); return null; }); if (w) { await keep({ walk: w }); return 'mingle:walk=' + w.place; } }
+  if (now - Date.parse(st.score_at || 0) >= 6 * HOUR) { await keep({ score_at: now.toISOString() }); await measure(ctx, uid, now).catch((e) => ctx.log?.('mingle, score: ' + e.message)); }
   if (now - Date.parse(st.heard_at || 0) >= 30 * 60e3) {
     const any = (await Promise.all(HEARS.map((p) => isConnected(repo, uid, p)))).some(Boolean); if (any) { await keep({ heard_at: now.toISOString() }); const r = await listen(ctx, uid, now); if (r.waiting) await notify(ctx, uid, { title: `${r.waiting} ${r.waiting === 1 ? 'person' : 'people'} commented on your post`, body: 'The answers are written. Read them and say yes.', url: '/orbit/#mingle', tag: 'mingle' }); if (r.waiting || r.auto) return `mingle:answers=${r.waiting + r.auto}`; }
   }
@@ -188,14 +204,15 @@ export async function mingleTick(ctx, uid, { now, day, hm, on }, notify) {
   return '';
 }
 
+const spots = async (repo, uid, s) => { const open = await openOf(repo, uid), on = placesOf(s, open); return Object.entries(PLACES).map(([id, p]) => ({ id, name: p.name, on: on.includes(id), open: open.includes(p.proof || p.site) })); };
 export async function mingleRoute(ctx, { p, M, uid, json }) {
   if (!p.startsWith('/api/mingle')) return null; const { repo } = ctx; const ok = (body) => ({ status: 200, body });
   const limited = async () => { if (ctx.aiLimited && (await ctx.aiLimited(uid))) throw fail(429, 'AI limit reached for this hour'); };
   try {
-    if (p === '/api/mingle' && M === 'GET') { const [items, settings, last, h, ...on] = await Promise.all([all(repo, uid), settingsOf(ctx, uid), repo.getSetting(uid, 'mingle_last', null), repo.getSetting(uid, 'mingle_heard', null), ...HEARS.map((x) => isConnected(repo, uid, x))]); return ok({ items: items.slice(0, 60).map(({ ref, ...x }) => ({ ...x, direct: mayPost({ ...x, ref }) })), settings, score: score(items), last, heard: h, on: HEARS.filter((_, n) => on[n]), limits: LIMIT }); }
-    if (p === '/api/mingle' && M === 'PUT') { const s = cleanSettings(await json(), await settingsOf(ctx, uid)); await repo.setSetting(uid, 'mingle', s); return ok({ settings: s }); }
+    if (p === '/api/mingle' && M === 'GET') { const [items, settings, last, h, ...on] = await Promise.all([all(repo, uid), settingsOf(ctx, uid), repo.getSetting(uid, 'mingle_last', null), repo.getSetting(uid, 'mingle_heard', null), ...HEARS.map((x) => isConnected(repo, uid, x))]); return ok({ items: items.slice(0, 60).map(({ ref, ...x }) => ({ ...x, direct: mayPost({ ...x, ref }) })), settings, score: score(items), last, heard: h, on: HEARS.filter((_, n) => on[n]), limits: LIMIT, places: await spots(repo, uid, settings) }); }
+    if (p === '/api/mingle' && M === 'PUT') { const s = cleanSettings(await json(), await settingsOf(ctx, uid)); await repo.setSetting(uid, 'mingle', s); return ok({ settings: s, places: await spots(repo, uid, s) }); }
     if (p === '/api/mingle/product' && M === 'POST') { await limited(); return ok({ settings: await forProduct(ctx, uid, (await json()).url) }); }
-    if (p === '/api/mingle/find' && M === 'POST') { await limited(); return ok(await find(ctx, uid)); } if (p === '/api/mingle/three' && M === 'POST') { await limited(); return ok(await three(ctx, uid, (await json()).text)); }
+    if (p === '/api/mingle/find' && M === 'POST') { await limited(); const st = await repo.getSetting(uid, 'mingle_state', {}), w = await walkNow(ctx, uid, new Date(), st.walk).catch(() => null); if (w) await repo.setSetting(uid, 'mingle_state', { ...st, walk: w }); try { return ok({ ...(await find(ctx, uid)), walk: w?.place }); } catch (e) { if (w) return ok({ made: 0, read: 0, errors: [], walk: w.place }); throw e; } } if (p === '/api/mingle/three' && M === 'POST') { await limited(); return ok(await three(ctx, uid, (await json()).text)); }
     if (p === '/api/mingle/all' && M === 'POST') { let n = 0; for (const x of [].concat((await json()).items || []).slice(0, MAX_DAY)) { try { await act(ctx, uid, String(x.id), { act: 'queue', text: x.text }); n++; } catch { /* the rest still go */ } } return ok({ queued: n }); }
     const m = /^\/api\/mingle\/([0-9a-f]{14})$/.exec(p); if (m && M === 'POST') { const { ref, ...x } = await act(ctx, uid, m[1], await json()); return ok({ item: { ...x, direct: mayPost({ ...x, ref }) } }); } return null;
   } catch (e) { if (e.status && !e.quota && (e.status < 500 || e.status === 501 || e.status === 502)) return { status: e.status, body: { error: e.message } }; const x = explainAIError(e); return { status: x.status, body: { error: x.error } }; }

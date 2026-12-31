@@ -1,0 +1,36 @@
+// Mingle's walk: one place at a time, only answers, and the promises hold in code whatever the AI writes.
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { next, queueJob, take } from '../browse.mjs'; import { walkNow, mingleTick, cleanSettings } from '../mingle.mjs'; import { PLACES, placesOf, walkTask } from '../walk.mjs';
+const T = new Date('2026-12-31T06:00:00Z');
+function world(moves = [], mingle = {}) {
+  const s = new Map(), repo = { getSetting: async (u, x, d) => structuredClone(s.get(x) ?? d), setSetting: async (u, x, v) => { s.set(x, structuredClone(v)); }, delSetting: async (u, x) => { s.delete(x); }, settingsLike: async (u, p) => [...s].filter(([x]) => x.startsWith(p)).map(([key, value]) => ({ key, value: structuredClone(value) })), limited: async () => false };
+  s.set('mingle', { topics: ['too many mails', 'finding customers'], about: 'builds small apps', product: { name: 'Zed', what: 'Sorts mail.', mine: 'I work on Zed' }, go: true, places: ['reddit', 'x'], ...mingle }); s.set('bw_rules', { on: true, free: true, cap: 10, never: [] });
+  return { s, repo, cfg: { geminiKey: 'k' }, profileFor: async () => 'Asha', notify: async () => {}, browseThink: async () => ({ say: 'Going on', ref: 0, text: '', goes_out: false, ...moves.shift() }) };
+}
+const url = 'https://www.reddit.com/r/smallbiz/comments/abc/mail/', page = (words, u = url, button = 'Comment', text = '') => ({ url: u, title: 'Drowning in mail', text, els: [{ ref: 1, role: 'textbox', name: 'Add a comment', value: words }, { ref: 2, role: 'button', name: button }] });
+const click = { act: 'click', ref: 2, goes_out: true };
+async function start(ctx) { const j = await queueJob(ctx, 1, { name: 'Mingle', by: 'mingle', walk: 'reddit', url: PLACES.reddit.find('mail'), task: 'Find people and answer them' }); await take(ctx, 1, 'pc', T); return j.id; }
+const press = async (ctx, id, words, u, button) => next(ctx, 1, id, { page: page(words, u, button) }, T), note = (r) => r.job.steps.at(-1).note || '';
+test('the places: chosen, or wherever the person is signed in; every search address opens and the job fits', () => {
+  assert.deepEqual(placesOf({ places: null }, ['google.com', 'linkedin.com', 'github.com']), ['linkedin', 'youtube']); assert.deepEqual(placesOf({ places: [] }, ['x.com']), []); assert.deepEqual(cleanSettings({ places: ['x', 'x', 'constructor', 'hn'] }).places, ['x']);
+  for (const p of Object.keys(PLACES)) { assert.equal(new URL(PLACES[p].find('क & b')).protocol, 'https:'); assert.ok(walkTask(p, 'a'.repeat(60), { about: 'b'.repeat(400), product: { name: 'n'.repeat(60), what: 'w'.repeat(300), mine: 'm'.repeat(80) } }, 'v'.repeat(560)).length <= 2000, p); }
+});
+test('an answer goes out alone after the one yes, and asks before it', async () => {
+  const a = world([click]); let r = await press(a, await start(a), 'We hit this too. What did you do with the invoices?'); assert.equal(r.move.act, 'click'); assert.equal(a.s.get('bw_log')[0].walk, 'reddit');
+  const b = world([click], { go: false }); r = await press(b, await start(b), 'We hit this too. What did you do with the invoices?'); assert.equal(r.job.state, 'asks'); assert.equal(b.s.get('bw_log'), undefined);
+});
+test('what does not belong is not pressed', async () => {
+  for (const [words, button, why] of [['', 'Follow', /only answers/], ['Hello', 'Send', /only answers/], ['Great post!', 'Comment', /only praise/], ['Look at https://zed.example for this', 'Comment', /link/], ['Zed sorts exactly this kind of mail for you', 'Comment', /I work on Zed/]]) { const c = world([click]), r = await press(c, await start(c), words, url, button); assert.equal(r.move.act, 'wait', words + button); assert.match(note(r), why); assert.equal(c.s.get('bw_log'), undefined); }
+  const c = world([click]), r = await press(c, await start(c), 'Zed sorts exactly this kind of mail (I work on Zed)'); assert.equal(r.move.act, 'click');
+});
+test('Enter under a post is an answer; one under each post; three and it is finished', async () => {
+  const c = world([{ act: 'press', ref: 1, text: 'Enter' }, click, click, click]), id = await start(c); const go = (n, u) => press(c, id, `A real answer number ${n} about the invoices`, u);
+  assert.equal((await go(1)).move.act, 'press'); assert.match(note(await go(2)), /answer already/); assert.equal((await go(3, url.replace('abc', 'abd'))).move.act, 'click'); assert.equal((await go(4, url.replace('abc', 'abe'))).move.act, 'click');
+  const r = await next(c, 1, id, { page: page('') }, T); assert.equal(r.job.state, 'done'); assert.equal(c.s.get('bw_log').length, 3);
+});
+test('one place after the other, one at a time, and what went out is in the book once', async () => {
+  const c = world(); const w = await walkNow(c, 1, T); assert.ok(['Reddit', 'X'].includes(w.place)); assert.equal(await walkNow(c, 1, T, w), null); const j = [...c.s].find(([k]) => k.startsWith('bw:')); assert.match(j[1].url, /search/); assert.ok(j[1].walk);
+  c.s.set(j[0], { ...j[1], state: 'signin' }); const w2 = await walkNow(c, 1, T, w); assert.notEqual(w2.place, w.place); const k = [...c.s].filter(([x]) => x.startsWith('bw:')).at(-1); c.s.set(k[0], { ...k[1], state: 'done' }); assert.equal(await walkNow(c, 1, T, w2), null);
+  c.s.set('bw_log', [{ id: 'l1', at: T.toISOString(), site: 'reddit.com', url, kind: 'comment', words: 'An answer', who: 'alone', job: 'j', walk: 'reddit', title: 'Drowning in mail', seen: 'seen', after: url }]); c.s.set('mingle_state', { score_at: T.toISOString(), walk: w2, day: 'd' });
+  for (let i = 0; i < 2; i++) await mingleTick(c, 1, { now: T, day: 'd', hm: '11:30', on: true }, async () => {}); const book = [...c.s].filter(([x]) => x.startsWith('mg:')); assert.equal(book.length, 1); assert.equal(book[0][1].state, 'posted'); assert.equal(book[0][1].place, 'reddit');
+  const n = world([], { places: null }); assert.equal(await walkNow(n, 1, T), null);
+});

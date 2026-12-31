@@ -1,6 +1,6 @@
 // Mingle's room: people who commented under your posts, conversations worth joining, and "write me a comment for this".
 // It goes out by itself once the person said yes to that (yes.mjs); until then with a press.
-const PLACE = { bluesky: 'Bluesky', threads: 'Threads', instagram: 'Instagram', linkedin: 'LinkedIn', hn: 'Hacker News' };
+const PLACE = { bluesky: 'Bluesky', threads: 'Threads', instagram: 'Instagram', linkedin: 'LinkedIn', hn: 'Hacker News', x: 'X', reddit: 'Reddit', facebook: 'Facebook', youtube: 'YouTube', quora: 'Quora' };
 const KIND = { help: 'Helps', question: 'Asks', thought: 'Adds a point', product: 'Names your product' };
 
 export function makeMingle(k) {
@@ -33,6 +33,7 @@ export function makeMingle(k) {
       <div class="row"><button class="btn accent">${s.topics.length ? 'Save' : 'Save and find conversations'}</button>${s.topics.length ? '<button class="btn line" type="button" id="mg-fx">Close</button>' : ''}</div></form>`;
   }
   const nums = () => { const s = d.score || {}; return `<ul class="nums"><li><b>${s.week || 0}</b><span>comments this week</span></li><li><b>${s.replies || 0}</b><span>people answered</span></li><li><b>${s.likes || 0}</b><span>likes</span></li></ul>`; };
+  const spots = () => (d.places ? `<fieldset class="mg-pl"><legend>Where should I join in?</legend>${d.places.map((p) => `<label><input type="checkbox" data-spot="${p.id}" ${p.on ? 'checked' : ''}><span>${esc(p.name)}${p.open ? '<i title="Signed in"><em class="sr">, signed in</em></i>' : ''}</span></label>`).join('')}</fieldset>` : '');
   const prod = () => `<form class="mg-one" id="mg-prod"><label for="mg-pl">What should people see?</label><input id="mg-pl" inputmode="url" autocapitalize="off" required maxlength="300" placeholder="yourproduct.com"><button class="btn accent">Get it seen</button></form>`;
   function view() {
     const head = (extra = '') => `<header class="room rm-mingle">${face}<div class="rm-t"><h2>Conversations</h2><p>Gets your product seen.</p></div>${extra}</header>`;
@@ -42,11 +43,11 @@ export function makeMingle(k) {
     const answers = by((x) => x.state === 'waiting' && x.kind === 'answer'), join = by((x) => x.state === 'waiting' && x.kind !== 'answer'), read = by((x) => x.state === 'read'), queue = by((x) => ['queued', 'sending', 'web'].includes(x.state)), done = by((x) => ['posted', 'copied'].includes(x.state)); const direct = join.filter((x) => x.direct);
     const empty = !d.last ? 'Press Find now for the first round.' : `Nothing new worth your time. It read ${plural(d.last.read, 'post')} ${ago(d.last.at)} and looks again every morning.`;
     return `${head(`<div class="rm-a"><button class="btn small accent" id="mg-find" ${busy ? 'disabled' : ''}>${busy ? '<span class="thinking">Reading posts</span>' : 'Find now'}</button><button class="btn small line" id="mg-set" aria-expanded="${form}">What it talks about</button></div>`)}
-      ${form ? settings() : ''}${d.settings.product ? nums() : prod()}
+      ${form ? settings() : ''}${d.settings.product ? nums() : prod()}${spots()}
       ${d.on.length ? '' : `<section class="mg-c"><p><b>Connect an account to post from here.</b> Bluesky takes one press. Until then you copy and paste.</p><button class="btn small do" id="mg-ac">Connect</button></section>`}
       ${answers.length ? `<section class="mg-s"><h3>${plural(answers.length, 'person', 'people')} commented under your posts</h3><ul>${answers.map(card).join('')}</ul></section>` : ''}
       <section class="mg-s"><div class="mg-h"><h3>${d.settings.go ? 'Finding the next one' : 'Worth joining'}</h3>${direct.length > 1 ? `<button class="btn small line" id="mg-all">Yes to all ${direct.length} on Bluesky</button>` : ''}</div>${join.length ? `<ul>${join.map(card).join('')}</ul>` : `<p class="ms-none">${esc(empty)}</p>`}</section>
-      ${queue.length ? `<section class="mg-s"><h3>Going out, a few minutes apart</h3><ul class="mg-q">${queue.map((x) => `<li data-mg="${x.id}"><span>${esc(x.draft)}<small>${x.auto ? 'By itself, ' : ''}to ${esc(x.by)} on ${PLACE[x.place]}</small></span>${x.state === 'queued' ? '<button class="btn small line" data-mv="hold">Stop</button>' : `<small>${x.state === 'web' ? 'The browser is on it' : 'Sending'}</small>`}</li>`).join('')}</ul></section>` : ''}
+      ${queue.length ? `<section class="mg-s"><h3>Going out, a few minutes apart</h3><ul class="mg-q">${queue.map((x) => `<li data-mg="${x.id}"><span>${esc(x.draft)}<small>${x.auto ? 'By itself, ' : ''}to ${esc(x.by || 'someone')} on ${PLACE[x.place]}</small></span>${x.state === 'queued' ? '<button class="btn small line" data-mv="hold">Stop</button>' : `<small>${x.state === 'web' ? 'The browser is on it' : 'Sending'}</small>`}</li>`).join('')}</ul></section>` : ''}
       ${one}
       ${read.length ? `<section class="mg-s"><h3>Write these in your own words</h3><p class="sheet-note">Hacker News allows no AI comments, so you write this one.</p><ul class="mg-q">${read.map((x) => `<li data-mg="${x.id}"><span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.post.split('\n')[0])}</a><small>${esc(x.why)}</small></span><button class="btn small line" data-mv="skip">Done</button></li>`).join('')}</ul></section>` : ''}
       <section class="mg-s mg-o"><label class="ck"><input type="checkbox" id="mg-go" ${d.settings.go ? 'checked' : ''}><span><b>Join by itself</b></span></label><label class="ck"><input type="checkbox" id="mg-auto" ${d.settings.auto_reply ? 'checked' : ''}><span><b>Answer simple comments by itself</b></span></label></section>
@@ -55,15 +56,16 @@ export function makeMingle(k) {
   }
   async function find(btn) {
     if (busy) return; busy = 'find'; if (btn) { btn.disabled = true; btn.innerHTML = '<span class="thinking">Reading posts</span>'; }
-    try { const r = await post('/find'); toast(r.made ? `${plural(r.made, 'conversation')} worth joining.` : 'Nothing worth your time right now.'); } catch (x) { toast(x.message); } finally { busy = ''; await load(true); if (k.current() === 'mingle') redraw(); }
+    try { const r = await post('/find'); toast(r.walk ? `The browser is on its way to ${r.walk}.` : r.made ? `${plural(r.made, 'conversation')} worth joining.` : 'Nothing worth your time right now.'); } catch (x) { toast(x.message); } finally { busy = ''; await load(true); if (k.current() === 'mingle') redraw(); }
   }
-  const save = async (body) => { d.settings = (await api('/api/mingle', { method: 'PUT', body: JSON.stringify(body) })).settings; k.keep('mingle', d); };
+  const save = async (body) => { const r = await api('/api/mingle', { method: 'PUT', body: JSON.stringify(body) }); d.settings = r.settings; d.places = r.places || d.places; k.keep('mingle', d); };
   function wire(root) {
     load(); if (!d) return;
     if ($('#mg-find', root)) $('#mg-find', root).onclick = (e) => find(e.currentTarget); if ($('#mg-set', root)) $('#mg-set', root).onclick = () => { form = !form; k.render(); (form ? $('#mg-t') : $('#mg-set'))?.focus(); }; if ($('#mg-fx', root)) $('#mg-fx', root).onclick = () => { form = false; redraw(); $('#mg-set')?.focus(); };
     if ($('#mg-ac', root)) $('#mg-ac', root).onclick = () => k.connect().sheet();
     if ($('#mg-f', root)) $('#mg-f', root).onsubmit = async (e) => { e.preventDefault(); const first = !d.settings.topics.length; try { await save({ topics: $('#mg-t', root).value.split(','), about: $('#mg-b', root).value, product: { name: $('#mg-p', root).value, what: $('#mg-pw', root).value, mine: $('#mg-pm', root).value, url: d.settings.product?.url } }); form = false; redraw(); if (first) find($('#mg-find')); else toast('Saved.'); } catch (x) { toast(x.message); } };
     if ($('#mg-go', root)) $('#mg-go', root).onchange = async (e) => { const on = e.target.checked; try { await save({ go: on }); toast(on ? 'On.' : 'Off.'); } catch (x) { e.target.checked = !on; toast(x.message); } };
+    $$('[data-spot]', root).forEach((c) => (c.onchange = async () => { try { await save({ places: $$('[data-spot]', root).filter((x) => x.checked).map((x) => x.dataset.spot) }); } catch (x) { c.checked = !c.checked; toast(x.message); } }));
     if ($('#mg-prod', root)) $('#mg-prod', root).onsubmit = async (e) => { e.preventDefault(); const b = $('button', e.target); b.disabled = true; b.innerHTML = '<span class="thinking">Reading it</span>'; try { d.settings = (await post('/product', { url: $('#mg-pl', root).value.trim() })).settings; k.keep('mingle', d); redraw(); find($('#mg-find')); } catch (x) { toast(x.message); b.disabled = false; b.textContent = 'Get it seen'; } };
     if ($('#mg-auto', root)) $('#mg-auto', root).onchange = async (e) => { const on = e.target.checked; try { await save({ auto_reply: on }); toast(on ? 'On.' : 'Off.'); } catch (x) { e.target.checked = !on; toast(x.message); } };
     if ($('#mg-all', root)) $('#mg-all', root).onclick = async (e) => { e.currentTarget.disabled = true; const xs = waiting().filter((x) => x.kind !== 'answer' && x.direct); try { const r = await post('/all', { items: xs.map((x) => ({ id: x.id, text: typed.get(x.id) ?? x.draft })) }); toast(`${plural(r.queued, 'comment')} will go out, one every few minutes. You can stop any of them.`); await load(true); redraw(); } catch (x) { toast(x.message); e.target.disabled = false; } };

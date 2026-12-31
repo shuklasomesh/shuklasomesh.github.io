@@ -30,7 +30,7 @@ const dayOf = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata'
 
 /* ---------------- one record of what was decided for each find ---------------- */
 const Q = 'chief_q'; export const queueOf = (repo, uid) => repo.getSetting(uid, Q, {});
-async function put(repo, uid, more) { // read again before writing: the clock and a press may meet
+export async function put(repo, uid, more) { // read again before writing: the clock and a press may meet
   const q = { ...(await queueOf(repo, uid)), ...more }; for (const x of Object.values(q)) if (['closed', 'mail'].includes(x.s)) delete x.words; const ids = Object.keys(q);
   if (ids.length > 700) for (const id of ids.filter((i) => ['closed', 'mail', 'done'].includes(q[i].s)).sort((a, b) => String(q[a].at).localeCompare(q[b].at)).slice(0, ids.length - 700)) delete q[id]; await repo.setSetting(uid, Q, q); return q;
 }
@@ -90,7 +90,8 @@ Rules: only their project and what he will do. Nothing about his past, no "I bui
 const parts = (o, w) => { const his = [inMyWords(w, 0), ...stories(w)], of = (t) => new Set(words(t).toLowerCase().match(/[a-z]{4,}/g) || []), near = (x) => { const a = of(x); return his.some((h) => { const b = of(h), n = [...a].filter((y) => b.has(y)).length; return a.size && n / a.size > 0.6; }); }; const own = (t) => words(t).split(/(?<=[.!?])\s+/).filter((x) => x && !repeated(x, his) && !near(x) && !/\bstor(y|ies) (number |no\.? )?(\d|zero|one|two|three|four)\b|^why me/i.test(x)).join(' ');
   const tie = own(o.tie); return { words: [own(o.opening), [...(o.steps || []), o.breaks].map(own).filter(Boolean).join(' ')].filter(Boolean).join('\n\n'), tie: /^in your project/i.test(tie) ? tie : '', hand: own(o.hand), question: words(o.question), story: o.story, days: o.days, first: o.first }; };
 const offer = (a, w, site) => [a.words, `Why me: ${inMyWords(w, a.story, { site })} ${a.tie}`.trim(), `${a.hand} ${a.question}`.trim()].filter(Boolean).join('\n\n');
-async function writeOffer(cfg, i, w, more) { const bare = bidPlace(i.url), post = `${i.title} ${postOf(i)}`; let best = null;
+export const nearWork = (t) => pick(t).slice(0, 1)[0];
+export async function writeOffer(cfg, i, w, more) { const bare = bidPlace(i.url), post = `${i.title} ${postOf(i)}`; let best = null;
   for (let n = 0; n < 2; n++) { const o = await claudeJSON(cfg, { tier: 'main', effort: 'high', maxTokens: 8000, schema: BID, system: BIDDER, content: JSON.stringify({ title: line(i.title, 200), post: postOf(i).slice(0, 3500), ...more, closest_work: w.what, stories: stories(w).map((text, story) => ({ story, text })), no_links: bare, ...(best ? { your_last_try: best.raw, what_was_wrong: best.bad } : {}) }) }).catch(() => null); if (!o) break; const p = parts(o, w), full = offer(p, w, !bare);
     const bad = [...offerFaults(p, w, post), ...(full.length > 1450 ? ['longer than the 1500 characters the form takes'] : []), ...(clean(full, post, [], { bare }) ? [] : [bare ? 'it holds an address, contact details or big words' : 'it holds a strange address or big words'])].join('; '); if (!best || !bad || bad.length < best.bad.length) best = { raw: o, words: full, days: p.days, first: p.first, bad }; if (!bad) break; } return best; }
 /* what he is said to have done may only stand in the sentence that code puts in */

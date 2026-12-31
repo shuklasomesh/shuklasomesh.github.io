@@ -45,6 +45,14 @@ Done as soon as the post is out: give its address. Publish it once only. No like
 /* is this press the one they said yes to? Only their words are in the boxes, on that site, and not again and again */
 const letters = (s) => String(s || '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 export const fill = (job, s) => (job.given ? String(s).replaceAll('{{BODY}}', job.given.body).replaceAll('{{TITLE}}', job.given.title) : s);
+/* an offer goes out only as it was approved: these words, this amount, these days, nothing bought on top, and once */
+export function bidWrong(job, page, full, log) {
+  const host = siteName(page.url), body = letters(job.given.body), words = full.filter((x) => letters(x.value).length > 30), nums = full.map((x) => String(x.value).replace(/[,\s]/g, '')).filter((v) => /^\d+(\.\d+)?$/.test(v)).map(Number);
+  if (!(host === job.given.site || host.endsWith('.' + job.given.site))) return 'not pressed: this is another site'; if (log.some((x) => x.job === job.id && x.seen !== 'failed')) return 'not pressed: the offer is out already. Finish';
+  if (words.length !== 1 || letters(words[0].value) !== body) return 'not pressed: the proposal has to be exactly {{BODY}}, and nothing else'; if (!nums.includes(job.bid.amount) || nums.some((n) => n !== job.bid.amount && n !== job.bid.days)) return `not pressed: the amount has to be ${job.bid.amount} and the days ${job.bid.days}`;
+  return page.els.some((e) => ['checkbox', 'radio', 'switch'].includes(e.role) && e.value === 'on' && /sponsor|highlight|sealed|upgrade|recruiter|nda/i.test(e.name)) ? 'not pressed: take the paid upgrade out first' : '';
+}
+const siteName = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
 export function agreed(job, kind, site, full, log) {
   const g = job.given; if (!g || kind !== 'post' && kind !== 'comment' && kind !== 'message' && kind !== 'save' || !(site === g.site || site.endsWith('.' + g.site))) return false;
   const [body, title] = [letters(g.body), letters(g.title)], clean = (v) => { let t = letters(v); const had = [body, title].filter((w) => w && t.includes(w)); for (const w of had) t = t.replace(w, ''); return t.length <= (had.length ? 0 : 30); }; // a box of its own may hold a few tags

@@ -11,7 +11,7 @@ import { eachOf, isWalk, PLACES, todayOn, WALK, walkTask } from './walk.mjs';
 import { siteUrl } from './sitecheck.mjs';
 import { safeFetch, htmlToText, readWeb } from './fetchers.mjs';
 
-const KEY = 'missions', MIN = 60e3, DAY = 864e5, ACTIVE = 5; export const KINDS = ['promote', 'work', 'hackathons', 'other'];
+const KEY = 'missions', MIN = 60e3, DAY = 864e5, ACTIVE = 5; export const KINDS = ['promote', 'work', 'hackathons', 'freelance', 'other'];
 export const missionsOf = (repo, uid) => repo.getSetting(uid, KEY, []);
 export const missionOf = async (repo, uid, id) => (id ? (await missionsOf(repo, uid)).find((m) => m.id === id) : null) || null;
 const put = async (repo, uid, m) => { const l = await missionsOf(repo, uid), i = l.findIndex((x) => x.id === m.id); if (i < 0) l.unshift(m); else l[i] = m; await repo.setSetting(uid, KEY, l.slice(0, 12)); return m; };
@@ -29,7 +29,7 @@ export async function readSite(cfg, raw) {
 }
 
 const BRAIN = { type: 'object', additionalProperties: false, required: ['kind', 'name', 'what', 'who', 'facts', 'problems', 'topics', 'help', 'avoid', 'communities'], properties: {
-  kind: { type: 'string', enum: KINDS, description: 'promote: make a product, site or person known. work: find jobs, clients or people for them. hackathons: find and enter hackathons. other: anything else that goes on every day' },
+  kind: { type: 'string', enum: KINDS, description: 'promote: make a product, site or person known. work: find jobs, clients or people for them. hackathons: find and enter hackathons. freelance: win projects on freelance sites (Freelancer, Upwork and the like) with offers. other: anything else that goes on every day' },
   name: { type: 'string', description: 'The product or goal, one to four words' }, what: { type: 'string', description: 'One plain sentence' }, who: { type: 'string', description: 'The people to talk to, a few words' },
   facts: { type: 'array', items: { type: 'string' }, description: 'Up to ten things that are true and useful in an answer, each with its detail. Only from the material' },
   problems: { type: 'array', items: { type: 'string' }, description: 'Six sentences in which such a person complains or asks, in their own words, without knowing the product' },
@@ -63,7 +63,7 @@ const siteIn = (s) => (String(s).match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2
 export async function startMission(ctx, uid, b) {
   const { repo } = ctx, say = text(b.say, 2000); if (say.length < 8) throw fail(400, 'Say what the goal is.'); if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.');
   if ((await missionsOf(repo, uid)).filter((m) => m.on).length >= ACTIVE) throw fail(409, 'Five missions at once is the most. Pause one first.'); if (await tooMany(ctx, 'msn:' + uid, 12, DAY)) throw fail(429, 'Twelve new missions today is the most.');
-  const raw = b.url || siteIn(say), site = raw ? await readSite(ctx.cfg, raw) : null, brain = await makeBrain(ctx, uid, say, site), named = spotsIn(say).filter((p) => p in SPOTS);
+  const raw = b.url || siteIn(say), site = raw ? await readSite(ctx.cfg, raw) : null, brain = { ...(await makeBrain(ctx, uid, say, site)), ...(KINDS.includes(b.kind) ? { kind: b.kind } : {}), ...(b.name ? { name: clean(b.name, 50) } : {}) }, named = spotsIn(say).filter((p) => p in SPOTS);
   return put(repo, uid, { id: rid(4), say, url: site?.url || '', on: true, places: named.length ? named : null, posts: true, brain, count: { out: 0, posts: 0 }, last: {}, done: [], at: new Date().toISOString() });
 }
 
@@ -93,6 +93,7 @@ export async function missionTick(ctx, uid, { now, day, hm }) {
   if (hm < '08:00' || hm > '22:00') return ''; const turn = all.filter((m) => m.on).sort((a, b) => String(a.last.any || '').localeCompare(String(b.last.any || '')));
   for (const m of turn) {
     const did = async (k, x) => { m.last = { ...m.last, any: now.toISOString(), [k]: x }; await put(repo, uid, m); return 'mission:' + k; };
+    if (m.brain.kind === 'freelance') { const r = await (await import('./carry.mjs')).freelanceTick(ctx, uid, m, { now, day, hm, open }).catch((e) => { ctx.log?.('freelance: ' + e.message); return null; }); if (r) return did(...r); continue; } // offers, not comments
     if (m.brain.kind === 'hackathons') { const h = await import('./hackathon.mjs'); if (await h.followFinds(ctx, uid, m)) return did('finds', day); if (rules.free && m.last.go !== day + hm.slice(0, 2)) { const x = await h.goOn(ctx, uid, m).catch((e) => { ctx.log?.('hackathon: ' + e.message); return null; }); if (x) return (await did('go', day + hm.slice(0, 2))) + '=' + x.state; } }
     if (m.brain.kind === 'hackathons' && m.last.hack !== day) { const { findHackathons } = await import('./hackathon.mjs'); const n = await findHackathons(ctx, uid, m, now).catch((e) => { ctx.log?.('hackathons: ' + e.message); return 0; }); return (await did('hack', day)) + '=' + n; }
     // 1. answers in conversations
@@ -114,17 +115,17 @@ export async function missionTick(ctx, uid, { now, day, hm }) {
   } return '';
 }
 
-/* the owner's own three, begun once: the product, the work, the hackathons */
+/* the owner's own four, begun once: the product, the work, the hackathons, the freelance sites */
 export async function seedMissions(ctx, uid) {
-  const { repo } = ctx, n = await repo.getSetting(uid, 'missions_begun', 0); const FIRST = ['Promote https://aicoworkerr.si every day: join discussions, guide people and make it known.', 'Find work for me every day: talk to founders and companies who need an app, a website or an AI automation built, or who hire a developer like me.', 'Find hackathons every day that fit me, join them, build the project and hand it in.']; if (n >= FIRST.length) return '';
-  await repo.setSetting(uid, 'missions_begun', n + 1); try { await startMission(ctx, uid, { say: FIRST[n] }); return 'mission:begun'; } catch (e) { ctx.log?.('mission, begin: ' + e.message); if (!e.status || e.status >= 500 || e.quota) await repo.setSetting(uid, 'missions_begun', n); return ''; }
+  const { repo } = ctx, n = await repo.getSetting(uid, 'missions_begun', 0); const FIRST = ['Promote https://aicoworkerr.si every day: join discussions, guide people and make it known.', 'Find work for me every day: talk to founders and companies who need an app, a website or an AI automation built, or who hire a developer like me.', 'Find hackathons every day that fit me, join them, build the project and hand it in.', 'Win projects on my freelance sites every day: pick the projects that fit me, write the offers and bring the answers of the clients.']; if (n >= FIRST.length) return '';
+  await repo.setSetting(uid, 'missions_begun', n + 1); try { await startMission(ctx, uid, { say: FIRST[n], ...(n === 3 ? { kind: 'freelance', name: 'Freelance' } : {}) }); return 'mission:begun'; } catch (e) { ctx.log?.('mission, begin: ' + e.message); if (!e.status || e.status >= 500 || e.quota) await repo.setSetting(uid, 'missions_begun', n); return ''; }
 }
 
 /* ---------------- what the screen needs ---------------- */
 export async function missionsHome(repo, uid) {
   const [l, log, jobs, open, s] = await Promise.all([missionsOf(repo, uid), repo.getSetting(uid, 'bw_log', []), repo.settingsLike(uid, 'bw:'), signed(repo, uid), repo.getSetting(uid, 'mingle', {})]), now = Date.now();
-  return l.map(({ done, last, ...m }) => { const mine = log.filter((x) => x.mission === m.id && x.seen !== 'failed'), js = jobs.map((x) => x.value).filter((j) => j.mission === m.id); const at = (m.places || (m.brain.kind === 'hackathons' ? [] : Object.keys(PLACES))).filter((p) => isWalk(p) || m.places);
-    return { ...m, brain: { ...m.brain, topics: m.brain.topics.map((t) => ({ ...t, dry: t.runs >= 2 && !t.out })) }, today: mine.filter((x) => now - Date.parse(x.at) < DAY).length, places: at.map((p) => ({ id: p, name: SPOTS[p].name, open: isOpen(p, open), n: mine.filter((x) => x.site === SPOTS[p].site).length, of: isWalk(p) ? eachOf(s, p) : 0, live: js.some((j) => live(j) && j.walk === p) })), recent: mine.slice(0, 5).map((x) => ({ site: x.site, words: line(x.words, 160), url: x.after || x.url, at: x.at })), own: !!m.places }; });
+  return l.map(({ done, last, ...m }) => { const mine = log.filter((x) => x.mission === m.id && x.seen !== 'failed'), js = jobs.map((x) => x.value).filter((j) => j.mission === m.id); const at = (m.places || (['hackathons', 'freelance'].includes(m.brain.kind) ? [] : Object.keys(PLACES))).filter((p) => isWalk(p) || m.places);
+    return { ...m, looked: undefined, ...(m.brain.kind === 'freelance' ? { offers: (m.offers || []).filter((x) => x.state !== 'dropped').slice(0, 14), signed: open.includes('freelancer.com') } : {}), brain: { ...m.brain, topics: m.brain.topics.map((t) => ({ ...t, dry: t.runs >= 2 && !t.out })) }, today: mine.filter((x) => now - Date.parse(x.at) < DAY).length, places: at.map((p) => ({ id: p, name: SPOTS[p].name, open: isOpen(p, open), n: mine.filter((x) => x.site === SPOTS[p].site).length, of: isWalk(p) ? eachOf(s, p) : 0, live: js.some((j) => live(j) && j.walk === p) })), recent: mine.slice(0, 5).map((x) => ({ site: x.site, words: line(x.words, 160), url: x.after || x.url, at: x.at })), own: !!m.places }; });
 }
 export async function missionRoute(ctx, uid, { id, M, json }) {
   const { repo } = ctx; if (M === 'POST' && !id) return startMission(ctx, uid, await json()); const m = await missionOf(repo, uid, id); if (!m) throw fail(404, 'That mission is gone.');
@@ -132,6 +133,7 @@ export async function missionRoute(ctx, uid, { id, M, json }) {
   const b = await json(); if (typeof b.on === 'boolean') { m.on = b.on; if (!b.on) await quiet(repo, uid, id); } if (typeof b.posts === 'boolean') m.posts = b.posts; if ('places' in b) m.places = Array.isArray(b.places) && b.places.length ? b.places.filter((p) => Object.hasOwn(SPOTS, p)) : null; if (typeof b.mine === 'string') m.mine = clean(b.mine, 80);
   const n = b.brain || {}; if (n.what) m.brain.what = clean(n.what, 260); if (n.who) m.brain.who = clean(n.who, 160); for (const [k, c, w] of [['facts', 10, 240], ['problems', 6, 180], ['help', 6, 240], ['avoid', 8, 160]]) if (Array.isArray(n[k])) m.brain[k] = list(n[k], w, c); if (Array.isArray(n.topics)) { const was = new Map(m.brain.topics.map((t) => [t.t, t])); m.brain.topics = list(n.topics, 50, 12).map((t) => was.get(t) || { t, runs: 0, out: 0 }); }
   if (b.again && m.url) { const x = await makeBrain(ctx, uid, m.say, await readSite(ctx.cfg, m.url)); m.brain = { ...x, topics: [...m.brain.topics.filter((t) => t.out), ...x.topics].filter((t, i, a) => a.findIndex((y) => y.t === t.t) === i).slice(0, 12) }; }
+  if (b.offers) { const c = await import('./carry.mjs'); if (b.pick) { await c.pickOffers(ctx, uid, m, new Date()); await c.elsewhere(ctx, uid, m, new Date()).catch((e) => ctx.log?.('freelance: ' + e.message)); } else await c.actOffers(ctx, uid, m, b); }
   if (b.find) { const { act } = await import('./hackathon.mjs'); await act(ctx, uid, m, b); } return put(repo, uid, m);
 }
 const quiet = async (repo, uid, id) => { for (const { value: j } of await repo.settingsLike(uid, 'bw:')) if (j.mission === id && !OVER.includes(j.state)) await repo.setSetting(uid, 'bw:' + j.id, { ...j, state: 'stopped', why: 'You paused this mission.', ask: null, move: null }); };

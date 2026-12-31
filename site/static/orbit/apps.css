@@ -2,6 +2,7 @@
 .a-i { flex: none; width: var(--s, 48px); height: var(--s, 48px); border-radius: calc(var(--s, 48px) * .27); display: grid; place-items: center; background: #5A5F6B; color: #fff; font: 650 calc(var(--s, 48px) * .42)/1 Figtree, sans-serif; font-style: normal; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(0, 0, 0, .08); }
 .a-i svg { width: 52%; height: 52%; fill: currentColor; stroke: none; }
 .a-i[data-s="instagram.com"] { background: radial-gradient(circle at 28% 108%, #FFD676 0 12%, #F9773B 34%, #E4405F 52%, #B32E9B 74%, #6A3FD0); }
+.a-i[data-s="freelancer.com"] { background: #0E66D0; }
 .a-i[data-s="facebook.com"] { background: #1877F2; }
 .a-i[data-s="linkedin.com"] { background: #0A66C2; }
 .a-i[data-s="x.com"] { background: #0F1012; }

@@ -118,7 +118,7 @@ class Browser : Form {
 
   /* ---------- what the panel may ask for ---------- */
   static readonly string KEEPS = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DATA, "passwords.txt"); bool keeps = File.Exists(KEEPS) ? File.ReadAllText(KEEPS) == "1" : true;
-  static readonly string[][] SIGNED = { new[] { "linkedin.com", "li_at" }, new[] { "github.com", "user_session" }, new[] { "instagram.com", "sessionid" }, new[] { "x.com", "auth_token" }, new[] { "facebook.com", "c_user" }, new[] { "reddit.com", "reddit_session" }, new[] { "google.com", "SID" }, new[] { "dev.to", "remember_user_token" }, new[] { "naukri.com", "nauk_at" }, new[] { "threads.com", "sessionid" }, new[] { "medium.com", "uid" }, new[] { "quora.com", "m-login" } };
+  static readonly string[][] SIGNED = { new[] { "linkedin.com", "li_at" }, new[] { "github.com", "user_session" }, new[] { "instagram.com", "sessionid" }, new[] { "x.com", "auth_token" }, new[] { "facebook.com", "c_user" }, new[] { "reddit.com", "reddit_session" }, new[] { "google.com", "SID" }, new[] { "dev.to", "remember_user_token" }, new[] { "naukri.com", "nauk_at" }, new[] { "threads.com", "sessionid" }, new[] { "medium.com", "uid" }, new[] { "quora.com", "m-login" }, new[] { "freelancer.com", "GETAFREE_AUTH_HASH_V2" } };
   async void OnPanel(object o, CoreWebView2WebMessageReceivedEventArgs e) {
     if (e.Source.Split('?', '#')[0] != PANEL) return; Dictionary<string, object> m; try { m = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson); } catch { return; }
     object answer = null; var cmd = S(m, "cmd"); var lane = S(m, "lane"); Tab mine = null; try {

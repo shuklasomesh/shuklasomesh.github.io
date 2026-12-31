@@ -380,6 +380,7 @@ async function userTick(ctx, uid, now) {
   if (ctx.startWork) { const w = (await workTick(ctx, uid, { now, day, hm })) || (await squadTick(ctx, uid, { now, hm })) || (await waTick(ctx, uid, now)); if (w) return [w]; }
   // comments that were approved go out one by one; what people said under your posts comes in
   { const { mingleTick } = await import('./mingle.mjs'); const m = await mingleTick(ctx, uid, { now, day, hm, on: s.mingle_on }, notify).catch((e) => { ctx.log?.('mingle: ' + e.message); return ''; }); if (m) return [m]; }
+  { const { carryTick } = await import('./carry.mjs'); const m = await carryTick({ ...ctx, notify }, uid, { now, day, hm }).catch((e) => { ctx.log?.('carry: ' + e.message); return ''; }); if (m) return [m]; } // what Radar found and Chief answered goes into the conversation through the browser
   { const { missionTick } = await import('./mission.mjs'); const m = await missionTick({ ...ctx, notify }, uid, { now, day, hm }).catch((e) => { ctx.log?.('mission: ' + e.message); return ''; }); if (m) return [m]; } // the goals that go on every day
   { const { growTick } = await import('./grow.mjs'); const g = await growTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('grow: ' + e.message); return ''; }); if (g) return [g]; } // the post of the day, and people worth talking to
   { const { chiefTick } = await import('./chief.mjs'); const c = await chiefTick(ctx, uid, { now, day, hm }, notify).catch((e) => { ctx.log?.('chief: ' + e.message); return ''; }); if (c) return [c]; } // the owner's plan of the day

@@ -10,7 +10,7 @@ import { layer } from './ai-pool.mjs';
 import { openUrl } from './market.mjs';
 import { fail, line, rid, text, tooMany } from './relay.mjs';
 import { asComment, isWalk, WALK, notHere, walked } from './walk.mjs';
-import { agreed, fill, goMany, planMany } from './many.mjs';
+import { agreed, bidWrong, fill, goMany, planMany } from './many.mjs';
 import { asProduct, brainText, missionOf, missionRoute, missionsHome, startMission, wayOf } from './mission.mjs';
 import { learn, lessonsOf, lessonsText, stepsOf, unlearn } from './teach.mjs';
 
@@ -25,6 +25,7 @@ export const siteOf = (u) => { try { return new URL(u).hostname.replace(/^(www|m
 
 /* ---------------- what kind of press is this ---------------- */
 const KINDS = [
+  ['bid', /^(place|submit|send|make|update|post) (an? |your |my |this )?(bid|proposal|offer|quote)\b/i],
   ['pay', /^(pay|buy|purchase|place (your )?order|check ?out|proceed to (pay|buy|checkout)|add (funds|money)|transfer|withdraw|donate|start (free )?trial|upgrade|bid|confirm (payment|purchase|order))\b/i],
   ['human', /(not a robot|verify (that )?you('| a)re (a )?human|captcha)/i],
   ['agree', /^(i )?(agree|accept|allow|authori[sz]e|grant|consent|sign ?up|create (an |my |your |new )?account|register)\b/i],
@@ -56,7 +57,7 @@ export function kindOf(move, page, typed = []) {
 /* the same button says Post under someone else's post and above your own: the box tells which */
 const talk = (k, page) => (k === 'post' && (boxes(page).some((b) => /comment|reply|answer|message/i.test(b.name)) || /\/(status|comments?|posts?|p|reels?|feed\/update|questions)\/|\/watch\?/.test(page.url)) ? 'comment' : k);
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-const ALWAYS_ASK = ['delete', 'agree'], TO_PEOPLE = ['post', 'comment', 'message', 'connect'];
+const ALWAYS_ASK = ['delete', 'agree', 'bid'], TO_PEOPLE = ['post', 'comment', 'message', 'connect'];
 
 /* ---------------- one look, one move ---------------- */
 const ACTS = ['open', 'click', 'type', 'choose', 'press', 'scroll', 'back', 'wait', 'signin', 'ask', 'done', 'stuck'];
@@ -158,7 +159,7 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   }
   const never = rules.never.find((w) => [page.url, page.title, el?.name, said, ...boxes(page).map((x) => x.value)].some((t) => String(t || '').toLowerCase().includes(w.toLowerCase())));
   if (never && ['click', 'type', 'choose', 'press'].includes(m.act)) return send(await save(repo, uid, end(job, 'stopped', `This touches "${never}", which you told me to leave alone.`)), null);
-  let kind = kindOf({ ...m, key }, page, job.typed); if (job.walk) kind = asComment(kind, m, page, boxes(page).map((x) => x.value).join('')); job.steps.push(step);
+  let kind = kindOf({ ...m, key }, page, job.typed); if (job.walk) kind = asComment(kind, m, page, boxes(page).map((x) => x.value).join('')); if (job.bid && kind) kind = /^bid\b/i.test(el.name) && !boxes(page).some((x) => x.value.length > 99) ? '' : kind === 'pay' && !/^(place|submit)/i.test(el.name) || ['human', 'delete', 'agree'].includes(kind) ? kind : 'bid'; job.steps.push(step);
   if (!kind) { const then = follow(m, page, job, rules); await save(repo, uid, job); return send(job, { act: m.act, ref: m.ref, text: said, key, label: el?.name, dir: /up/i.test(said) ? 'up' : 'down', ...(then.length ? { then } : {}) }); }
   const full = boxes(page), words = full.map((x) => x.value).join('\n\n'); const a = { kind, site, url: page.url, title: page.title, act: m.act, ref: m.ref, key, label: el.name, button: m.act === 'press' ? 'Enter' : el.name, words, boxes: full.slice(0, 6).map((x) => ({ ref: x.ref, value: x.value })), edit: full.length === 1 };
   if (['pay', 'human'].includes(kind) || (site === 'news.ycombinator.com' && ['comment', 'post', 'message', 'save', 'other'].includes(kind))) { job.state = 'yours'; job.ask = { ...a, question: kind === 'pay' ? 'This costs money. Look at it and press it yourself.' : kind === 'human' ? 'The site wants to know that you are human. Please do this one yourself.' : 'Hacker News does not allow words written by AI. Write this one yourself.' }; await save(repo, uid, job); await tell(ctx, uid, job, 'This step is yours', job.ask.question); return send(job, null); }
@@ -166,7 +167,8 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   if (today >= rules.cap && !job.walk) /* a walk has its own number, chosen on Mingle's page */ return send(await save(repo, uid, end(job, 'stopped', `${rules.cap} on ${site} today is enough. More looks like spam, and the site notices.`)), null);
   // they said yes to exactly this a moment ago, and the page was a new one before it could be pressed
   const y = job.okd; if (y && !y.used && y.site === site && y.kind === kind && y.button === a.button && squash(y.words) === squash(words) && now - Date.parse(y.at) < 60 * MIN) { y.used = true; await out(repo, uid, job, a, 'you', words); await save(repo, uid, job); return send(job, press(a)); }
-  if (agreed(job, kind, site, full, log)) { await out(repo, uid, job, a, 'you', job.given.title ? job.given.title + '\n\n' + job.given.body : job.given.body); await save(repo, uid, job); return send(job, press(a)); } // they saw these words and said yes to all places at once
+  if (job.bid && kind === 'bid') { const bad = bidWrong(job, page, full, log); if (bad) { job.steps.at(-1).note = bad; await save(repo, uid, job); return send(job, { act: 'wait' }); } await out(repo, uid, job, a, 'you', job.given.body); await save(repo, uid, job); return send(job, press(a)); } // they saw this offer, its amount and its days, and said yes to it
+  if (agreed(job, kind, site, full, log)) { await out(repo, uid, job, a, job.by === 'radar' ? 'alone' : 'you', job.given.title ? job.given.title + '\n\n' + job.given.body : job.given.body); await save(repo, uid, job); return send(job, press(a)); } // they saw these words and said yes to all places at once
   const mg = job.walk ? { ...(await get(repo, uid, 'mingle', {})) } : null; if (job.mission && mg) { const ms = await missionOf(repo, uid, job.mission); mg.product = ms ? asProduct(ms) : null; mg.go = true; } // the mission itself was the yes for its answers
   const no = job.walk ? notHere(job, kind, page, words, log, mg, now) : '';
   if (no === 'stop') return send(await save(repo, uid, end(job, 'done', 'That is the number you chose for today.')), null); if (no) { job.steps.at(-1).note = no; await save(repo, uid, job); return send(job, { act: 'wait' }); }
@@ -197,7 +199,7 @@ export function slot(c, now, tz) {
   const d = new Date(+now + tz * MIN), day = d.toISOString().slice(0, 10), hm = d.toISOString().slice(11, 16); if (!c.every) return '';
   if (c.every === '6h') return `${day} ${Math.floor(d.getUTCHours() / 6)}`; if (hm < (c.at || '09:00')) return ''; if (c.every === 'weekdays' && [0, 6].includes(d.getUTCDay())) return ''; if (c.every === 'week' && d.getUTCDay() !== (c.day ?? 1)) return ''; return day;
 }
-export const make = (repo, uid, { task, name = '', url = '', by = '', walk = '', each = 0, how, given, many, mission, topic }) => save(repo, uid, { id: rid(), task, name, url, by, ...(how?.length ? { how } : {}), ...(given ? { given } : {}), ...(many ? { many } : {}), ...(mission ? { mission } : {}), ...(topic ? { topic } : {}), ...(walk ? { walk, each } : {}), state: 'queued', why: '', steps: [], ask: null, at: new Date().toISOString() });
+export const make = (repo, uid, { task, name = '', url = '', by = '', walk = '', each = 0, how, given, many, mission, topic, bid }) => save(repo, uid, { id: rid(), task, name, url, by, ...(bid ? { bid } : {}), ...(how?.length ? { how } : {}), ...(given ? { given } : {}), ...(many ? { many } : {}), ...(mission ? { mission } : {}), ...(topic ? { topic } : {}), ...(walk ? { walk, each } : {}), state: 'queued', why: '', steps: [], ask: null, at: new Date().toISOString() });
 /* busy: the jobs this browser has in its other tabs. Two jobs never work on the same site at the same time */
 export async function take(ctx, uid, who, now = new Date(), busy = [], signed = null) {
   const { repo } = ctx; if (Array.isArray(signed)) { const open = signed.map(String).filter((x) => /^[a-z0-9.-]{4,40}$/.test(x)).slice(0, 20).sort(), was = await get(repo, uid, 'bw_pc', {}); if (JSON.stringify(was.open || []) !== JSON.stringify(open)) await repo.setSetting(uid, 'bw_pc', { open }); } // which accounts are open there: yes or no, nothing else
@@ -240,7 +242,7 @@ export async function queueJob(ctx, uid, b) {
 export async function browseRoute(ctx, { p, M, uid, json }) {
   const m = /^\/api\/browse(?:\/(rules|crew|take|cloud|many|lessons|say|missions|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body }); let b0;
   try {
-    const homeAll = async () => ({ ...(await homeOf(repo, uid)), missions: await missionsHome(repo, uid), cloud: await (await import('./cloud.mjs')).cloudHome(ctx, uid) });
+    const homeAll = async () => ({ ...(await homeOf(repo, uid)), missions: await missionsHome(repo, uid), ready: await (await import('./carry.mjs')).readyOf(repo, uid), cloud: await (await import('./cloud.mjs')).cloudHome(ctx, uid) });
     if (!m[1] && M === 'GET') return ok(await homeAll()); if (m[1] === 'cloud') return M === 'POST' ? ok(await (await import('./cloud.mjs')).cloudRoute(ctx, uid, await json())) : null;
     if (m[1] === 'rules' && M === 'PUT') { await setRules(repo, uid, await json()); await wakeUp(ctx, uid); return ok(await homeAll()); }
     if (m[1] === 'take') return M === 'POST' ? ok(await take(ctx, uid, line((b0 = await json()).who, 40) || 'browser', new Date(), Array.isArray(b0.busy) ? b0.busy.slice(0, 6).map(String) : [], b0.signed)) : null;

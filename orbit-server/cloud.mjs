@@ -74,7 +74,7 @@ export class Hands {
 /* a site that checks for robots before it lets anybody in: we say so and leave, we do not try to look like something else */
 const WALL = /one moment,? please|just a moment|request is being verified|checking (if|your browser)|verify(ing)? (that )?you are (a )?human|attention required|access denied|unusual traffic|are you a robot/i;
 /* which accounts are open: these sites keep a cookie that is there only after a sign-in */
-const PROOF = { 'linkedin.com': 'li_at', 'github.com': 'user_session', 'instagram.com': 'sessionid', 'x.com': 'auth_token', 'facebook.com': 'c_user', 'reddit.com': 'reddit_session', 'google.com': 'SID', 'dev.to': 'remember_user_token', 'naukri.com': 'nauk_at', 'threads.com': 'sessionid', 'medium.com': 'uid', 'quora.com': 'm-login' };
+const PROOF = { 'linkedin.com': 'li_at', 'github.com': 'user_session', 'instagram.com': 'sessionid', 'x.com': 'auth_token', 'facebook.com': 'c_user', 'reddit.com': 'reddit_session', 'google.com': 'SID', 'dev.to': 'remember_user_token', 'naukri.com': 'nauk_at', 'threads.com': 'sessionid', 'medium.com': 'uid', 'quora.com': 'm-login', 'freelancer.com': 'GETAFREE_AUTH_HASH_V2' };
 export const signedIn = (jar, now = Date.now() / 1000) => Object.keys(PROOF).filter((s) => jar.some((c) => c.name === PROOF[s] && c.value && !/^(lo_|0$)/.test(c.value) && (c.domain.replace(/^\./, '') === s || c.domain.endsWith('.' + s)) && (!c.expires || c.expires > now)));
 const OK = { ok: true }, no = (why) => ({ ok: false, why });
 

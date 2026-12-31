@@ -1,5 +1,6 @@
 // Orbit: the app. Works alone in the browser (rules only), or with your Orbit server for
 // sign-in, transcripts, job reviews, tailored resumes, Ask, reminders and the radar.
+import { peek } from './peek.js';
 import { triage, playbookFor, KINDS, sameLink } from './triage.js';
 import { makeShare } from './share.js';
 import { makeRooms, roomOf, takerOf, LOOP, ROOMS } from './rooms.js';
@@ -125,25 +126,21 @@ function showGate() {
   if (!remote) gateMode = lock ? 'in' : 'up';
   if (remote && canSignUp && !LS.get('desk.seen', false)) gateMode = 'up';
   if (remote && !canSignUp) gateMode = 'in';
-  const waiting = localStorage.getItem('acw.draft'), siteWaits = localStorage.getItem('acw.site'), sent = share.waiting(); if (siteWaits) $('.gate-crew').innerHTML = ['patch', 'writer', 'radar', 'mingle'].map((b) => `<span class="bot" data-bot="${b}"></span>`).join(''); mountBots($('#gate'));
-  $('#gate-mode').textContent = remote ? (server ? '' : 'Cannot reach the server right now') : gateMode === 'up' ? 'First sign-in on this device' : 'Sign in';
-  $('#gate h1').textContent = waiting ? 'Your coworker is ready.' : siteWaits ? 'Four coworkers are ready.' : gateMode === 'up' ? 'Meet your team.' : 'Welcome back.';
+  const waiting = localStorage.getItem('acw.draft'), siteWaits = localStorage.getItem('acw.site'), sent = share.waiting(); peek($('#gate'), $('.gate-card'), $('#g-email'), $('#g-pass'));
+  $('#gate-mode').textContent = remote ? (server ? '' : 'Cannot reach the server right now') : gateMode === 'up' ? 'First sign-in on this device' : '';
+  $('#gate h1').textContent = waiting ? 'Your coworker is ready' : siteWaits ? 'Four coworkers are ready' : gateMode === 'up' ? 'Meet your team' : 'Welcome back';
   $('#g-settings').hidden = remote && !!server;
-  $('#gate-tabs').hidden = !(remote && canSignUp);
-  $$('#gate-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.gm === gateMode)));
-  $('#f-email').hidden = false; $('#f-pass2').hidden = gateMode !== 'up';
+  $('#f-email').hidden = false;
   $('#g-pass-label').textContent = gateMode === 'up' ? 'Choose your password' : 'Password';
   $('#g-pass').autocomplete = gateMode === 'up' ? 'new-password' : 'current-password';
   $('#g-pass').minLength = 8;
-  $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Create my account' : 'Set password and sign in') : 'Sign in';
-  $('#g-switch').textContent = gateMode === 'up' ? 'I already have an account' : remote ? 'Create an account instead' : 'Forgot password? Reset it on this device';
-  $('#g-switch').hidden = remote ? true : !lock; // on the server the two tabs do this
+  $('#g-submit').textContent = gateMode === 'up' ? (remote ? 'Make my account' : 'Set password and sign in') : 'Sign in';
+  $('#gate-ask').textContent = !remote ? '' : gateMode === 'up' ? 'Been here before?' : 'New here?';
+  $('#g-switch').textContent = gateMode === 'up' ? 'Sign in' : remote ? 'Make an account' : 'Forgot password? Reset it on this device'; $('#gate-swap').hidden = remote ? !canSignUp : !lock;
   $('#gate-lede').textContent = gateMode === 'up' && !remote
     ? 'First time on this device: enter your email and choose a password. Next time, sign in with them.'
-    : siteWaits ? `${gateMode === 'up' ? 'Make an account' : 'Sign in'} and they start on ${siteWaits.replace(/^https?:\/\/|\/$/g, '').slice(0, 60)}. Nothing goes out without your OK.`
-    : waiting ? 'Make an account and it joins your team. Nothing goes out without your OK.'
-    : sent ? `What you shared is kept safe. ${gateMode === 'up' ? 'Make an account' : 'Sign in'} and your team starts on it.`
-    : gateMode === 'up' ? 'Coworkers with one job each. They show you what they did, and ask before anything goes out. Free during early access.' : 'Your coworkers kept going while you were away.';
+    : siteWaits ? `They start on ${siteWaits.replace(/^https?:\/\/|\/$/g, '').slice(0, 60)}.`
+    : sent ? 'What you shared is kept safe.' : '';
   solo?.door(gateMode === 'up'); $('#g-err').textContent = '';
   if (!$('#g-email').value && !remote) $('#g-email').value = lock?.email || '';
   setTimeout(() => ($('#g-email').value ? $('#g-pass') : $('#g-email')).focus(), 50);
@@ -153,17 +150,15 @@ $('#g-switch').onclick = () => {
     if (!confirm('Reset the password on this device? Your saved items stay here; you will choose a new password.')) return;
     localStorage.removeItem('desk.lock'); localStorage.removeItem('desk.open');
   }
-  gateMode = gateMode === 'up' ? 'in' : 'up'; showGate();
+  gateMode = gateMode === 'up' ? 'in' : 'up'; LS.set('desk.seen', true); showGate();
 };
 $('#g-settings').onclick = openSettings;
-$$('#gate-tabs button').forEach((b) => (b.onclick = () => { gateMode = b.dataset.gm; LS.set('desk.seen', true); showGate(); }));
 $('#gate-form').onsubmit = async (e) => {
   e.preventDefault();
-  const pass = $('#g-pass').value, pass2 = $('#g-pass2').value, email = $('#g-email').value.trim().toLowerCase();
+  const pass = $('#g-pass').value, email = $('#g-email').value.trim().toLowerCase();
   const err = (m) => { $('#g-err').textContent = m; $('.gate-card').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('Enter your email.');
   if (gateMode === 'up' && pass.length < 8) return err('Use at least 8 characters.');
-  if (gateMode === 'up' && pass !== pass2) return err("The passwords don't match.");
   if (!useApi()) {
     const btn = $('#g-submit'); btn.disabled = true;
     try {

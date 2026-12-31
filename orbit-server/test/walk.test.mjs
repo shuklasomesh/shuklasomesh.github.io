@@ -1,5 +1,5 @@
 // Mingle's walk: one place at a time, only answers, and the promises hold in code whatever the AI writes.
-import { test } from 'node:test'; import assert from 'node:assert/strict'; import { next, queueJob, take } from '../browse.mjs'; import { walkNow, mingleTick, cleanSettings } from '../mingle.mjs'; import { PLACES, placesOf, walkTask } from '../walk.mjs';
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { next, queueJob, take } from '../browse.mjs'; import { walkNow, mingleTick, cleanSettings } from '../mingle.mjs'; import { PLACES, placesOf, walkTask, eachOf } from '../walk.mjs';
 const T = new Date('2026-12-31T06:00:00Z');
 function world(moves = [], mingle = {}) {
   const s = new Map(), repo = { getSetting: async (u, x, d) => structuredClone(s.get(x) ?? d), setSetting: async (u, x, v) => { s.set(x, structuredClone(v)); }, delSetting: async (u, x) => { s.delete(x); }, settingsLike: async (u, p) => [...s].filter(([x]) => x.startsWith(p)).map(([key, value]) => ({ key, value: structuredClone(value) })), limited: async () => false };
@@ -32,17 +32,18 @@ test('Facebook keeps the post in the address: two posts are two, the same one is
   assert.equal((await go(1, 'a1')).move.act, 'click'); assert.equal((await go(2, 'b2')).move.act, 'click'); assert.match(note(await go(3, 'a1')), /answer already/);
   c.s.set('bw_rules', { on: true, free: true, cap: 10, never: ['OtherCo'] }); const p = page('', fb + 'c3'); p.els[0].name = 'Comment as OtherCo'; const r = await next(c, 1, id, { page: p }, T); assert.equal(r.job.state, 'stopped'); assert.match(r.job.why, /leave alone/);
 });
-test('one place after the other, one at a time, and what went out is in the book once', async () => {
-  const c = world(); const w = await walkNow(c, 1, T); assert.ok(['Reddit', 'X'].includes(w.place)); assert.equal(await walkNow(c, 1, T, w), null); const j = [...c.s].find(([k]) => k.startsWith('bw:')); assert.match(j[1].url, /search/); assert.ok(j[1].walk);
+test('one place after the other, two at a time, and what went out is in the book once', async () => {
+  const c = world(); const w = await walkNow(c, 1, T); assert.ok(['Reddit', 'X'].includes(w.place)); const both = world(), b1 = await walkNow(both, 1, T), b2 = await walkNow(both, 1, T, b1); assert.notEqual(b1.place, b2.place); assert.equal(await walkNow(both, 1, T, b2), null); const j = [...c.s].find(([k]) => k.startsWith('bw:')); assert.match(j[1].url, /search/); assert.ok(j[1].walk);
   c.s.set(j[0], { ...j[1], state: 'signin' }); const w2 = await walkNow(c, 1, T, w); assert.notEqual(w2.place, w.place); const k = [...c.s].filter(([x]) => x.startsWith('bw:')).at(-1); c.s.set(k[0], { ...k[1], state: 'done' }); assert.equal((await walkNow(c, 1, T, w2)).place, w2.place); const k3 = [...c.s].filter(([x]) => x.startsWith('bw:')).at(-1); c.s.set(k3[0], { ...k3[1], state: 'done' }); assert.equal(await walkNow(c, 1, T, { ...w2, done: [...w2.done, w2.done[1]] }), null); // nothing found twice: enough for today
   c.s.set('bw_log', [{ id: 'l1', at: T.toISOString(), site: 'reddit.com', url, kind: 'comment', words: 'An answer', who: 'alone', job: 'j', walk: 'reddit', title: 'Drowning in mail', seen: 'seen', after: url }]); c.s.set('mingle_state', { score_at: T.toISOString(), walk: w2, day: 'd' });
   for (let i = 0; i < 2; i++) await mingleTick(c, 1, { now: T, day: 'd', hm: '11:30', on: true }, async () => {}); const book = [...c.s].filter(([x]) => x.startsWith('mg:')); assert.equal(book.length, 1); assert.equal(book[0][1].state, 'posted'); assert.equal(book[0][1].place, 'reddit');
   const n = world([], { places: null }); assert.equal(await walkNow(n, 1, T), null);
 });
-test('the person chooses how many: up to 25 a day on each place, in walks of five', async () => {
-  assert.equal(cleanSettings({ each: 12 }).each, 12); assert.equal(cleanSettings({ each: 900 }).each, 25); assert.equal(cleanSettings({ each: 'x' }).each, 3); assert.equal(cleanSettings({}).each, 3);
+test('the person chooses how many: up to 40 a day on each place, in walks of ten', async () => {
+  assert.equal(cleanSettings({ each: 12 }).each, 12); assert.equal(cleanSettings({ each: 900 }).each, 40); assert.equal(cleanSettings({ each: 'x' }).each, 3); assert.equal(cleanSettings({}).each, 3);
   const out = (n) => Array.from({ length: n }, (_, i) => ({ id: 'l' + i, at: T.toISOString(), site: 'reddit.com', url: url + i, kind: 'comment', words: 'w' + i, job: 'old', walk: 'reddit', seen: 'seen' }));
-  const c = world([], { places: ['reddit'], each: 12 }); await walkNow(c, 1, T); const job = () => [...c.s].filter(([k]) => k.startsWith('bw:')).at(-1); assert.equal(job()[1].each, 5); assert.match(job()[1].task, /up to 5 of them/);
+  const c = world([], { places: ['reddit'], each: 12 }); await walkNow(c, 1, T); const job = () => [...c.s].filter(([k]) => k.startsWith('bw:')).at(-1); assert.equal(job()[1].each, 10); assert.match(job()[1].task, /up to 10 of them/);
+  assert.equal(eachOf({ each: 3 }, 'instagram'), 15); assert.equal(eachOf({ each: 3 }, 'x'), 3); assert.equal(eachOf({ each: 12 }, 'instagram'), 12); assert.equal(eachOf(cleanSettings({ much: { instagram: 90, x: 7, constructor: 5 } }), 'instagram'), 40); assert.deepEqual(cleanSettings({ much: { x: 7, constructor: 5 } }).much, { x: 7 });
   c.s.set(job()[0], { ...job()[1], state: 'done' }); c.s.set('bw_log', out(10)); assert.equal((await walkNow(c, 1, T, { day: '2026-12-31', done: ['reddit', 'reddit'] })).place, 'Reddit'); assert.equal(job()[1].each, 2);
   const over = world([click], { each: 12 }); over.s.set('bw_log', out(11)); let r = await press(over, await start(over), 'We hit this too. What did you do with the invoices?'); assert.equal(r.move.act, 'click'); // past the browser's ten, because they chose twelve
   const full = world([click], { each: 12 }); full.s.set('bw_log', out(12)); r = await press(full, await start(full), 'We hit this too. What did you do with the invoices?'); assert.equal(r.job.state, 'done'); assert.match(r.job.why, /number you chose/);

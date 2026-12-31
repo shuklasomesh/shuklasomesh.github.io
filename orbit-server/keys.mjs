@@ -96,7 +96,7 @@ export async function listBrains(ctx, uid) {
 const ownStore = (st, uid) => { if (!st || st.own) return st; const p = `own${uid}:`; return { own: true, out: async () => ((await st.out()) || []).flatMap((r) => (r.model.startsWith(p) ? [{ ...r, model: r.model.slice(p.length) }] : /^gemini/.test(r.model) ? [] : [r])), mark: (m, until) => st.mark(/^gemini/.test(m) ? p + m : m, until) }; };
 export async function brainKeys(ctx, uid) {
   if (!ctx.sign || uid == null) return {}; const have = await all(ctx.repo, uid); const [c, m, s, g] = await Promise.all(['claude', 'muse', 'search', 'gemini'].map((id) => (have[id] ? keyFor(ctx, uid, id) : null)));
-  return { ...(c || m ? { ownBrain: String(uid) } : {}), ...(c ? { anthropicKey: c.key, _claude: null } : {}), ...(m ? { museKey: m.key } : {}), ...(s ? { searchKey: s.key } : {}), ...(g ? { geminiKey: g.key, aiStore: ownStore(ctx.cfg.aiStore, uid), _out: null } : {}) };
+  return { ...(c || m ? { ownBrain: String(uid) } : {}), ...(c ? { anthropicKey: c.key, _claude: null } : {}), ...(m ? { museKey: m.key } : {}), ...(s ? { searchKey: s.key } : {}), ...(g ? { ownGemini: true, geminiKey: g.key, aiStore: ownStore(ctx.cfg.aiStore, uid), _out: null } : {}) };
 }
 /* the same person's context, thinking with their own Claude or Muse when they connected one */
 export async function withBrain(ctx, uid, more = {}) { const b = await brainKeys(ctx, uid).catch(() => ({})); return Object.keys(b).length || Object.keys(more).length ? { ...ctx, cfg: layer(ctx.cfg, { ...more, ...b }) } : ctx; }

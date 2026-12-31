@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="/orbit/idea.css">
 <link rel="stylesheet" href="/orbit/shell.css">
 <link rel="stylesheet" href="/orbit/aura.css">
+<link rel="stylesheet" href="/orbit/peek.css">
 <link rel="stylesheet" href="/orbit/solo.css">
 <link rel="stylesheet" href="/orbit/core.css">
 <link rel="stylesheet" href="/orbit/kit.css">
@@ -42,22 +43,17 @@
 <!-- ============ sign up / sign in ============ -->
 <section class="gate" id="gate" hidden>
   <div class="gate-card">
-    <div class="mode" id="gate-mode">Sign in</div>
-    <div class="gate-tabs" id="gate-tabs" role="tablist" hidden><button type="button" role="tab" data-gm="in">Sign in</button><button type="button" role="tab" data-gm="up">Create account</button></div>
-    <div class="gate-crew" aria-hidden="true"><span class="bot" data-bot="orbit"></span><span class="bot" data-bot="radar"></span><span class="bot" data-bot="builder"></span><span class="bot" data-bot="writer"></span><span class="bot" data-bot="inbox"></span></div>
-    <h1>Meet your team.</h1>
-    <p id="gate-lede"></p>
+    <h1>Welcome back</h1>
+    <p class="pk-say" id="gate-lede"></p>
+    <p class="pk-say" id="gate-mode"></p>
     <form id="gate-form" autocomplete="on">
       <div class="field" id="f-email"><label for="g-email">Email</label><input id="g-email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="g-pass" id="g-pass-label">Password</label><input id="g-pass" type="password" autocomplete="current-password" required minlength="8"></div>
-      <div class="field" id="f-pass2" hidden><label for="g-pass2">Repeat password</label><input id="g-pass2" type="password" autocomplete="new-password"></div>
-      <button class="btn" id="g-submit" type="submit">Sign in</button>
+      <button class="btn pk-go" id="g-submit" type="submit">Sign in</button>
       <p class="err" id="g-err" role="alert"></p>
     </form>
-    <p style="margin:10px 0 0; display:flex; gap:14px; flex-wrap:wrap">
-      <button class="linkish" id="g-switch" type="button" hidden>Forgot password?</button>
-      <button class="linkish" id="g-settings" type="button">Connect a server</button>
-    </p>
+    <p class="pk-swap" id="gate-swap"><span id="gate-ask"></span> <button id="g-switch" type="button">Make an account</button></p>
+    <p class="pk-swap"><button id="g-settings" type="button">Connect a server</button></p>
   </div>
 </section>
 

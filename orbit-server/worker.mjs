@@ -367,7 +367,7 @@ export default {
       if (pk) return send(pk.status, pk.body);
       const mk = await marketRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(mk.status, mk.body);
-      const bw = await browseRoute(agent, { p, M, uid, json: () => readJson(req, 256 * 1024) });
+      const bw = await browseRoute(agent, { p, M, uid, json: () => readJson(req, 768 * 1024) });
       if (bw) return send(bw.status, bw.body);
       const mr = await matesRoute(agent, { p, M, uid, json: () => readJson(req, 32 * 1024), origin: here });
       if (mr) return send(mr.status, mr.body);

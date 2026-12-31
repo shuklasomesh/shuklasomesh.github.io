@@ -11,30 +11,34 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
 <link rel="stylesheet" href="/orbit/aura.css">
+<link rel="stylesheet" href="/orbit/peek.css">
 <link rel="stylesheet" href="/orbit/browser.css">
 </head>
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i></div>
-<header class="bar"><a href="/orbit/" id="home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18"/><path d="M22.500 26v8M41.500 26v8"/></svg>aicoworkerr</a><span class="on" id="on" role="status"></span><button type="button" id="m-open" aria-haspopup="dialog" aria-controls="menu" hidden>Menu</button></header>
+<header class="bar"><a href="/orbit/" id="home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18"/><path d="M22.500 26v8M41.500 26v8"/></svg>aicoworkerr</a><span class="on" id="on" role="status"></span><button type="button" id="pause" hidden>Pause</button><button type="button" id="m-open" aria-haspopup="dialog" aria-controls="menu" hidden>Menu</button></header>
 
 <main>
-<form id="gate" hidden>
-<h1>Sign in to aicoworkerr</h1>
-<p class="q">The same account as in the app.</p>
+<form id="gate" hidden><div id="g-card">
+<h1 id="g-h">Welcome back</h1>
 <label for="g-mail">Email</label><input id="g-mail" type="email" autocomplete="username" required>
-<label for="g-pass">Password</label><input id="g-pass" type="password" autocomplete="current-password" required>
-<div class="row"><button class="do">Sign in</button><a href="https://aicoworkerr.si/orbit/">Make an account</a></div>
+<label for="g-pass">Password</label><input id="g-pass" type="password" autocomplete="current-password" minlength="8" required>
+<button class="do pk-go" id="g-go">Sign in</button>
 <p class="err" id="g-err" role="alert"></p>
-</form>
+<p class="pk-swap"><span id="g-ask">New here?</span> <button type="button" id="g-swap">Make an account</button></p>
+</div></form>
 
 <div id="desk" hidden>
 <div class="top">
 <div class="ask">
+<div class="face" aria-hidden="true"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="21"/><path d="M22.500 26v8M41.500 26v8"/></svg></div>
 <h1>What should I do?</h1>
 <form id="give">
-<label for="task" class="sr">The job, in your own words</label>
-<div class="say"><textarea id="task" rows="1" maxlength="2000" placeholder="Answer my new comments"></textarea><button class="do go" aria-label="Start"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.500 9.500 10 4l5.500 5.500"/></svg></button></div>
-<div class="row"><button type="button" class="bad" id="stop" hidden>Stop this job</button><button type="button" id="pause" hidden>Let me use the browser</button></div>
+<div class="box">
+<div class="spots" id="spots" role="group" aria-label="Where"></div>
+<div class="say"><label for="task" class="sr">The job, in your own words</label><textarea id="task" rows="1" maxlength="3000" placeholder="Answer my new comments"></textarea><button type="button" class="mic" id="mic" aria-label="Speak" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/></svg></button><button class="do go" id="send" aria-label="Start"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.500 9.500 10 4l5.500 5.500"/></svg></button></div>
+</div>
+<div class="row quick"><button type="button" id="b-show" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500" class="full"/></svg>Show me once</button><button type="button" id="b-teach"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5.200C8.500 4 6 3.600 3 4v11.500c3-.4 5.500 0 7 1.200 1.500-1.200 4-1.600 7-1.200V4c-3-.4-5.500 0-7 1.200zM10 5.200v11.500"/></svg>Teach</button></div>
 <p class="err" id="give-err" role="alert"></p>
 </form>
 <p id="need" hidden>Works in the Windows app. <a href="/aicoworkerr-browser.zip" download>Download it</a></p>
@@ -44,6 +48,12 @@
 <label><input type="radio" name="free" value="no"><span><b>Ask me first</b></span></label>
 <p class="q">LinkedIn and Instagram may limit accounts that work automatically.</p>
 </fieldset>
+<section class="card watch-me" id="showing" aria-live="polite" hidden>
+<h2>Do it once. I watch.</h2>
+<ol class="steps" id="shown"></ol>
+<form id="keep-show" hidden><label for="s-does">What is this job?</label><textarea id="s-does" rows="2" maxlength="1200" required placeholder="Comment on new photos of small shops"></textarea><label for="s-every">How often</label><select id="s-every"><option value="">Only when I press Start</option><option value="day">Every day</option><option value="weekdays">Monday to Friday</option><option value="6h">Every 6 hours</option></select></form>
+<div class="row"><button type="button" class="do" id="s-done">I am done</button><button type="button" id="s-no">Forget it</button></div><p class="err" id="s-err" role="alert"></p>
+</section>
 </div>
 
 <section id="win" class="win" aria-label="The browser" hidden>
@@ -61,10 +71,16 @@
 <div class="w-keys"><input id="w-type" aria-label="Type into the page" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" id="w-tab">Next field</button><button type="button" id="w-enter">Enter</button></div>
 <div class="w-foot"><span id="w-left"></span><button type="button" id="w-take" hidden>Take over</button><button type="button" class="do" id="w-done" hidden>I am done</button></div>
 </section>
+<section id="many" aria-label="One thing, many places"></section>
 <section id="now" aria-live="polite" aria-label="Jobs"></section>
 </div>
 
-<dialog id="menu" aria-label="Menu"><button type="button" id="m-x">Close</button>
+<dialog id="teach" class="side" aria-label="Teach"><button type="button" class="shut-d">Close</button>
+<h2>What should I remember?</h2>
+<form id="lesson"><label for="l-text" class="sr">One thing to remember</label><div class="line"><input id="l-text" maxlength="300" required placeholder="Never call people sir"><button class="do">Add</button></div><p class="err" id="l-err" role="alert"></p></form>
+<ul class="list" id="lessons"></ul>
+</dialog>
+<dialog id="menu" class="side" aria-label="Menu"><button type="button" id="m-x">Close</button>
 <section class="part">
 <h2>Every day</h2>
 <ul class="list" id="crew"></ul>

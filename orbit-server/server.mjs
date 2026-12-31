@@ -304,7 +304,7 @@ export function createOrbit(opts = {}) {
       if (pk) return send(res, pk.status, pk.body);
       const mk = await marketRoute(own, { p, M, uid, json: () => readJson(req, 32 * 1024) });
       if (mk) return send(res, mk.status, mk.body);
-      const bw = await browseRoute(own, { p, M, uid, json: () => readJson(req, 256 * 1024) });
+      const bw = await browseRoute(own, { p, M, uid, json: () => readJson(req, 768 * 1024) });
       if (bw) return send(res, bw.status, bw.body);
       const mr = await matesRoute(own, { p, M, uid, json: () => readJson(req, 32 * 1024), origin: here });
       if (mr) return send(res, mr.status, mr.body);

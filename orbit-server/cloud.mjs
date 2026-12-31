@@ -45,7 +45,7 @@ export class Hands {
   }
   async settled() {
     await this.sleep(250); if (this.child) { const c = this.child; this.child = null; if (/^https:/.test(c.url)) { await this.go(c.url); await this.cdp('Target.closeTarget', { targetId: c.targetId }, true).catch(() => {}); } } // a link that opens a new tab opens here instead
-    for (let n = 0; this.loading && n < 80; n++) await this.sleep(150); const rest = this.moved + 1200 - Date.now(); if (rest > 0) await this.sleep(rest);
+    for (let n = 0; this.loading && n < 80; n++) await this.sleep(150); const rest = this.moved + (this.calm ? 350 : 1200) - Date.now(); if (rest > 0) await this.sleep(rest);
   }
   async go(url) { this.loading = true; this.world = 0; this.moved = Date.now(); const r = await this.cdp('Page.navigate', { url }); if (r.errorText) { this.loading = false; return no('that page did not open'); } return OK; }
   async look() {
@@ -55,14 +55,18 @@ export class Hands {
       if (p?.els && (p.text.length > 60 || last)) return p; this.world = 0; await this.sleep(700); }
     const t = (await this.cdp('Target.getTargets', {}, true).catch(() => ({ targetInfos: [] }))).targetInfos.find((x) => x.targetId === this.tid)?.title || ''; return { ...no('the page could not be read'), wall: WALL.test(t) }; // a checking page keeps itself so busy that it cannot be read, but its title can
   }
+  /* what the person would see, small; only for pages without a private box */
+  async shot() { try { return (await this.cdp('Page.captureScreenshot', { format: 'jpeg', quality: 45, clip: { x: 0, y: 0, ...SIZE, scale: 0.7 } }, false, 8000)).data || ''; } catch (e) { if (this.dead) throw e; return ''; } }
   async do(m) {
-    const s = JSON.stringify; let r; this.moved = Date.now();
+    const s = JSON.stringify; let r; this.moved = Date.now(); this.calm = false;
     if (m.act === 'wait') { await this.sleep(1000); return OK; } if (m.act === 'open') return /^https:\/\//.test(m.url) ? this.go(m.url) : no('only https addresses are opened'); if (m.act === 'scroll') return this.ask(`acw.scroll(${s(m.dir)})`);
     if (m.act === 'back') { const h = await this.cdp('Page.getNavigationHistory'); if (h.currentIndex < 1) return no('there is nothing to go back to'); await this.cdp('Page.navigateToHistoryEntry', { entryId: h.entries[h.currentIndex - 1].id }); return OK; }
     if (!(r = await this.ask(`acw.check(${s(m)})`))?.ok) return r; if (m.before && !(r = await this.type(m.before.ref, m.before.text))?.ok) return r;
     if (m.act === 'type') r = await this.type(m.ref, m.text || ''); else if (m.act === 'choose') r = await this.ask(`acw.pick(${+m.ref},${s(m.text)})`); else if (m.act === 'press') { if (!(r = await this.ask(`acw.check(${s({ ref: m.ref })})`))?.ok) return r; await this.key(m.key === 'Escape' ? 'Escape' : 'Enter'); r = OK; } else r = m.act === 'click' ? await this.tap(m.ref) : no('that is not possible');
-    this.moved = Date.now(); return r;
+    this.moved = Date.now(); this.calm = m.act === 'type' || m.act === 'choose'; return r;
   }
+  /* several moves out of one thought; the first that fails ends it */
+  async all(m) { let r = await this.do(m); for (const x of m.then || []) { if (!r?.ok) break; r = await this.do(x); } return r; }
   async tap(ref) { const p = await this.ask(`acw.spot(${+ref})`); if (!p?.ok) return p; if (!p.free) return this.ask(`acw.push(${+ref})`); for (const [type, more] of [['mouseMoved', {}], ['mousePressed', { button: 'left', clickCount: 1 }], ['mouseReleased', { button: 'left', clickCount: 1 }]]) await this.cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, ...more }); return OK; }
   async type(ref, words) { let r = await this.tap(ref); if (!r?.ok) return r; await this.sleep(200); r = await this.ask(`acw.ready(${+ref})`); if (!r?.ok) return r; if (!r.empty) await this.key('Backspace'); if (words) await this.cdp('Input.insertText', { text: words }); await this.sleep(300); return this.ask(`acw.has(${+ref},${JSON.stringify(words)})`); }
   async key(key) { const code = { Enter: 13, Escape: 27, Backspace: 8 }[key], text = key === 'Enter' ? '\r' : ''; await this.cdp('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code: key, windowsVirtualKeyCode: code, text }); await this.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code }); }
@@ -121,13 +125,13 @@ export class CloudRun {
     const fresh = !this.h || this.h.dead, page = fresh ? await this.lastPage(t.job) : '', h = await this.open(page); if (fresh) { this.after = null; this.own = await withBrain(this.ctx, uid).catch(() => this.ctx); } const ctx = this.own; let job = t.job, move = t.move, result = this.after; this.after = null;
     if (!page && !job.steps.length && job.url && !move) result = await h.do({ act: 'open', url: job.url });
     for (let n = 0; n < EACH_TURN; n++) {
-      if (move && move.act !== 'wait') result = await h.do(move); const p = await h.look(); if (this.hold) return 1000; // they took over while it was looking
+      if (move && move.act !== 'wait') result = await h.all(move); const p = await h.look(); if (this.hold) return 1000; // they took over while it was looking
       if (p.wall) { await walled(ctx, uid, job.id); return 100; }
-      const awake = setInterval(() => h.cdp('Browser.getVersion', {}, true).catch(() => {}), 15e3); // a browser nobody talks to closes itself while the AI thinks
-      const r = await next(ctx, uid, job.id, { page: p.els ? p : { url: '', title: '', text: 'The page could not be read.', els: [] }, ...(result ? { result } : p.ok === false ? { result: p } : {}) }).finally(() => clearInterval(awake)); job = r.job; move = r.move; result = null;
+      const shot = this.eyes && p.els && !p.els.some((e) => e.secret) ? await h.shot() : ''; const awake = setInterval(() => h.cdp('Browser.getVersion', {}, true).catch(() => {}), 15e3); // a browser nobody talks to closes itself while the AI thinks
+      const r = await next(ctx, uid, job.id, { page: p.els ? p : { url: '', title: '', text: 'The page could not be read.', els: [] }, ...(shot ? { shot } : {}), ...(result ? { result } : p.ok === false ? { result: p } : {}) }).finally(() => clearInterval(awake)); job = r.job; move = r.move; this.eyes = !!r.eyes; result = null;
       if (job.state !== 'running' || !move) { await this.keep().catch(() => {}); return 100; }
     }
-    if (move.act !== 'wait') this.after = await h.do(move); return 50;
+    if (move.act !== 'wait') this.after = await h.all(move); return 50;
   }
 }
 

@@ -10,6 +10,8 @@ import { layer } from './ai-pool.mjs';
 import { openUrl } from './market.mjs';
 import { fail, line, rid, text, tooMany } from './relay.mjs';
 import { asComment, isWalk, WALK, notHere, walked } from './walk.mjs';
+import { agreed, fill, goMany, planMany } from './many.mjs';
+import { learn, lessonsOf, lessonsText, stepsOf, unlearn } from './teach.mjs';
 
 const DAY = 864e5, MIN = 60e3; export const MAX_STEPS = 60, KEEP_LOG = 300;
 const START = { on: true, free: null, cap: 10, never: [] }, OVER = ['done', 'stuck', 'stopped'], AWAY = 150e3; // a browser that was quiet this long is off
@@ -57,11 +59,12 @@ const ALWAYS_ASK = ['delete', 'agree'], TO_PEOPLE = ['post', 'comment', 'message
 
 /* ---------------- one look, one move ---------------- */
 const ACTS = ['open', 'click', 'type', 'choose', 'press', 'scroll', 'back', 'wait', 'signin', 'ask', 'done', 'stuck'];
-const MOVE = { type: 'object', additionalProperties: false, required: ['say', 'act', 'ref', 'text', 'goes_out'], properties: {
+const MOVE = { type: 'object', additionalProperties: false, required: ['say', 'act', 'ref', 'text', 'goes_out', 'then'], properties: {
   say: { type: 'string', description: 'What you do now and why, one short plain sentence to the person' }, act: { type: 'string', enum: ACTS },
   ref: { type: 'integer', description: 'Number of the thing on the page, 0 when none' }, text: { type: 'string', description: 'open: the https address. type: the whole text of the box. choose: the option. press: Enter or Escape. scroll: down or up. ask: your question. done: the result, with links and names found. stuck: what stopped you. Otherwise empty' },
-  goes_out: { type: 'boolean', description: 'True when this press sends, publishes, saves, deletes or changes anything' } } };
-const HOW = `You work in a person's own web browser, in the accounts they are signed in to. You get a job, what you did so far, and the page as it is now. Things you can use have a number in square brackets. Choose exactly one next move.
+  goes_out: { type: 'boolean', description: 'True when this press sends, publishes, saves, deletes or changes anything' },
+  then: { type: 'array', description: 'Up to four further moves that can be made at once, without looking again: filling the other boxes, and at the end one harmless press or scroll. Empty when the page has to be seen first', items: { type: 'object', additionalProperties: false, required: ['act', 'ref', 'text'], properties: { act: { type: 'string', enum: ['type', 'choose', 'scroll', 'click'] }, ref: { type: 'integer' }, text: { type: 'string' } } } } } };
+const HOW = `You work in a person's own web browser, in the accounts they are signed in to. You get a job, what you did so far, and the page as it is now. Things you can use have a number in square brackets. Choose the next move, and in "then" what can follow at once: every look costs the person time.
 - Only use numbers that are on the page now. If what you need is not there, scroll, search the site, or open an address you are sure of.
 - type replaces everything in the box. Write the way the person would: short, specific, true. Never invent experience, numbers, clients or links. Use only what the job and "about the person" say.
 - Before the button that sends or saves, the text has to be in the box. Never ask for permission: the app does that where it is needed. Decide small things yourself. Use ask only when the job cannot be finished without something only the person knows.
@@ -74,30 +77,48 @@ export function cleanPage(p = {}) {
   const els = (Array.isArray(p.els) ? p.els : []).slice(0, 220).map((e) => ({ ref: Number(e?.ref) | 0, role: line(e?.role, 20), name: line(e?.name, 140), value: e?.secret ? '' : text(e?.value, 4000), ...(e?.secret ? { secret: true } : {}), ...(e?.search ? { search: true } : {}) })).filter((e) => e.ref > 0);
   return { url: String(p.url || '').slice(0, 600), title: line(p.title, 160), text: text(p.text, 14_000), els, more: !!p.more };
 }
+/* the moves that follow without a new look: only filling boxes, scrolling, and one last press that sends nothing. A press that goes out always waits for its own look */
+function follow(m, page, job, rules) {
+  const out = [], seen = structuredClone(page), typed = [...(job.typed || [])]; if (['type', 'choose'].includes(m.act)) { const e = seen.els.find((x) => x.ref === m.ref); if (e) e.value = fill(job, m.text); } else if (m.act !== 'scroll') return out;
+  for (const t of (Array.isArray(m.then) ? m.then : []).slice(0, 4)) {
+    const el = seen.els.find((e) => e.ref === t?.ref), said = text(fill(job, t?.text), 9000); if (t?.act === 'scroll') { out.push({ act: 'scroll', dir: /up/i.test(said) ? 'up' : 'down' }); break; }
+    if (!el || el.secret || rules.never.some((w) => [el.name, said].some((x) => String(x || '').toLowerCase().includes(w.toLowerCase())))) break;
+    if (t.act === 'type' && el.role === 'textbox' || t.act === 'choose') { if (t.act === 'type') typed.push(said); el.value = said; out.push({ act: t.act, ref: el.ref, text: said, label: el.name }); continue; }
+    if (t.act === 'click' && !kindOf({ act: 'click', ref: el.ref, goes_out: false }, seen, typed)) out.push({ act: 'click', ref: el.ref, label: el.name }); break;
+  } job.typed = typed.slice(-6); return out;
+}
 let crowded = 0;
-async function think(ctx, uid, job, page) {
-  const ask = { tier: 'fast', effort: 'low', schema: MOVE, system: HOW, content: `JOB: ${job.task}
+/* pages whose point is a picture, pages that say almost nothing in words, and pages where the last move failed: there it gets to see the page too */
+const PICTURES = /(^|\.)(instagram|facebook|pinterest|canva|youtube|tiktok|behance|dribbble)\.com$/;
+const trouble = (job) => !!job.same || /^it did not work/.test(job.steps.at(-1)?.note || '');
+export const wantsEyes = (job, page) => !page.els.some((e) => e.secret) && (PICTURES.test(siteOf(page.url)) || page.text.length < 500 || trouble(job));
+async function think(ctx, uid, job, page, shot) {
+  // a stuck job is worth the better head, when the person pays for it with a key of their own
+  const strong = trouble(job) && (ctx.cfg.ownGemini || ctx.cfg.ownBrain); const words = `JOB: ${job.task}${job.how?.length ? `\nTHE PERSON SHOWED IT ONCE. Do it the same way, step for step. Names and words in it are examples: take new people, and write fresh words for each:\n${job.how.map((x, n) => `${n + 1}. ${x}`).join('\n')}` : ''}
 ABOUT THE PERSON: ${clip(await ctx.profileFor(uid), 1500)}
+${await lessonsText(ctx.repo, uid)}
 SO FAR:
 ${job.steps.slice(-14).map((s, n) => `${n + 1}. ${s.say}${s.note ? ` (${s.note})` : ''}`).join('\n') || 'nothing yet'}
 PAGE NOW: ${page.title} ${page.url}
-${page.text || 'an empty page'}${page.more ? '\n(more further down: scroll)' : ''}` };
+${page.text || 'an empty page'}${page.more ? '\n(more further down: scroll)' : ''}${shot ? '\nThe picture shows the same page as the person sees it. Press things only by their number in the list.' : ''}`;
+  const ask = { tier: strong ? 'main' : 'fast', effort: 'low', schema: MOVE, system: HOW, content: shot ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: shot } }, { type: 'text', text: words }] : words };
   if (ctx.browseThink) return ctx.browseThink(ask);
   // Google's free AI is crowded at times. Once it was, the backup goes first for a few minutes: a browser that waits costs minutes too
-  const { cfg } = ctx, log = (x) => { if (/^gemini\S*: (5\d\d|\w*(Timeout|Abort))/.test(x)) crowded = Date.now() + 4 * MIN; cfg.log?.(x); }, quick = { hurry: true, geminiRetries: 1, geminiTimeout: 14_000, geminiBudget: 14_000, backupTimeout: 25_000, log };
+  const { cfg } = ctx, log = (x) => { if (/^gemini\S*: (5\d\d|\w*(Timeout|Abort))/.test(x)) crowded = Date.now() + 4 * MIN; cfg.log?.(x); }, quick = { hurry: true, geminiRetries: 1, geminiTimeout: 14_000, geminiBudget: 14_000, backupTimeout: 25_000, log }; if (strong) Object.assign(quick, { geminiTimeout: 40_000, geminiBudget: 40_000 });
   if (Date.now() < crowded && cfg.cfAI && !cfg.anthropicKey) try { return await claudeJSON(layer(cfg, { ...quick, geminiKey: '' }), ask); } catch { /* then the usual way */ } return claudeJSON(layer(cfg, quick), ask);
 }
 
 const end = (job, state, why) => { job.state = state; job.why = text(why, 3000); job.ask = null; job.move = null; return job; };
-const send = (job, move) => ({ job: view(job), move });
+const send = (job, move) => ({ job: view(job), move, ...(move && wantsEyes(job, { url: job.page || '', text: 'x'.repeat(job.words ?? 999), els: [] }) ? { eyes: true } : {}) });
 const tell = (ctx, uid, job, title, body) => ctx.notify?.(ctx, uid, { title, body: text(body, 900), url: '/orbit/browser.html', tag: 'bw-' + job.id, ...(job.by && OVER.includes(job.state) ? { later: true } : {}) }).catch?.(() => {});
-export const view = ({ id, task, url, state, why, steps, ask, at, name }) => ({ id, task, url, state, why, steps: steps.slice(-40).map(({ say, note, at: t }) => ({ say, note, at: t })), ask: ask && { kind: ask.kind, site: ask.site, button: ask.button, words: ask.words, edit: ask.edit, question: ask.question, title: ask.title, url: ask.url }, at, name });
+export const view = ({ id, task, url, state, why, steps, ask, at, name, many, page }) => ({ id, task: many ? task.split('\n')[0] : task, url, state, why, ...(many ? { many } : {}), ...(page ? { page } : {}), steps: steps.slice(-40).map(({ say, note, at: t }) => ({ say, note, at: t })), ask: ask && { kind: ask.kind, site: ask.site, button: ask.button, words: ask.words, edit: ask.edit, question: ask.question, title: ask.title, url: ask.url }, at, name });
 
 /* the move that a yes sets free: it carries what the person saw, and the helper checks it against the page once more */
 const press = (a, typed) => ({ act: a.act, ref: a.ref, key: a.key, label: a.label, ...(typed != null ? { before: { ref: a.boxes[0].ref, text: typed } } : { hold: a.boxes }) });
 async function out(repo, uid, job, a, who, words) {
   const log = await logOf(repo, uid), x = { id: rid(4), at: new Date().toISOString(), site: a.site, url: a.url, kind: a.kind, button: a.button, words: text(words, 3000), who, job: job.id, ...(job.walk ? { walk: job.walk, title: a.title } : {}), seen: null };
   await repo.setSetting(uid, 'bw_log', [x, ...log].slice(0, KEEP_LOG)); job.out = x.id;
+  for (let n = 0; n < 3; n++) { const now = await logOf(repo, uid); if (now.some((y) => y.id === x.id)) break; await repo.setSetting(uid, 'bw_log', [x, ...now].slice(0, KEEP_LOG)); } // jobs run side by side: another one may have written in the same moment
 }
 async function settle(repo, uid, job, page, result) { // was it really there afterwards?
   const log = await logOf(repo, uid), x = log.find((y) => y.id === job.out); job.out = null; if (!x) return;
@@ -113,11 +134,11 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   const page = cleanPage(b.page), site = siteOf(page.url);
   if (job.out) await settle(repo, uid, job, page, b.result); else if (b.result?.ok === false && job.steps.length) job.steps.at(-1).note = 'it did not work: ' + line(b.result.why, 120);
   if (job.walk && walked(job, await logOf(repo, uid), now) >= (job.each || WALK)) return send(await save(repo, uid, end(job, 'done', `${job.each || WALK} out.`)), null);
-  if (job.steps.length >= MAX_STEPS) return send(await save(repo, uid, end(job, 'stuck', `${MAX_STEPS} steps and not finished. Give it a smaller job.`)), null);
+  const most = job.walk ? MAX_STEPS * 2 : MAX_STEPS; if (job.steps.length >= most) return send(await save(repo, uid, end(job, 'stuck', `${most} steps and not finished. Give it a smaller job.`)), null);
   if (await tooMany(ctx, 'bw:' + uid, 1500, DAY)) throw fail(429, 'That is enough for one day.');
-  const m = await think(ctx, uid, job, page); const el = page.els.find((e) => e.ref === m.ref), said = text(m.text, 6000), key = /esc/i.test(said) ? 'Escape' : 'Enter';
-  job.page = /^https:/.test(page.url) ? page.url : job.page; // where a new browser goes on
-  const step = { say: line(m.say, 240) || 'Going on', at: now.toISOString() }; const again = async (note) => { job.steps.push({ ...step, note }); await save(repo, uid, job); return { job: view(job), move: { act: 'wait' } }; };
+  const shot = wantsEyes(job, page) && /^[A-Za-z0-9+/=]{500,400000}$/.test(b.shot || '') ? b.shot : ''; const m = await think(ctx, uid, job, page, shot); const el = page.els.find((e) => e.ref === m.ref), said = text(fill(job, m.text), 9000), key = /esc/i.test(said) ? 'Escape' : 'Enter';
+  job.words = page.text.length; job.page = /^https:/.test(page.url) ? page.url : job.page; // where a new browser goes on
+  const step = { say: line(m.say, 240) || 'Going on', at: now.toISOString() }; const again = async (note) => { job.steps.push({ ...step, note }); await save(repo, uid, job); return send(job, { act: 'wait' }); };
   const same = [m.act, m.ref, said, page.url].join('|'); job.same = job.last === same ? (job.same || 0) + 1 : 0; job.last = same; if (job.same >= 3) return send(await save(repo, uid, end(job, 'stuck', 'The page does not react to what I do. ' + step.say)), null);
   if (m.act === 'done' || m.act === 'stuck') { if (m.act === 'done') job.steps.push(step); await save(repo, uid, end(job, m.act, said || step.say)); if (m.act === 'done' && said) { const log = await logOf(repo, uid), x = log.find((y) => y.job === job.id && y.seen !== 'failed' && !y.said); if (x) { x.said = line(said, 300); await repo.setSetting(uid, 'bw_log', log); } } /* what the page answered stands beside what went out */ await tell(ctx, uid, job, m.act === 'done' ? 'Done: ' + line(job.name || job.task, 60) : 'It got stuck', job.why); return send(job, null); }
   const login = async () => { job.state = 'signin'; job.ask = { site }; await save(repo, uid, job); await tell(ctx, uid, job, `Sign in to ${site} once`, 'Open this and sign in there, on your phone or computer. Then it goes on by itself.'); return send(job, null); };
@@ -131,16 +152,17 @@ export async function next(ctx, uid, id, b, now = new Date()) {
   const never = rules.never.find((w) => [page.url, page.title, el?.name, said, ...boxes(page).map((x) => x.value)].some((t) => String(t || '').toLowerCase().includes(w.toLowerCase())));
   if (never && ['click', 'type', 'choose', 'press'].includes(m.act)) return send(await save(repo, uid, end(job, 'stopped', `This touches "${never}", which you told me to leave alone.`)), null);
   let kind = kindOf({ ...m, key }, page, job.typed); if (job.walk) kind = asComment(kind, m, page, boxes(page).map((x) => x.value).join('')); job.steps.push(step);
-  if (!kind) { await save(repo, uid, job); return send(job, { act: m.act, ref: m.ref, text: said, key, label: el?.name, dir: /up/i.test(said) ? 'up' : 'down' }); }
+  if (!kind) { const then = follow(m, page, job, rules); await save(repo, uid, job); return send(job, { act: m.act, ref: m.ref, text: said, key, label: el?.name, dir: /up/i.test(said) ? 'up' : 'down', ...(then.length ? { then } : {}) }); }
   const full = boxes(page), words = full.map((x) => x.value).join('\n\n'); const a = { kind, site, url: page.url, title: page.title, act: m.act, ref: m.ref, key, label: el.name, button: m.act === 'press' ? 'Enter' : el.name, words, boxes: full.slice(0, 6).map((x) => ({ ref: x.ref, value: x.value })), edit: full.length === 1 };
   if (['pay', 'human'].includes(kind) || (site === 'news.ycombinator.com' && ['comment', 'post', 'message', 'save', 'other'].includes(kind))) { job.state = 'yours'; job.ask = { ...a, question: kind === 'pay' ? 'This costs money. Look at it and press it yourself.' : kind === 'human' ? 'The site wants to know that you are human. Please do this one yourself.' : 'Hacker News does not allow words written by AI. Write this one yourself.' }; await save(repo, uid, job); await tell(ctx, uid, job, 'This step is yours', job.ask.question); return send(job, null); }
   const log = await logOf(repo, uid), today = log.filter((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < DAY).length;
   if (today >= rules.cap && !job.walk) /* a walk has its own number, chosen on Mingle's page */ return send(await save(repo, uid, end(job, 'stopped', `${rules.cap} on ${site} today is enough. More looks like spam, and the site notices.`)), null);
   // they said yes to exactly this a moment ago, and the page was a new one before it could be pressed
   const y = job.okd; if (y && !y.used && y.site === site && y.kind === kind && y.button === a.button && squash(y.words) === squash(words) && now - Date.parse(y.at) < 60 * MIN) { y.used = true; await out(repo, uid, job, a, 'you', words); await save(repo, uid, job); return send(job, press(a)); }
+  if (agreed(job, kind, site, full, log)) { await out(repo, uid, job, a, 'you', job.given.title ? job.given.title + '\n\n' + job.given.body : job.given.body); await save(repo, uid, job); return send(job, press(a)); } // they saw these words and said yes to all places at once
   const mg = job.walk ? await get(repo, uid, 'mingle', {}) : null, no = job.walk ? notHere(job, kind, page, words, log, mg, now) : '';
   if (no === 'stop') return send(await save(repo, uid, end(job, 'done', 'That is the number you chose for today.')), null); if (no) { job.steps.at(-1).note = no; await save(repo, uid, job); return send(job, { act: 'wait' }); }
-  if (rules.free && (!job.walk || mg.go) && !ALWAYS_ASK.includes(kind) && !(job.by === 'chief' && TO_PEOPLE.includes(kind))) { // what Chief thought up by itself does not speak to people unasked
+  if (rules.free && (!job.walk || job.many || mg.go) && !ALWAYS_ASK.includes(kind) && !(job.by === 'chief' && TO_PEOPLE.includes(kind))) { // what Chief thought up by itself does not speak to people unasked
     if (['comment', 'message'].includes(kind) && words && log.some((x) => x.site === site && x.seen !== 'failed' && now - Date.parse(x.at) < 7 * DAY && squash(x.words) === squash(words))) { job.steps.at(-1).note = 'not pressed: these exact words went out before. Write something that fits this person'; await save(repo, uid, job); return send(job, { act: 'wait' }); }
     await out(repo, uid, job, a, 'alone', words); await save(repo, uid, job); return send(job, press(a));
   }
@@ -154,9 +176,9 @@ export async function answer(ctx, uid, id, b) {
   // the answer may come from the phone: the move waits in the job until the browser takes it
   const a = job.ask, was = job.state, go = async (move) => { job.move = move; job.state = 'running'; job.ask = null; return { job: view(await save(repo, uid, job)) }; }; const last = job.steps.at(-1) || {};
   if (was !== 'asks') { last.note = was === 'ask' ? 'the person said: ' + line(b.text, 600) : b.yes === false ? 'the person did not do this' : 'the person did this part'; return go({ act: 'wait' }); }
-  if (!b.yes) { last.note = 'the person said no' + (b.text ? ': ' + line(b.text, 300) : ''); return go({ act: 'wait' }); }
+  if (!b.yes) { last.note = 'the person said no' + (b.text ? ': ' + line(b.text, 300) : ''); if (b.text) await learn(repo, uid, { text: b.text, from: 'no' }); return go({ act: 'wait' }); }
   if (!(await rulesOf(repo, uid)).on) throw fail(409, 'Everything is stopped. Switch it on first.');
-  const now = b.text == null ? null : text(b.text, 6000), edited = a.edit && now && now !== a.words; await out(repo, uid, job, a, 'you', edited ? now : a.words); job.okd = { site: a.site, kind: a.kind, button: a.button, words: edited ? now : a.words, at: new Date().toISOString() }; return go(press(a, edited ? now : null));
+  const now = b.text == null ? null : text(b.text, 6000), edited = a.edit && now && now !== a.words; if (edited && a.words) await learn(repo, uid, { was: a.words, now }); await out(repo, uid, job, a, 'you', edited ? now : a.words); job.okd = { site: a.site, kind: a.kind, button: a.button, words: edited ? now : a.words, at: new Date().toISOString() }; return go(press(a, edited ? now : null));
 }
 
 /* ---------------- the browser asks for work ---------------- */
@@ -167,13 +189,14 @@ export function slot(c, now, tz) {
   const d = new Date(+now + tz * MIN), day = d.toISOString().slice(0, 10), hm = d.toISOString().slice(11, 16); if (!c.every) return '';
   if (c.every === '6h') return `${day} ${Math.floor(d.getUTCHours() / 6)}`; if (hm < (c.at || '09:00')) return ''; if (c.every === 'weekdays' && [0, 6].includes(d.getUTCDay())) return ''; if (c.every === 'week' && d.getUTCDay() !== (c.day ?? 1)) return ''; return day;
 }
-const make = (repo, uid, { task, name = '', url = '', by = '', walk = '', each = 0 }) => save(repo, uid, { id: rid(), task, name, url, by, ...(walk ? { walk, each } : {}), state: 'queued', why: '', steps: [], ask: null, at: new Date().toISOString() });
-export async function take(ctx, uid, who, now = new Date()) {
+const make = (repo, uid, { task, name = '', url = '', by = '', walk = '', each = 0, how, given, many }) => save(repo, uid, { id: rid(), task, name, url, by, ...(how?.length ? { how } : {}), ...(given ? { given } : {}), ...(many ? { many } : {}), ...(walk ? { walk, each } : {}), state: 'queued', why: '', steps: [], ask: null, at: new Date().toISOString() });
+/* busy: the jobs this browser has in its other tabs. Two jobs never work on the same site at the same time */
+export async function take(ctx, uid, who, now = new Date(), busy = []) {
   const { repo } = ctx, beat = await get(repo, uid, 'bw_beat', null); if (beat && beat.who !== who && now - Date.parse(beat.at) < AWAY) return { job: null, other: true };
   if (!beat || beat.who !== who || now - Date.parse(beat.at) > 50e3) await repo.setSetting(uid, 'bw_beat', { who, at: now.toISOString() }); if (!(await rulesOf(repo, uid)).on) return { job: null, off: true };
-  const crew = await get(repo, uid, 'bw_crew', []); if (crew.some((c) => c.every)) { const tz = await TZ(repo, uid); for (const c of crew) { const s = slot(c, now, tz); if (!s || s === c.last) continue; c.last = s; await repo.setSetting(uid, 'bw_crew', crew); await make(repo, uid, { task: c.does, name: c.name, url: c.url, by: 'clock' }); } }
-  const jobs = (await jobsOf(repo, uid)).reverse(), job = jobs.find((j) => j.state === 'running') || jobs.find((j) => j.state === 'queued'); if (!job) return { job: null };
-  const move = job.move || null; job.move = null; job.state = 'running'; await save(repo, uid, job); return { job: view(job), move };
+  const crew = await get(repo, uid, 'bw_crew', []); if (crew.some((c) => c.every)) { const tz = await TZ(repo, uid); for (const c of crew) { const s = slot(c, now, tz); if (!s || s === c.last) continue; c.last = s; await repo.setSetting(uid, 'bw_crew', crew); await make(repo, uid, { task: c.does, name: c.name, url: c.url, how: c.how, by: 'clock' }); } }
+  const jobs = (await jobsOf(repo, uid)).reverse(), at = (j) => siteOf(j.page || j.url), taken = jobs.filter((j) => busy.includes(j.id)).map(at), idle = (j) => !busy.includes(j.id) && !(at(j) && taken.includes(at(j))), job = jobs.find((j) => j.state === 'running' && idle(j)) || jobs.find((j) => j.state === 'queued' && idle(j)); if (!job) return { job: null };
+  const move = job.move || null; job.move = null; job.state = 'running'; await save(repo, uid, job); return { ...send(job, move), more: jobs.some((j) => j !== job && ['queued', 'running'].includes(j.state) && idle(j)) };
 }
 
 /* is anything waiting for a browser? Looked at by the clock */
@@ -184,8 +207,8 @@ const wakeUp = async (ctx, uid) => { try { const { cloudDue } = await import('./
 
 /* ---------------- the routes ---------------- */
 export async function homeOf(repo, uid) {
-  const [rules, log, jobs, crew, beat] = await Promise.all([rulesOf(repo, uid), logOf(repo, uid), jobsOf(repo, uid), get(repo, uid, 'bw_crew', []), get(repo, uid, 'bw_beat', null)]);
-  return { rules: { on: rules.on, free: rules.free, cap: rules.cap, never: rules.never }, log, jobs: jobs.slice(0, 12).map(view), crew: crew.map(({ last, ...c }) => c), browser: beat ? { on: Date.now() - Date.parse(beat.at) < AWAY, at: beat.at, who: beat.who === 'cloud' ? 'cloud' : 'pc' } : null };
+  const [rules, log, jobs, crew, beat, lessons, many] = await Promise.all([rulesOf(repo, uid), logOf(repo, uid), jobsOf(repo, uid), get(repo, uid, 'bw_crew', []), get(repo, uid, 'bw_beat', null), lessonsOf(repo, uid), get(repo, uid, 'bw_many', [])]);
+  return { lessons, many, rules: { on: rules.on, free: rules.free, cap: rules.cap, never: rules.never }, log, jobs: jobs.slice(0, 16).map(view), crew: crew.map(({ last, ...c }) => c), browser: beat ? { on: Date.now() - Date.parse(beat.at) < AWAY, at: beat.at, who: beat.who === 'cloud' ? 'cloud' : 'pc' } : null };
 }
 export async function setRules(repo, uid, b) {
   const r = await rulesOf(repo, uid); if (typeof b.on === 'boolean') r.on = b.on; if (typeof b.free === 'boolean') r.free = b.free; if (Number.isInteger(b.cap)) r.cap = Math.min(25, Math.max(1, b.cap));
@@ -193,7 +216,7 @@ export async function setRules(repo, uid, b) {
   await repo.setSetting(uid, 'bw_rules', r); if (!r.on) for (const j of await jobsOf(repo, uid)) if (!OVER.includes(j.state)) await save(repo, uid, end(j, 'stopped', 'You stopped everything.'));
 }
 export async function addMate(ctx, uid, b) {
-  const { repo } = ctx, list = await get(repo, uid, 'bw_crew', []); const x = { id: rid(4), name: line(b.name, 40), does: text(b.does, 1500), url: b.url ? openUrl(b.url) || '' : '', every: EVERY.includes(b.every) ? b.every : '', at: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.at || '') ? b.at : '09:00' };
+  const { repo } = ctx, list = await get(repo, uid, 'bw_crew', []); const x = { id: rid(4), name: line(b.name, 40), does: text(b.does, 1500), url: b.url ? openUrl(b.url) || '' : '', every: EVERY.includes(b.every) ? b.every : '', at: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.at || '') ? b.at : '09:00' }; const how = stepsOf(b.steps); if (how.length) x.how = how;
   if (!x.name || x.does.length < 8) throw fail(400, 'Give it a name and say what it does.'); if (list.length >= 12) throw fail(409, 'Twelve is the most. Remove one first.');
   if (x.every) x.last = slot(x, new Date(), await TZ(repo, uid)); // starts at its next time, not at once
   await repo.setSetting(uid, 'bw_crew', [...list, x]); return x;
@@ -203,15 +226,19 @@ export async function queueJob(ctx, uid, b) {
   const { repo } = ctx; if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (!(await rulesOf(repo, uid)).on) throw fail(409, 'Everything is stopped in the browser. Switch it on first.');
   const task = text(b.task, 2000); if (task.length < 8) throw fail(400, 'Say what should be done.'); if (await tooMany(ctx, 'bwj:' + uid, 40, DAY)) throw fail(429, 'Forty jobs today is the most.');
   const old = await jobsOf(repo, uid); for (const j of old.slice(25)) if (OVER.includes(j.state)) await repo.delSetting(uid, 'bw:' + j.id); if (old.filter((j) => j.state === 'queued').length >= 10) throw fail(409, 'Ten jobs are waiting already.');
-  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle'].includes(b.by) ? b.by : '', walk: b.by === 'mingle' && isWalk(b.walk) ? b.walk : '', each: Math.min(WALK, Math.max(1, b.each | 0)) }); await wakeUp(ctx, uid); return j;
+  const url = b.url ? openUrl(b.url) : null; if (b.url && !url) throw fail(400, 'That address cannot be opened.'); const j = await make(repo, uid, { task, name: line(b.name, 40), url: url || '', by: ['chief', 'mingle'].includes(b.by) ? b.by : '', walk: b.by === 'mingle' && isWalk(b.walk) ? b.walk : '', each: Math.min(WALK, Math.max(1, b.each | 0)), how: b.crew ? (await get(repo, uid, 'bw_crew', [])).find((c) => c.id === b.crew)?.how : null }); await wakeUp(ctx, uid); return j;
 }
 export async function browseRoute(ctx, { p, M, uid, json }) {
-  const m = /^\/api\/browse(?:\/(rules|crew|take|cloud|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body });
+  const m = /^\/api\/browse(?:\/(rules|crew|take|cloud|many|lessons|[0-9a-f]{12}))?(?:\/(next|answer|[0-9a-f]{8}))?$/.exec(p); if (!m) return null; const { repo } = ctx, ok = (body) => ({ status: 200, body }); let b0;
   try {
     const homeAll = async () => ({ ...(await homeOf(repo, uid)), cloud: await (await import('./cloud.mjs')).cloudHome(ctx, uid) });
     if (!m[1] && M === 'GET') return ok(await homeAll()); if (m[1] === 'cloud') return M === 'POST' ? ok(await (await import('./cloud.mjs')).cloudRoute(ctx, uid, await json())) : null;
     if (m[1] === 'rules' && M === 'PUT') { await setRules(repo, uid, await json()); await wakeUp(ctx, uid); return ok(await homeAll()); }
-    if (m[1] === 'take') return M === 'POST' ? ok(await take(ctx, uid, line((await json()).who, 40) || 'browser')) : null;
+    if (m[1] === 'take') return M === 'POST' ? ok(await take(ctx, uid, line((b0 = await json()).who, 40) || 'browser', new Date(), Array.isArray(b0.busy) ? b0.busy.slice(0, 6).map(String) : [])) : null;
+    if (m[1] === 'lessons') { if (M === 'POST') { const b = await json(); if (text(b.text, 300).length < 4) throw fail(400, 'Write a whole sentence.'); await learn(repo, uid, { text: b.text }); } else if (M === 'DELETE' && m[2]) await unlearn(repo, uid, m[2]); else return null; return ok(await homeAll()); }
+    if (m[1] === 'many' && M === 'POST') { // one sentence, many places
+      const rules = await rulesOf(repo, uid); if (!rules.on) throw fail(409, 'Everything is stopped. Switch it on first.'); const b = await json(); let id = m[2], go = b; if (!id) { id = (await planMany(ctx, uid, b)).id; if (!rules.free) return ok(await homeAll()); go = {}; } // who chose "by itself" is not asked again
+      if (await goMany(ctx, uid, id, go, (x) => make(repo, uid, x))) await wakeUp(ctx, uid); return ok(await homeAll()); }
     if (m[1] === 'crew') {
       if (M === 'DELETE' && m[2]) await repo.setSetting(uid, 'bw_crew', (await get(repo, uid, 'bw_crew', [])).filter((x) => x.id !== m[2])); else if (M === 'POST') await addMate(ctx, uid, await json()); else return null; return ok(await homeAll());
     }

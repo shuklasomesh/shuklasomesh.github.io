@@ -54,14 +54,24 @@
     let r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, doc = e.ownerDocument, hit = doc.elementFromPoint(x, y); while (hit?.shadowRoot && hit.shadowRoot.elementFromPoint(x, y) && hit.shadowRoot.elementFromPoint(x, y) !== hit) hit = hit.shadowRoot.elementFromPoint(x, y);
     const free = !!hit && (hit === e || e.contains(hit) || hit.contains(e) || !!e.labels && [...e.labels].some((l) => l.contains(hit)));
     for (let w = doc.defaultView; w !== window && w.frameElement; w = w.parent) { const f = w.frameElement.getBoundingClientRect(); x += f.left; y += f.top; }
-    return { ok: true, x, y, free };
+    return { ok: true, x, y, free, l: x - r.width / 2, t: y - r.height / 2, w: r.width, h: r.height };
   }
   const push = (ref) => { const e = at(ref); if (!e) return no('the page has changed'); e.click(); return { ok: true }; };
   function ready(ref) { // the box is focused and everything in it is marked, so that the new words replace it
     const e = at(ref); if (!e) return no('the page has changed'); if (secret(e)) return no('that box is private'); e.focus(); if (e.select) e.select(); else { const s = e.ownerDocument.getSelection(), g = e.ownerDocument.createRange(); g.selectNodeContents(e); s.removeAllRanges(); s.addRange(g); } return { ok: true, empty: !squash(valueOf(e)) };
   }
-  const has = (ref, t) => { const e = at(ref); return e && squash(valueOf(e)) === squash(t) ? { ok: true } : no('the words did not arrive in the box'); };
+  const bare = (s) => String(s ?? '').replace(/[\s\u200b\ufeff]+/g, ''); // an editor makes its own paragraphs
+  const has = (ref, t) => { const e = at(ref); return e && bare(valueOf(e)) === bare(t) ? { ok: true } : no('the words did not arrive in the box'); };
   function pick(ref, t) { const e = at(ref); if (!e) return no('the page has changed'); if (e.tagName !== 'SELECT') return no('that is not a list'); const o = [...e.options].find((x) => squash(x.text).toLowerCase() === squash(t).toLowerCase()) || [...e.options].find((x) => squash(x.text).toLowerCase().includes(squash(t).toLowerCase())); if (!o) return no('there is no such option'); e.value = o.value; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true }; }
   function scroll(dir) { const d = [...document.querySelectorAll('dialog[open],[role=dialog],main,[role=main]')].concat(document.scrollingElement).flatMap((e) => (e ? [e, ...e.querySelectorAll(':scope > *, :scope > * > *')] : [])).filter((e) => e.scrollHeight > e.clientHeight + 100 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY)))[0] || document.scrollingElement; const was = d.scrollTop; d.scrollBy({ top: (dir === 'up' ? -1 : 1) * innerHeight * 0.85, behavior: 'instant' }); return d.scrollTop === was ? no(dir === 'up' ? 'this is the top' : 'this is the end of the page') : { ok: true }; }
-  globalThis.acw = { look, check, spot, push, ready, has, pick, scroll };
+  /* the person shows a job once: what they press and what they write is named. Private boxes never are */
+  let watching = false, last = null;
+  const tell = (x) => { try { globalThis.acwTell?.(JSON.stringify(x)); } catch { /* not watched */ } };
+  const target = (e) => (e.composedPath?.()[0] || e.target);
+  const wrote = (e) => { if (!watching || !e.isTrusted) return; let b = target(e); b = b.nodeType === 1 ? b : b.parentElement; b = b?.isContentEditable ? b.closest('[contenteditable=""],[contenteditable=true]') || b : b; if (!b || !typable(b)) return; if (secret(b)) { if (last !== b) tell({ act: 'signin' }); last = b; return; } const text = squash(valueOf(b)).slice(0, 600); tell({ act: 'type', name: nameOf(b), text, same: last === b, search: searchBox(b) }); last = b; };
+  const pressed = (e) => { if (!watching || !e.isTrusted) return; let b = target(e); b = (b.nodeType === 1 ? b : b.parentElement)?.closest(SEL); if (!b || typable(b) || b.tagName === 'SELECT') return; last = null; const name = nameOf(b); if (name) tell({ act: 'click', role: roleOf(b), name }); };
+  const chose = (e) => { const b = target(e); if (watching && e.isTrusted && b?.tagName === 'SELECT') { last = null; tell({ act: 'choose', name: nameOf(b), text: valueOf(b) }); } };
+  const key = (e) => { if (!watching || !e.isTrusted || e.key !== 'Enter' || e.shiftKey || e.isComposing) return; const b = target(e); if (b?.nodeType === 1 && typable(b) && !secret(b)) { last = null; tell({ act: 'press', key: 'Enter', name: nameOf(b) }); } };
+  function watch(on) { if (on === watching) return { ok: true }; watching = on; last = null; for (const [n, f] of [['input', wrote], ['click', pressed], ['change', chose], ['keydown', key]]) (on ? addEventListener : removeEventListener)(n, f, true); return { ok: true }; }
+  globalThis.acw = { look, check, spot, push, ready, has, pick, scroll, watch };
 })();

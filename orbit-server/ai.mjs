@@ -37,7 +37,7 @@ const restOf = (e) => (e.status === 402 || (NO_CREDIT.test(e.message || '') && [
 
 /* Muse, Meta's model. It speaks the common chat format. */
 const MUSE = (cfg) => cfg.museBase || 'https://api.meta.ai/v1';
-const canMuse = ({ content }) => typeof content === 'string' || content.every((b) => b.type !== 'document' || /^text/.test(b.source?.media_type || ''));
+const canMuse = ({ content }) => typeof content === 'string' || content.every((b) => (b.type !== 'document' && b.type !== 'image') || /^text/.test(b.source?.media_type || ''));
 async function museCall(cfg, { system, content, schema, effort = 'low' }) {
   const text = typeof content === 'string' ? content : content.map((b) => b.text || '').join('\n\n');
   const r = await fetch(MUSE(cfg) + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.museKey }, signal: AbortSignal.timeout(120_000),
@@ -227,7 +227,7 @@ export function toGeminiSchema(s) {
 /* The same JSON task as Claude would get, done by Gemini. */
 async function geminiThink(cfg, { system, content, schema, tier = 'main', effort = 'low' }) {
   const parts = typeof content === 'string' ? [{ text: content }]
-    : content.map((b) => b.type === 'document' ? { inline_data: { mime_type: b.source.media_type, data: b.source.data } } : { text: b.text || '' });
+    : content.map((b) => b.type === 'document' || b.type === 'image' ? { inline_data: { mime_type: b.source.media_type, data: b.source.data } } : { text: b.text || '' });
   // quick thinking for everyday work; the model's full thinking only when a caller asks for effort 'high'
   return geminiJSON(cfg, parts, toGeminiSchema(schema), { system, family: tier === 'fast' ? 'flash' : 'pro', thinking: effort === 'high' ? null : 'low' });
 }

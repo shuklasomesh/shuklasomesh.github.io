@@ -4,28 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Sign in once · aicoworkerr</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'">
+<title>New tab</title>
 <link rel="icon" href="/orbit/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/orbit/browser.css">
 </head>
 <body>
+<div class="sky" aria-hidden="true"><i></i><i></i></div>
 <main class="start">
-<h1>Sign in once to the places you want work done</h1>
-<p class="q">Your sign-ins stay on this computer. Any other website works too: type its address at the top.</p>
-<div class="sites">
-<a href="https://www.linkedin.com/login">LinkedIn</a>
-<a href="https://www.instagram.com/accounts/login/">Instagram</a>
-<a href="https://x.com/i/flow/login">X</a>
-<a href="https://www.facebook.com/login">Facebook</a>
-<a href="https://www.reddit.com/login/">Reddit</a>
-<a href="https://github.com/login">GitHub</a>
-<a href="https://discord.com/login">Discord</a>
-<a href="https://mail.google.com/">Gmail</a>
-<a href="https://www.youtube.com/">YouTube</a>
-<a href="https://www.producthunt.com/">Product Hunt</a>
-<a href="https://dev.to/enter">DEV</a>
-<a href="https://web.whatsapp.com/">WhatsApp</a>
-</div>
+<h1 id="hi">Where to?</h1>
+<form id="find" class="say"><label for="q" class="sr">Search or type an address</label><input id="q" autocomplete="off" spellcheck="false" placeholder="Search or type an address" autofocus><button class="do go" aria-label="Go"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10.500 4.500 16 10l-5.500 5.500"/></svg></button></form>
+<nav class="dial" aria-label="Your places"><ul id="places"></ul></nav>
 </main>
+<script type="module" src="/orbit/start.js"></script>
 </body>
 </html>

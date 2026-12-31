@@ -28,11 +28,11 @@ ${(o.ld || []).map(jsonLd).join('\n')}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="wrap"><a class="logo" href="/" aria-label="aicoworkerr home">${LOGO}<span>aicoworke<span class="rr">rr</span></span></a>
-<nav aria-label="Site"><a href="/coworkers/"${cur('/coworkers/')}>Coworkers</a><a href="/blog/"${cur('/blog/')}>Blog</a><a class="keep" href="/hire/"${cur('/hire/')}>Hire</a><a class="keep" href="/orbit/">Sign in</a></nav></div></header>
+<nav aria-label="Site"><a href="/coworkers/"${cur('/coworkers/')}>Coworkers</a><a href="/agents/"${cur('/agents/')}>Marketplace</a><a href="/blog/"${cur('/blog/')}>Blog</a><a class="keep" href="/hire/"${cur('/hire/')}>Hire</a><a class="keep" href="/orbit/">Sign in</a></nav></div></header>
 <main id="main"><div class="wrap">
 ${o.body}
 </div></main>
-<footer class="foot"><div class="wrap"><span>© ${new Date(Date.now() + 198e5).getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/fde/">From paper to phone</a><a href="/design/">Design</a><a href="/discord/">For Discord</a><a href="/coworkers/">All coworkers</a><a href="/agents/">Add your agent</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
+<footer class="foot"><div class="wrap"><span>© ${new Date(Date.now() + 198e5).getUTCFullYear()} aicoworkerr. Built by <a href="/somesh/">Somesh Shukla</a>.</span><nav aria-label="Footer"><a href="/orbit/">Open the app</a><a href="/hire/">Hire a coworker</a><a href="/check/">Check your website</a><a href="/fde/">From paper to phone</a><a href="/design/">Design</a><a href="/discord/">For Discord</a><a href="/coworkers/">All coworkers</a><a href="/agents/">Marketplace</a><a href="/blog/">Blog</a><a href="/somesh/#contact">Contact</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="${o.path}llms.txt">llms.txt</a></nav></div></footer>
 ${o.script ? `<script type="module">${o.script}</script>` : ''}
 </body>
 </html>

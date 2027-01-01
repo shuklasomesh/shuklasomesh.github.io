@@ -37,6 +37,16 @@ export function makeMissions(box, { api, onSign, onHome }) {
     b.onclick = async () => { if (what.value.trim().length < 4) { err.textContent = 'Write its website, or what it is.'; what.focus(); return; } const was = b.textContent; b.textContent = 'Reading it'; b.setAttribute('aria-busy', 'true'); await go(b, err, '', { say: `Every day: start conversations with people who have this problem, and later tell them about ${what.value.trim()}`, kind: 'promote', problems: rowsOf(pains), topics: tagsIn(tags), places: places() }, 'POST')(); b.textContent = was; b.removeAttribute('aria-busy'); if (!err.textContent) { adding = null; sig = ''; } };
     adding = el('details', { className: 'ms ms-add' }, el('summary', { textContent: 'Add a product' }), l1, what, l2, pains, l3, tags, el('p', { className: 'ms-l', textContent: 'Where' }), row, el('div', { className: 'row' }, b), err); return adding;
   }
+  /* each coworker's own goal, and the plan of today. Closed: who, and the one thing they do today */
+  function teamCard(team) {
+    const keepOpen = new Set([...box.querySelectorAll('.ms-team details[open]')].map((d) => d.dataset.id));
+    return el('section', { className: 'ms ms-team' }, el('h3', { textContent: 'Plan for today' }), ...team.map((t) => {
+      const err = el('p', { className: 'err' }), p = t.plan, [lb, goal] = lines('Goal', t.goal, 3, 400); err.setAttribute('role', 'alert'); const to = (b) => ['../drive/' + t.id, b];
+      const save = press('Save and plan', 'do', err, ...to(null)), stop = press(t.on ? 'Pause' : 'Go on', 'quiet', err, ...to({ on: !t.on })); save.onclick = () => go(save, err, '../drive/' + t.id, { goal: goal.value, plan: true }, 'PUT')();
+      const d = el('details', { open: keepOpen.has(t.id) }, el('summary', {}, el('span', {}, el('b', { textContent: t.name }), el('span', { textContent: !t.on ? 'Paused' : p ? p.bet : 'Thinks about it this morning' })), el('em', { textContent: t.n, title: t.number })),
+        p ? el('ol', { className: 'ms-steps' }, ...p.steps.map((s) => el('li', { className: s.state }, el('span', { textContent: s.say }), s.note ? el('small', { textContent: s.note }) : ''))) : '', p ? el('p', { className: 'ms-why', textContent: p.why }) : '', el('p', { className: 'ms-why', textContent: `${t.number[0].toUpperCase() + t.number.slice(1)}: ${t.n}${p ? `, wants ${p.aim}` : ''}` }),
+        t.learned.length ? el('div', {}, el('p', { className: 'ms-l', textContent: 'Learned' }), el('ul', { className: 'ms-learned' }, ...t.learned.map((x) => el('li', { textContent: x })))) : '', el('p', { className: 'ms-l', textContent: 'Skills' }), el('p', { className: 'ms-skills' }, ...t.skills.map((x) => el('span', { textContent: x }))), lb, goal, el('div', { className: 'row' }, save, stop), err); d.dataset.id = t.id; return d; }));
+  }
   /* an offer for a project: the price and the days can be changed, the words are read before the yes */
   function offers(m, err) {
     const mine = m.offers || [], fresh = mine.filter((x) => x.state === 'new'), rest = mine.filter((x) => x.state !== 'new'), got = [];
@@ -62,5 +72,5 @@ export function makeMissions(box, { api, onSign, onHome }) {
   }
   /* answers Radar found a place for: they leave as soon as the account is open */
   const lying = (l) => el('article', { className: 'ms ms-lie' }, el('header', {}, el('div', {}, el('h3', { textContent: `${l.reduce((n, x) => n + x.count, 0)} answers are ready` }), el('p', { textContent: 'Sign in once and they go out by themselves.' }))), el('div', { className: 'ms-rings' }, ...l.map((x) => ring({ ...x, open: false }, onSign, String(x.count)))));
-  return (list = [], ready = []) => { const s = JSON.stringify([list, ready]); if (s === sig) return; if (box.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName)) return; sig = s; box.hidden = false; box.replaceChildren(add(), ...(ready.length ? [lying(ready)] : []), ...list.map(card)); };
+  return (list = [], ready = [], team = []) => { const s = JSON.stringify([list, ready, team]); if (s === sig) return; if (box.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName)) return; sig = s; box.hidden = false; box.replaceChildren(...(team.length ? [teamCard(team)] : []), add(), ...(ready.length ? [lying(ready)] : []), ...list.map(card)); };
 }

@@ -52,7 +52,7 @@ It is: ${m.brain.what}
 For: ${m.brain.who}
 True: ${m.brain.facts.join(' | ')}
 They say it like this: ${m.brain.problems.join(' | ')}
-Advice that helps them: ${m.brain.help.join(' | ')}${m.brain.avoid.length ? `\nNever: ${m.brain.avoid.join(' | ')}` : ''}`);
+Advice that helps them: ${m.brain.help.join(' | ')}${m.brain.avoid.length ? `\nNever: ${m.brain.avoid.join(' | ')}` : ''}${m.brain.angle ? `\nHow talks are opened these days: ${m.brain.angle}` : ''}`);
 /* the same shape as the settings of Mingle, so that one set of rules holds for both */
 export const asProduct = (m) => (m.brain.kind === 'promote' ? { name: m.brain.name, what: m.brain.what, url: m.url, mine: m.mine || `I work on ${m.brain.name}` } : null);
 

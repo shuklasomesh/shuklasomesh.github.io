@@ -4,7 +4,7 @@
 //   - what changed at a competitor is compared by code, not guessed by the AI.
 //   - it goes on only while somebody looks at it: after ten days without a visit it rests.
 import { claudeJSON, geminiSearch, hasAI, explainAIError } from './ai.mjs';
-import { fail, line, rid, text, tooMany } from './relay.mjs';
+import { aiMany, fail, line, rid, text } from './relay.mjs';
 import { checkSite, frontPage, siteUrl } from './sitecheck.mjs';
 import { groundedList } from './radar.mjs';
 
@@ -79,7 +79,7 @@ export function factsOf(s, now = new Date()) {
 
 /* ---------- starting, going on, resting ---------- */
 export async function startInsight(ctx, uid, b) {
-  if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); const { url } = siteUrl(b.url), old = await get(ctx.repo, uid), host = bare(url.href); if (await tooMany(ctx, 'ins:' + uid, 10, DAY)) throw fail(429, 'Ten looks a day is the most.');
+  if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); const { url } = siteUrl(b.url), old = await get(ctx.repo, uid), host = bare(url.href); if (await aiMany(ctx, 'ins:', uid, 10, DAY)) throw fail(429, 'Ten looks a day is the most.');
   return put(ctx.repo, uid, { ...(old?.host === host ? old : { host, url: url.href }), on: true, step: 0, seen: new Date().toISOString(), why: '' });
 }
 export async function stepInsight(ctx, uid, now = new Date()) {
@@ -118,7 +118,7 @@ export async function insightRoute(ctx, { p, M, uid, json }) {
   try {
     if (!m[1] && M === 'GET') return ok(); if (!m[1] && M === 'POST') { await startInsight(ctx, uid, await json()); return ok(); }
     if (!m[1] && M === 'DELETE') { await repo.delSetting(uid, KEY); return { status: 200, body: { insight: null } }; }
-    if (m[1] === 'next' && M === 'POST') { if (await tooMany(ctx, 'inx:' + uid, 80, DAY)) throw fail(429, 'That is enough looking for today.'); await stepInsight(ctx, uid); return ok(); }
+    if (m[1] === 'next' && M === 'POST') { if (await aiMany(ctx, 'inx:', uid, 80, DAY)) throw fail(429, 'That is enough looking for today.'); await stepInsight(ctx, uid); return ok(); }
     const s = await get(repo, uid); if (!s) throw fail(404, 'Give me your website first.'); const b = M === 'POST' ? await json() : {};
     if (m[1] === 'rival' && M === 'POST') { const { url } = siteUrl(b.url), host = bare(url.href); if (b.drop) { s.rivals = (s.rivals || []).filter((x) => x.host !== host); s.dropped = [host, ...(s.dropped || [])].slice(0, 30); } else { if ((s.rivals || []).some((x) => x.host === host)) return ok(); const p0 = await frontPage(ctx.cfg, url.href); s.rivals = [{ host, name: clean(b.name, 60) || clean(p0.title.split(/[|:–-]/)[0], 60) || host, what: clean(p0.description, 120), url: `https://${host}/`, at_: new Date().toISOString(), shot: shot(p0) }, ...(s.rivals || [])].slice(0, 5); } await put(repo, uid, s); return ok(); }
     if (m[1] === 'do' && M === 'POST') { const f = factsOf(s).find((y) => y.key === b.key); if (!f) throw fail(404, 'That one is gone.'); let x = (s.moves || []).find((y) => y.key === f.key && y.state !== 'no'); if (!x) s.moves = [(x = { id: rid(4), key: f.key, who: f.who, state: 'new', at: '', title: f.title, why: f.why, job: f.job, button: f.button, url: f.url || '' }), ...(s.moves || [])].slice(0, 20); if (x.state === 'new' || x.state === 'stuck') await press(ctx, uid, s, x); await put(repo, uid, s); return ok(); }

@@ -2,7 +2,7 @@
 // sites and people take for spam. The person sees all of them together and says yes once. That yes is for exactly these words in exactly these places.
 import { SPOTS } from '../site/static/orbit/places.js';
 import { claudeJSON, hasAI } from './ai.mjs';
-import { fail, line, rid, text, tooMany } from './relay.mjs';
+import { aiMany, fail, line, rid, text } from './relay.mjs';
 import { eachOf, isWalk, WALK, PLACES, walkTask } from './walk.mjs';
 import { lessonsText } from './teach.mjs';
 import { brainText } from './mission.mjs';
@@ -16,16 +16,21 @@ const cleanItem = (d) => { const p = SPOTS[d?.place]; if (!p) return null; const
 
 export async function planMany(ctx, uid, b) {
   const { repo } = ctx, task = text(b.task, 3000), places = [...new Set((Array.isArray(b.places) ? b.places : []).map(String))].filter((p) => Object.hasOwn(SPOTS, p)).slice(0, 8);
-  if (task.length < 8) throw fail(400, 'Say what it should be about.'); if (!places.length) throw fail(400, 'Pick a place first.'); if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (await tooMany(ctx, 'bwm:' + uid, 20, DAY)) throw fail(429, 'Twenty of these today is the most.');
-  const s = await (await import('./mingle.mjs')).settingsOf(ctx, uid); const ask = { tier: 'main', effort: 'medium', maxTokens: 16000, schema: PLAN, system: `Someone wants to say one thing in several places. Decide whether they want posts of their own or comments under other people's posts, and write the posts.
+  if (task.length < 8) throw fail(400, 'Say what it should be about.'); if (!places.length) throw fail(400, 'Pick a place first.'); if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.'); if (await aiMany(ctx, 'bwm:', uid, 20, DAY)) throw fail(429, 'Twenty of these today is the most.');
+  const s = await (await import('./mingle.mjs')).settingsOf(ctx, uid), find = seeks(task); const ask = find ? { tier: 'fast', effort: 'low', maxTokens: 400, schema: WHO, system: 'Somebody wants to find people on social sites and talk with them under their posts. Say what to type into the search there so that exactly these people come up.', content: task } : { tier: 'main', effort: 'medium', maxTokens: 16000, schema: PLAN, system: `Someone wants to say one thing in several places. Decide whether they want posts of their own or comments under other people's posts, and write the posts.
 About them: ${s.about || (await ctx.profileFor(uid))}${s.product && !b.mission ? `\nTheir product: ${s.product.name}. ${s.product.what} ${s.product.url || ''} Whoever names it says "${s.product.mine}".` : ''}
 ${await lessonsText(repo, uid)}${b.mission ? '\n' + brainText(b.mission) : ''}
 Rules: one draft for each place, in the order given. Every draft is its own text: another opening, another angle, the length and tone of that place. Never the same sentence twice. Write in the language they used, unless they say otherwise. Sound like a person: concrete, no slogans, no em dashes, no emoji rows. Use only facts they gave. Never invent numbers, clients, results or experience. A link only when they gave one. For places marked "answers only", and for comments, leave title and body empty: those words are written later, under the real post.`,
     content: `WHAT THEY SAID: ${task}\n\nPLACES:\n${places.map((k) => `- ${k}: ${SPOTS[k].name}. ${SPOTS[k].post ? SPOTS[k].how + (SPOTS[k].title ? ' Needs a title.' : ' No title.') + (SPOTS[k].where ? ' where: ' + SPOTS[k].where + '.' : '') : 'Answers only.'}`).join('\n')}` };
-  const o = ctx.browseThink ? await ctx.browseThink(ask) : await claudeJSON(ctx.cfg, ask); const topic = line(o.topic, 80) || line(task, 60);
+  const o = ctx.browseThink ? await ctx.browseThink(ask) : await claudeJSON(ctx.cfg, ask); if (find) o.kind = 'comment'; const topic = line(o.topic, 80) || line(task, 60);
   const items = places.map((place) => { const d = cleanItem(o.drafts?.find((x) => x.place === place) || { place }); return o.kind === 'post' && SPOTS[place].post ? (d.body ? { ...d, kind: 'post' } : null) : isWalk(place) ? { place, kind: 'comment', topic, where: '', title: '', body: '' } : null; }).filter(Boolean); if (!items.length) throw fail(422, 'Nothing fits these places. Say it in another way.');
   const m = { id: rid(4), task, name: line(o.name, 60) || line(task, 60), at: new Date().toISOString(), state: 'draft', items }; await repo.setSetting(uid, 'bw_many', [m, ...(await get(repo, uid))].slice(0, KEEP)); return m;
 }
+
+/* "find people who ..." asks for people, not for something to be published. What comes first in the sentence decides */
+const FIND = /\b(find|search|look(ing)? (for|up)|discover|get me|who (is|are|wants?|needs?)|talk to|reach|answer|reply|respond|comment|join|dh?(oo|u)n?dh?\w*|khoj\w*|jawab|baat kar\w*)\b|ढू[ंँ]?ढ|खोज|तलाश|जवाब|कमेंट|कॉमेंट|बात कर/i, TELL = /\b(post|publish|share|tweet|announce|tell|say|write|launch|likh\w*|daa?l\w*|batao|bata d\w+)\b|पोस्ट|शेयर|लिख|डाल|बता|कह/i;
+export const seeks = (say) => { const f = FIND.exec(say), t = TELL.exec(say); return !!f && (!t || f.index < t.index); };
+const WHO = { type: 'object', additionalProperties: false, required: ['name', 'topic'], properties: { name: PLAN.properties.name, topic: PLAN.properties.topic } };
 
 /* the yes: each place becomes a job of its own, and they run side by side */
 export async function goMany(ctx, uid, id, b, make) {

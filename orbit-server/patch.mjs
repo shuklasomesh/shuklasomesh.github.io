@@ -11,7 +11,7 @@ import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
 import { accountOf } from './connect.mjs';
 import { record } from './crew.mjs';
 import { withBrain } from './keys.mjs';
-import { fail, line, rid, text, tooMany } from './relay.mjs';
+import { aiMany, fail, line, rid, text, tooMany } from './relay.mjs';
 import { alone, may } from './free.mjs';
 import { safeFetch, htmlToText } from './fetchers.mjs';
 import { TOOLS, dropTool, finishTool, listTools, startTool, toolsOf, useTool } from './tools.mjs';
@@ -154,7 +154,7 @@ export async function reply(ctx, uid, id, b) {
 
 /* a job, from the person or handed over with their website (site.mjs) */
 export async function newJob(ctx, uid, said, { max = 6000 } = {}) {
-  const { repo } = ctx; if (!hasAI(ctx.cfg)) throw fail(501, 'This needs the AI switched on.'); if (await tooMany(ctx, 'patch:' + uid, 30, DAY)) throw fail(429, 'Thirty jobs a day is the limit for now.'); const ask = text(said, max); if (ask.length < 4) throw fail(400, 'Say what you need.'); const all = await jobsOf(repo, uid); if (all.filter((j) => j.state === 'working').length >= 3) throw fail(409, 'Three jobs are running. Let one finish first.');
+  const { repo } = ctx; if (!hasAI(ctx.cfg)) throw fail(501, 'This needs the AI switched on.'); if (await aiMany(ctx, 'patch:', uid, 30, DAY)) throw fail(429, 'Thirty jobs a day is the limit for now.'); const ask = text(said, max); if (ask.length < 4) throw fail(400, 'Say what you need.'); const all = await jobsOf(repo, uid); if (all.filter((j) => j.state === 'working').length >= 3) throw fail(409, 'Three jobs are running. Let one finish first.');
   for (const j of all.slice(KEEP_JOBS - 1)) await repo.delSetting(uid, jobKey(j.id)); return save(repo, uid, { id: rid(), ask, state: 'working', steps: [], at: new Date().toISOString() });
 }
 
@@ -168,7 +168,7 @@ export async function patchRoute(ctx, { p, M, uid, json, origin }) {
     }
     if (!id && M === 'GET') return ok({ jobs: (await jobsOf(repo, uid)).slice(0, KEEP_JOBS).map(show), tools: await listTools(ctx, uid), github: !!(await accountOf(ctx, uid, 'github').catch(() => null)) });
     if (!id && M === 'POST') return ok({ job: show(await newJob(ctx, uid, (await json()).ask)) });
-    if (!/^[0-9a-f]{12}$/.test(id || '')) throw fail(404, 'not found'); if (act === 'step' && M === 'POST') { if (await tooMany(ctx, 'patchstep:' + uid, 400, DAY)) throw fail(429, 'That was a lot of work for one day. Go on tomorrow.'); return ok({ job: show(await step(ctx, uid, id)) }); } if (act === 'reply' && M === 'POST') return ok({ job: show(await reply(ctx, uid, id, await json())) });
+    if (!/^[0-9a-f]{12}$/.test(id || '')) throw fail(404, 'not found'); if (act === 'step' && M === 'POST') { if (await aiMany(ctx, 'patchstep:', uid, 400, DAY)) throw fail(429, 'That was a lot of work for one day. Go on tomorrow.'); return ok({ job: show(await step(ctx, uid, id)) }); } if (act === 'reply' && M === 'POST') return ok({ job: show(await reply(ctx, uid, id, await json())) });
     if (!act && M === 'DELETE') { await repo.delSetting(uid, jobKey(id)); return ok({ ok: true }); } throw fail(404, 'not found');
   } catch (e) { if (!e.status) ctx.log?.('patch: ' + (e.stack || e.message)); return { status: e.status || 500, body: { error: e.status ? e.message : 'That did not work. Try again.', ...(e.tool ? { tool: e.tool } : {}) } }; }
 }

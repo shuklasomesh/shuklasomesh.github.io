@@ -13,7 +13,7 @@ async function step(m) {
   hero.style.setProperty('--c', p.c); hero.style.setProperty('--d', p.d);
   if (!calm) { face.animate({ transform: ['none', 'translateY(110%) rotate(-8deg)'] }, { duration: 170, easing: 'ease-in', fill: 'forwards' }); await card.animate({ transform: ['none', 'translateY(108%) rotate(5deg)'] }, { duration: 190, easing: 'ease-in', fill: 'forwards' }).finished; if (n !== turn) return; }
   face.innerHTML = bot(id); card.style.cssText = `--c:${p.c};--d:${p.d}`; $('b', say).textContent = nameOf(id); $('span', say).textContent = m.line;
-  const w = $(`.lean[data-who="${id}"] .vg`) || $('#st-new').content.firstElementChild; put.replaceChildren(w.cloneNode(true)); put.classList.remove('go'); wakeBots();
+  const w = $(`.lean[data-who="${id}"] .vg`) || $('#st-new').content.firstElementChild; put.replaceChildren(w.cloneNode(true)); put.classList.remove('go');
   if (calm) return; face.getAnimations().forEach((x) => x.cancel()); card.getAnimations().forEach((x) => x.cancel());
   face.animate({ transform: ['translateY(100%) rotate(10deg)', 'none'] }, { duration: 620, easing: spring }); card.animate({ transform: ['translateY(100%) rotate(-7deg)', 'none'] }, { duration: 560, delay: 60, easing: spring, fill: 'backwards' }); setTimeout(() => n === turn && put.classList.add('go'), 260);
 }
@@ -29,7 +29,7 @@ put.classList.add('go');
 if (!calm) (async () => {
   await wait(700); for (let n = 0; ; n = (n + 1) % SHOW.length) {
     while (own || !seen || document.hidden) await wait(400);
-    const s = SHOW[n]; for (let i = 1; i <= s.length && !own; i++) { box.placeholder = s.slice(0, i); await wait(26); }
+    const s = SHOW[n]; for (let i = 1; i <= s.length && !own; i++) { box.placeholder = s.slice(0, i); await wait(42); }
     if (!own) step(match(s)); for (let i = 0; i < 30 && !own; i++) await wait(100);
   }
 })();

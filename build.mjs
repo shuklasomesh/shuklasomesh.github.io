@@ -348,6 +348,13 @@ write('somesh/llms-full.txt', full.join('\n\n') + '\n');
 
 /* ---------- static files ---------- */
 copyDir(path.join(root, 'site/static'), out);
+{ // one style file instead of twenty-three, and every part of a page named at the top: the browser asks for all of it at once, not for one after the other
+  const dir = path.join(out, 'orbit'), deps = (f, seen = new Set()) => { if (seen.has(f) || !fs.existsSync(path.join(dir, f))) return seen; seen.add(f); for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^\s*(?:import|export)\b[^'"\n]*?(?:from\s*)?['"]\.\/([\w\/-]+\.js)['"]/gm)) deps(m[1], seen); return seen; };
+  const links = /(?:<link rel="stylesheet" href="\/orbit\/[\w-]+\.css">\s*){2,}/, p = path.join(dir, 'index.html'); let h = fs.readFileSync(p, 'utf8'); const own = h.match(links)[0], names = [...own.matchAll(/\/orbit\/([\w-]+\.css)/g)].map((m) => m[1]);
+  fs.writeFileSync(path.join(dir, 'all.css'), names.map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n')); h = h.replace(own, '<link rel="stylesheet" href="/orbit/all.css">\n'); fs.writeFileSync(p, h);
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.html'))) { const at = path.join(dir, f), was = fs.readFileSync(at, 'utf8'), main = was.match(/<script type="module" src="\/orbit\/([\w-]+\.js)">/)?.[1]; if (main) fs.writeFileSync(at, was.replace('</head>', [...deps(main)].map((d) => `<link rel="modulepreload" href="/orbit/${d}">`).join('\n') + '\n</head>')); }
+  const sw = path.join(dir, 'sw.js'), all = [...deps('app.js')].map((d) => '/orbit/' + d); let s = fs.readFileSync(sw, 'utf8'); const extra = ['/orbit/all.css', ...all].filter((u) => !s.includes(`'${u}'`)); s = s.replace("const SHELL = ['/orbit/', ", `const SHELL = ['/orbit/', ${extra.map((u) => `'${u}', `).join('')}`); fs.writeFileSync(sw, s);
+}
 { // the app's service worker keeps one matching set of files per build: its name is what is inside them
   const dir = path.join(out, 'orbit'), h = createHash('sha256'); for (const f of fs.readdirSync(dir).sort()) if (f !== 'config.json' && fs.statSync(path.join(dir, f)).isFile()) h.update(f).update(fs.readFileSync(path.join(dir, f)));
   const sw = path.join(dir, 'sw.js'), was = fs.readFileSync(sw, 'utf8'), v = h.digest('hex').slice(0, 12), now = was.replace(/const CACHE = '[^']+'/, `const CACHE = 'orbit-${v}'`).replace(/const V = '[^']*'/, `const V = '${v}'`); if (!now.includes(`CACHE = 'orbit-${v}'`) || !now.includes(`V = '${v}'`)) throw new Error('sw.js: CACHE or V not found'); fs.writeFileSync(sw, now);

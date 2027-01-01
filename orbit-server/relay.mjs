@@ -31,6 +31,9 @@ export async function tooMany(ctx, key, max, ms) {
   const x = seen.get(key); if (!x || x.until < now) { seen.set(key, { n: 1, until: now + ms }); return false; } return ++x.n > max;
 }
 
+/* the AI has no daily number for the owner, and none for whoever pays for it with a key of their own. For the rest it protects the shared key */
+export async function aiMany(ctx, key, uid, max, ms) { if (ctx.cfg?.ownGemini || ctx.cfg?.ownBrain || String(await ctx.repo.firstUserId?.()) === String(uid)) return false; return tooMany(ctx, key + uid, max, ms); }
+
 /* ---------------- what is stored: one row per bot, per place it lives in, per chat and per question for you ---------------- */
 export const botOf = (repo, uid, id) => repo.getSetting(uid, 'bot:' + id, null);
 export const botsOf = async (repo, uid) => (await repo.settingsLike(uid, 'bot:')).map((x) => x.value).sort((a, b) => a.at.localeCompare(b.at));
@@ -162,7 +165,7 @@ export async function relayRoute(ctx, { p, M, uid, json, origin }) {
       return ok({ bots: bots.map((b) => view(b, places)), asks: asks.filter((x) => x.state === 'open').slice(0, 40), done: asks.filter((x) => x.state !== 'open').length, places: await at.offered(ctx, uid, origin), jobs: JOBS, today: day.day === new Date().toISOString().slice(0, 10) ? day.n : 0 });
     }
     if (p === '/api/bots' && M === 'POST') { if ((await botsOf(repo, uid)).length >= MAX_BOTS) throw fail(409, `${MAX_BOTS} bots is the limit for now.`); const x = { id: rid(), on: true, facts: '', qa: [], ...cleanBot(await json()), at: new Date().toISOString() }; await repo.setSetting(uid, 'bot:' + x.id, x); return ok({ bot: view(x, []) }, 201); }
-    if (p === '/api/bots/read' && M === 'POST') { if (await tooMany(ctx, 'botread:' + uid, 20, 3600e3)) throw fail(429, 'Twenty pages an hour is the limit.'); return ok(await readSite(await withBrain(ctx, uid), uid, line((await json()).url, 500))); }
+    if (p === '/api/bots/read' && M === 'POST') { if (await aiMany(ctx, 'botread:', uid, 20, 3600e3)) throw fail(429, 'Twenty pages an hour is the limit.'); return ok(await readSite(await withBrain(ctx, uid), uid, line((await json()).url, 500))); }
     let m = /^\/api\/bots\/setup\/(discord|telegram|slack)$/.exec(p); if (m && M === 'PUT') { if (!(await isOwner(repo, uid))) throw fail(403, 'Only the owner can do this.'); return ok(await at.setup(ctx, uid, m[1], await json(), origin)); }
     m = /^\/api\/bots\/finish\/(discord|slack)$/.exec(p); if (m && M === 'POST') return ok(await at.finish(ctx, uid, m[1], await json(), origin));
     m = /^\/api\/bots\/asks\/([0-9a-f]{12})$/.exec(p); if (m && M === 'POST') return ok({ ask: await answerAsk(ctx, uid, m[1], await json()) });
@@ -171,7 +174,7 @@ export async function relayRoute(ctx, { p, M, uid, json, origin }) {
     if (!m[2] && M === 'DELETE') { for (const x of await placesOf(repo, uid, bot.id)) await at.leave(ctx, uid, x); for (const pre of [`botc:${bot.id}:`]) for (const r of await repo.settingsLike(uid, pre)) await repo.delSetting(uid, r.key); for (const a of await asksOf(repo, uid)) if (a.bot === bot.id) await repo.delSetting(uid, 'botask:' + a.id); await repo.delSetting(uid, 'bot:' + bot.id); return ok({ ok: true }); }
     if (m[2] === 'chats' && M === 'GET') return ok({ chats: (await repo.settingsLike(uid, `botc:${bot.id}:`)).map((x) => x.value).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20).map((c) => ({ who: c.who, place: c.place, at: c.at, turns: c.turns })) });
     if (m[2] === 'try' && M === 'POST') { // the same brain, before anyone else can reach it. Nothing is kept
-      const b = await json(); if (bot.job === 'check') { if (await tooMany(ctx, 'bottry:' + uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); return ok({ text: await (await import('./relay-check.mjs')).checkReply(ctx, bot, text(b.text, 1000)), knows: true }); } const cc = await withBrain(ctx, uid); if (!hasAI(cc.cfg)) throw fail(501, 'This needs the AI switched on.'); if (await tooMany(ctx, 'bottry:' + uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); if (bot.job === 'me') throw fail(409, 'This bot works in your chat app. Connect it there.');
+      const b = await json(); if (bot.job === 'check') { if (await aiMany(ctx, 'bottry:', uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); return ok({ text: await (await import('./relay-check.mjs')).checkReply(ctx, bot, text(b.text, 1000)), knows: true }); } const cc = await withBrain(ctx, uid); if (!hasAI(cc.cfg)) throw fail(501, 'This needs the AI switched on.'); if (await aiMany(ctx, 'bottry:', uid, 40, 3600e3)) throw fail(429, 'Forty tries an hour is the limit.'); if (bot.job === 'me') throw fail(409, 'This bot works in your chat app. Connect it there.');
       const t = { ...bot, on: true }, q = text(b.text, 1000); if (!q) throw fail(400, 'Write a question.'); const known = bot.qa?.find((x) => plain(x.q) === plain(q)); if (known) return ok({ text: known.a, knows: true });
       try { const a = await claudeJSON(cc.cfg, { tier: 'fast', effort: 'low', schema: ANSWER, system: rules(t, { place: 'web' }), content: `${[].concat(b.past || []).slice(-8).map((x) => `${x.me ? bot.name : 'They'}: ${text(x.t, 500)}`).join('\n')}\n\nTheir message now:\n${q}` }); return ok({ text: safeLinks(text(a.answer, 1900).replace(/\s*—\s*/g, ', '), t), knows: a.knows && !a.person }); } catch (e) { const x = explainAIError(e); throw fail(x.status, x.error); }
     }

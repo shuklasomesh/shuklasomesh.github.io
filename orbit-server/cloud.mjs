@@ -110,6 +110,7 @@ export class CloudRun {
   /* called again and again; says in how many milliseconds it wants to be called next, 0 for never */
   tick() { return (this.turn ||= this.step().then(async (ms) => { if (!ms) await this.gone(); return ms; }).catch(async (e) => {
     this.ctx.log?.('cloud: ' + e.message); await this.shut(this.h && !this.h.dead); await this.gone(); const { repo } = this.ctx, b = await repo.getSetting(this.uid, 'bw_cloud_bad', { n: 0 }); await repo.setSetting(this.uid, 'bw_cloud_bad', { n: Date.now() - Date.parse(b.at || 0) < 60 * MIN ? b.n + 1 : 1, at: new Date().toISOString(), why: e.status ? e.message : '' }); return 0; }).finally(() => { this.turn = null; })); }
+  async shutDoor(url) { const { repo } = this.ctx, s = siteOf(url), set = await repo.getSetting(this.uid, 'bw_cloud', { on: true }); if (s && !(set.shut || []).includes(s)) await repo.setSetting(this.uid, 'bw_cloud', { ...set, shut: [...(set.shut || []), s].slice(-40) }); }
   async gone() { const { repo } = this.ctx; if ((await repo.getSetting(this.uid, 'bw_beat', null))?.who === 'cloud') await repo.delSetting(this.uid, 'bw_beat'); } // the Windows browser may take over at once
   async step() {
     const { uid } = this, { repo } = this.ctx, now = Date.now(); if (!(await rulesOf(repo, uid)).on || !(await repo.getSetting(uid, 'bw_cloud', { on: true })).on) { await this.shut(); return 0; }
@@ -117,16 +118,16 @@ export class CloudRun {
     if (this.hold) {
       if (!looks) { this.hold = false; await this.keep().catch(() => {}); } else { // after a sign-in it goes on by itself: the sign-in page was there, and now it is gone
         const p = this.h && !this.h.dead ? await this.h.look() : null; if (!p) { await this.shut(false); return 0; }
-        if (p.els) { this.door ||= { seen: false, gone: 0 }; if (p.els.some((e) => e.secret) || LOGIN.test(p.url)) { this.door.seen = true; this.door.gone = 0; } else if (this.door.seen && ++this.door.gone >= 2) { this.door = null; await this.keep(); if (await this.signed()) this.hold = false; } } return 2500;
+        if (p.wall) await this.shutDoor(p.url); if (p.els) { this.door ||= { seen: false, gone: 0 }; if (p.els.some((e) => e.secret) || LOGIN.test(p.url)) { this.door.seen = true; this.door.gone = 0; } else if (this.door.seen && ++this.door.gone >= 2) { this.door = null; await this.keep(); if (await this.signed()) this.hold = false; } } return 2500;
       }
     }
     const t = await take(this.ctx, uid, 'cloud'); if (!t.job) { if (looks && this.h) return 3000; await this.shut(); return 0; }
     if (this.h && !this.h.dead && this.came && !this.hold) { this.came = 0; await this.h.fit(); }
-    const fresh = !this.h || this.h.dead, page = fresh ? await this.lastPage(t.job) : '', h = await this.open(page); if (fresh) { this.after = null; this.own = await withBrain(this.ctx, uid).catch(() => this.ctx); } const ctx = this.own; let job = t.job, move = t.move, result = this.after; this.after = null;
+    const fresh = !this.h || this.h.dead, other = !fresh && this.on !== t.job.id, page = fresh || other ? await this.lastPage(t.job) : '', h = await this.open(page); this.on = t.job.id; if (other) this.after = null; if (fresh) { this.after = null; this.own = await withBrain(this.ctx, uid).catch(() => this.ctx); } const ctx = this.own; let job = t.job, move = t.move, result = this.after; this.after = null;
     if (!page && !job.steps.length && job.url && !move) result = await h.do({ act: 'open', url: job.url });
     for (let n = 0; n < EACH_TURN; n++) {
       if (move && move.act !== 'wait') result = await h.all(move); const p = await h.look(); if (this.hold) return 1000; // they took over while it was looking
-      if (p.wall) { await walled(ctx, uid, job.id); return 100; }
+      if (p.wall) { await this.shutDoor(p.url || job.page || job.url); await walled(ctx, uid, job.id); return 100; }
       const shot = this.eyes && p.els && !p.els.some((e) => e.secret) ? await h.shot() : ''; const awake = setInterval(() => h.cdp('Browser.getVersion', {}, true).catch(() => {}), 15e3); // a browser nobody talks to closes itself while the AI thinks
       const r = await next(ctx, uid, job.id, { page: p.els ? p : { url: '', title: '', text: 'The page could not be read.', els: [] }, ...(shot ? { shot } : {}), ...(result ? { result } : p.ok === false ? { result: p } : {}) }).finally(() => clearInterval(awake)); job = r.job; move = r.move; this.eyes = !!r.eyes; result = null;
       if (job.state !== 'running' || !move) { await this.keep().catch(() => {}); return 100; }
@@ -143,7 +144,7 @@ export async function cloudDue(ctx, uid, now = Date.now()) {
 
 /* ---------------- what the app asks for ---------------- */
 export async function cloudHome(ctx, uid) {
-  const { repo } = ctx; if (!(await canCloud(ctx, uid))) return null; const [set, box, ms] = await Promise.all([repo.getSetting(uid, 'bw_cloud', { on: true }), repo.getSetting(uid, 'bw_jar', ''), used(repo, uid)]); return { on: set.on, signed: box ? set.open || [] : [], seen: set.sites || [], known: !!box, used: Math.round(ms / 1000), limit: limitOf(ctx.cfg) / 1000 };
+  const { repo } = ctx; if (!(await canCloud(ctx, uid))) return null; const [set, box, ms] = await Promise.all([repo.getSetting(uid, 'bw_cloud', { on: true }), repo.getSetting(uid, 'bw_jar', ''), used(repo, uid)]); return { on: set.on, signed: box ? set.open || [] : [], seen: set.sites || [], shut: set.shut || [], known: !!box, used: Math.round(ms / 1000), limit: limitOf(ctx.cfg) / 1000 };
 }
 export async function cloudRoute(ctx, uid, b) {
   const { repo } = ctx; if (!(await canCloud(ctx, uid))) throw fail(501, 'The cloud browser is not open for your account yet. The Windows browser does the same work.');

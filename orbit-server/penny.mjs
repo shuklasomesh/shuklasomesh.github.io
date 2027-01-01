@@ -7,8 +7,7 @@
 //   - Penny never sends anything. It opens WhatsApp on your phone with the words ready, and you press send.
 import { claudeJSON, hasAI, explainAIError } from './ai.mjs';
 import { record } from './crew.mjs';
-import { fail, line, text, tooMany } from './relay.mjs';
-import { isOwner } from './pipeline.mjs';
+import { aiMany, fail, line, text } from './relay.mjs';
 
 const openGoogle = (cfg) => !!cfg.geminiKey && !cfg.geminiPaid, ownAI = (cfg) => !!(cfg.anthropicKey || cfg.museKey);
 const DAY = 864e5; export const MAX_CHARS = 90_000, KINDS = ['owed', 'asked', 'quiet', 'promise', 'repeat'];
@@ -97,7 +96,7 @@ export async function readChat(ctx, uid, b, now = new Date()) {
   if (!c.msgs.some((m) => m.mine) && b.sure !== true) throw fail(409, 'None of these messages is from you. Check which name is yours.');
   const okay = b.google === true || (await repo.getSetting(uid, 'penny_ok', false)) === true; if (openGoogle(ctx.cfg) && !ownAI(ctx.cfg) && !okay) throw fail(409, 'First say if Google may read this chat.'); if (b.google === true) await repo.setSetting(uid, 'penny_ok', true);
   const cfg = openGoogle(ctx.cfg) && !okay ? { ...ctx.cfg, geminiKey: '' } : ctx.cfg; // their own Claude is used up? then this waits, and does not quietly go to Google
-  if (await tooMany(ctx, 'penny:' + uid, (await isOwner(repo, uid)) ? 150 : 30, DAY)) throw fail(429, 'That is enough chats for one day. Go on tomorrow.');
+  if (await aiMany(ctx, 'penny:', uid, 30, DAY)) throw fail(429, 'That is enough chats for one day. Go on tomorrow.');
   const here = new Date(now.getTime() + Math.max(-840, Math.min(840, -(Number(b.tz) || 0))) * 60e3); // the person's own clock
   let o; try { o = await claudeJSON(cfg, { tier: 'main', effort: 'medium', schema: SCHEMA, system: RULES(day(here)), content: c.msgs.map((m, i) => `${i} ${m.t.replace('T', ' ')} ${m.mine ? 'ME' : 'THEM'}: ${m.x}`).join('\n') }); } catch (e) { if (e.status === 429 || e.status === 503) throw fail(503, 'The AI is busy right now. This chat was not read. Try it again in a few minutes.'); throw fail(502, explainAIError(e)?.error || 'The AI could not read this chat.'); }
   const chat = await hash(uid + '|' + c.who.toLowerCase()); const phone = String(b.phone || c.who).replace(/[^\d+]/g, ''); const found = o.business === false || o.stop === true ? [] : check(o, c.msgs, here);

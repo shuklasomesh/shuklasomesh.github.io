@@ -6,7 +6,7 @@
 //   - how many a day on each place is the person's own number (mingle), shared by all missions, so three missions are not three times as loud.
 import { claudeJSON, hasAI } from './ai.mjs';
 import { SPOTS, spotsIn } from '../site/static/orbit/places.js';
-import { fail, line, rid, text, tooMany } from './relay.mjs';
+import { aiMany, fail, line, rid, text } from './relay.mjs';
 import { eachOf, isWalk, PLACES, todayOn, WALK, walkTask } from './walk.mjs';
 import { siteUrl } from './sitecheck.mjs';
 import { safeFetch, htmlToText, readWeb } from './fetchers.mjs';
@@ -14,7 +14,7 @@ import { safeFetch, htmlToText, readWeb } from './fetchers.mjs';
 const KEY = 'missions', MIN = 60e3, DAY = 864e5, ACTIVE = 5; export const KINDS = ['promote', 'work', 'hackathons', 'freelance', 'other'];
 export const missionsOf = (repo, uid) => repo.getSetting(uid, KEY, []);
 export const missionOf = async (repo, uid, id) => (id ? (await missionsOf(repo, uid)).find((m) => m.id === id) : null) || null;
-const put = async (repo, uid, m) => { const l = await missionsOf(repo, uid), i = l.findIndex((x) => x.id === m.id); if (i < 0) l.unshift(m); else l[i] = m; await repo.setSetting(uid, KEY, l.slice(0, 12)); return m; };
+export const putMission = async (repo, uid, m) => { const l = await missionsOf(repo, uid), i = l.findIndex((x) => x.id === m.id); if (i < 0) l.unshift(m); else l[i] = m; await repo.setSetting(uid, KEY, l.slice(0, 12)); return m; };
 const clean = (s, n) => line(String(s ?? '').replace(/\s*—\s*/g, ', '), n), list = (v, n, k) => [...new Set((Array.isArray(v) ? v : []).map((x) => clean(x, n)).filter((x) => x.length > 2))].slice(0, k);
 
 /* ---------------- reading: the front page and the four inner pages that say most ---------------- */
@@ -54,7 +54,7 @@ Advice that helps them: ${m.brain.help.join(' | ')}${m.brain.avoid.length ? `\nN
 export const asProduct = (m) => (m.brain.kind === 'promote' ? { name: m.brain.name, what: m.brain.what, url: m.url, mine: m.mine || `I work on ${m.brain.name}` } : null);
 
 /* ---------------- one sentence, and it is clear what it is ---------------- */
-const WAY = { type: 'object', additionalProperties: false, required: ['way', 'every', 'at'], properties: { way: { type: 'string', enum: ['once', 'many', 'mission', 'routine', 'lesson'], description: 'mission: a goal that goes on (promote, make known, grow, find clients or jobs, join discussions, hackathons). routine: one fixed task that repeats at a time. many: publish or say one thing now in several places. lesson: only a rule for how to work, nothing to do. once: anything else' }, every: { type: 'string', enum: ['', 'day', 'weekdays', 'week', '6h'] }, at: { type: 'string', description: 'HH:MM when they named a time, else empty' } } };
+const WAY = { type: 'object', additionalProperties: false, required: ['way', 'every', 'at'], properties: { way: { type: 'string', enum: ['once', 'many', 'mission', 'routine', 'lesson'], description: 'mission: a goal that goes on (promote, make known, grow, find clients or jobs, join discussions, hackathons). routine: one fixed task that repeats at a time. many: publish or say one thing now in several places, or find people in several places and answer them. lesson: only a rule for how to work, nothing to do. once: anything else' }, every: { type: 'string', enum: ['', 'day', 'weekdays', 'week', '6h'] }, at: { type: 'string', description: 'HH:MM when they named a time, else empty' } } };
 export async function wayOf(ctx, say, places = []) {
   if (places.length > 1 && !/\b(every|daily|promot|keep)|हर ?रोज|रोज|प्रमोट/i.test(say)) return { way: 'many', every: '', at: '' };
   try { const o = await think(ctx, { tier: 'fast', effort: 'low', maxTokens: 400, schema: WAY, system: 'Somebody tells their assistant what to do, in any language. Say what kind of order it is. A website to promote, or people to find or guide in communities, is a mission, also when they do not say "every day".', content: say }); return { way: WAY.properties.way.enum.includes(o.way) ? o.way : 'once', every: o.every || '', at: /^([01]\d|2[0-3]):[0-5]\d$/.test(o.at || '') ? o.at : '' }; } catch (e) { ctx.log?.('way: ' + e.message); return { way: places.length > 1 ? 'many' : 'once', every: '', at: '' }; }
@@ -62,11 +62,12 @@ export async function wayOf(ctx, say, places = []) {
 const siteIn = (s) => (String(s).match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s,;"'<>)]*)?/i) || [''])[0].replace(/[.,]+$/, '');
 export async function startMission(ctx, uid, b) {
   const { repo } = ctx, say = text(b.say, 2000); if (say.length < 8) throw fail(400, 'Say what the goal is.'); if (!hasAI(ctx.cfg) && !ctx.browseThink) throw fail(501, 'This needs the AI switched on.');
-  if ((await missionsOf(repo, uid)).filter((m) => m.on).length >= ACTIVE) throw fail(409, 'Five missions at once is the most. Pause one first.'); if (await tooMany(ctx, 'msn:' + uid, 12, DAY)) throw fail(429, 'Twelve new missions today is the most.');
+  if ((await missionsOf(repo, uid)).filter((m) => m.on).length >= ACTIVE) throw fail(409, 'Five missions at once is the most. Pause one first.'); if (await aiMany(ctx, 'msn:', uid, 12, DAY)) throw fail(429, 'Twelve new missions today is the most.');
   const raw = b.url || siteIn(say), site = raw ? await readSite(ctx.cfg, raw) : null, brain = { ...(await makeBrain(ctx, uid, say, site)), ...(KINDS.includes(b.kind) ? { kind: b.kind } : {}), ...(b.name ? { name: clean(b.name, 50) } : {}) }, named = spotsIn(say).filter((p) => p in SPOTS);
   return put(repo, uid, { id: rid(4), say, url: site?.url || '', on: true, places: named.length ? named : null, posts: true, brain, count: { out: 0, posts: 0 }, last: {}, done: [], at: new Date().toISOString() });
 }
 
+const put = putMission;
 /* ---------------- every day ---------------- */
 const signed = async (repo, uid) => { const [c, p] = await Promise.all([repo.getSetting(uid, 'bw_cloud', {}), repo.getSetting(uid, 'bw_pc', {})]); return [...new Set([...(c.open || []), ...(p.open || [])])]; };
 const isOpen = (p, open) => open.includes(SPOTS[p].proof || SPOTS[p].site); const can = (m, p, open) => isOpen(p, open) || (p === 'indiehackers' && !!m.places?.includes(p)); // there it cannot be seen from outside, so the job looks for itself

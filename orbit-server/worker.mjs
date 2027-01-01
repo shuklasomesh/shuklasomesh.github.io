@@ -358,7 +358,7 @@ export default {
       const uid = await readToken(env, req, repo, cfg);
       if (!uid) return fail(401, 'sign in first');
       ctx.waitUntil((async () => { const ls = await repo.getSetting(uid, 'last_seen', null); if (!ls || Date.now() - Date.parse(ls) > 15 * 60_000) await repo.setSetting(uid, 'last_seen', new Date().toISOString()); })().catch(() => {}));
-      const aiLimited = async () => repo.limited('ai:' + uid, String(uid) === String(await repo.firstUserId()) ? 150 : 60, 60 * 60_000); // others share the owner's Gemini key
+      const aiLimited = async () => String(uid) !== String(await repo.firstUserId()) && !(await brainKeys(agent, uid)).ownGemini && repo.limited('ai:' + uid, 60, 60 * 60_000); // others share the owner's Gemini key
 
       Object.assign(cfg, await brainKeys(agent, uid).catch(() => ({}))); // these settings live for this one request: this person's own Claude or Muse, when they connected one
       const cn = await connectRoute(agent, { p, M, uid, json: () => readJson(req, 16 * 1024), origin: here });

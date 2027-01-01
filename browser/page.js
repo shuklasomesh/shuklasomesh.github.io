@@ -51,7 +51,7 @@
     const e = at(m.ref); if (!e) return no('the page has changed'); if (m.label && nameOf(e) !== m.label) return no('the button has changed'); return { ok: true };
   }
   async function spot(ref) {
-    const e = at(ref); if (!e) return no('the page has changed'); e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); await new Promise((r) => setTimeout(r, 180));
+    const e = at(ref); if (!e) return no('the page has changed'); e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); await new Promise((r) => setTimeout(r, 60));
     let r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, doc = e.ownerDocument, hit = doc.elementFromPoint(x, y); while (hit?.shadowRoot && hit.shadowRoot.elementFromPoint(x, y) && hit.shadowRoot.elementFromPoint(x, y) !== hit) hit = hit.shadowRoot.elementFromPoint(x, y);
     const free = !!hit && (hit === e || e.contains(hit) || hit.contains(e) || !!e.labels && [...e.labels].some((l) => l.contains(hit)));
     for (let w = doc.defaultView; w !== window && w.frameElement; w = w.parent) { const f = w.frameElement.getBoundingClientRect(); x += f.left; y += f.top; }
@@ -74,5 +74,7 @@
   const chose = (e) => { const b = target(e); if (watching && e.isTrusted && b?.tagName === 'SELECT') { last = null; tell({ act: 'choose', name: nameOf(b), text: valueOf(b) }); } };
   const key = (e) => { if (!watching || !e.isTrusted || e.key !== 'Enter' || e.shiftKey || e.isComposing) return; const b = target(e); if (b?.nodeType === 1 && typable(b) && !secret(b)) { last = null; tell({ act: 'press', key: 'Enter', name: nameOf(b) }); } };
   function watch(on) { if (on === watching) return { ok: true }; watching = on; last = null; for (const [n, f] of [['input', wrote], ['click', pressed], ['change', chose], ['keydown', key]]) (on ? addEventListener : removeEventListener)(n, f, true); return { ok: true }; }
-  globalThis.acw = { look, check, spot, push, ready, has, pick, scroll, watch };
+  /* the page has stopped changing: nothing new for so many milliseconds, or the most it may take */
+  const calm = (quiet, most) => new Promise((done) => { let t = setTimeout(end, quiet); const all = setTimeout(end, most), o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, quiet); }); function end() { clearTimeout(t); clearTimeout(all); o.disconnect(); done({ ok: true }); } o.observe(document, { childList: true, subtree: true, characterData: true }); });
+  globalThis.acw = { calm, look, check, spot, push, ready, has, pick, scroll, watch };
 })();

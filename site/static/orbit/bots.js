@@ -13,16 +13,15 @@ export const PAL = {
  penny:{c:'#2B8A57',d:'#12492C',a:'#FFCF4D'}, patch:{c:'#4C5B73',d:'#232E40',a:'#6EE7C8'},
  custom:{c:'#3B3F49',d:'#14161B',a:'#7D9BFF'}, auto:{c:'#F59E0B',d:'#B45309',a:'#FCD34D'}, mkt:{c:'#EC4899',d:'#BE185D',a:'#FBCFE8'}
 };
-let uid = 0;
 function acc(kind,p){
  switch(kind){
   case 'chief': return `<path d="M28 26 q2 -22 32 -22 q30 0 32 22 Z" fill="${p.d}"/><rect x="26" y="21" width="68" height="9" rx="4" fill="${p.a}"/><path d="M60 7 l1.900 3.900 4.300 .6 -3.100 3 .8 4.300 -3.900 -2 -3.900 2 .8 -4.300 -3.100 -3 4.300 -.6Z" fill="${p.a}"/>`;
   case 'builder': return `<path d="M30 28 a30 25 0 0 1 60 0 Z" fill="${p.a}"/><path d="M54 4 h12 v22 h-12 Z" fill="#E5A60B"/><rect x="22" y="24" width="76" height="7" rx="3.5" fill="#E5A60B"/>`;
-  case 'orbit': { const id = 'o' + (uid++);
+  case 'orbit': {
    return `<line x1="60" y1="26" x2="60" y2="12" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/>
-   <g transform="rotate(-16 60 9)"><path id="${id}" d="M41 9 a19 5.5 0 1 0 38 0 a19 5.5 0 1 0 -38 0" fill="none" stroke="${p.a}" stroke-width="2.2"/>
+   <g transform="rotate(-16 60 9)"><path d="M41 9 a19 5.5 0 1 0 38 0 a19 5.5 0 1 0 -38 0" fill="none" stroke="${p.a}" stroke-width="2.2"/>
    <circle cx="60" cy="9" r="5.5" fill="${p.c}" stroke="${p.d}" stroke-width="1.5"/>
-   <circle r="3" fill="${p.a}"><animateMotion dur="2.8s" repeatCount="indefinite"><mpath href="#${id}"/></animateMotion></circle></g>`; }
+   <circle cx="41" cy="9" r="3" fill="${p.a}"><animateMotion dur="2.8s" begin="indefinite" path="M0 0a19 5.5 0 1 0 38 0a19 5.5 0 1 0 -38 0"/></circle></g>`; }
   case 'browser': return `<path d="M50 -8 v30 l7.5 -7 5 11 6 -2.7 -5 -10.8 h10.5 Z" fill="${p.a}" stroke="${p.d}" stroke-width="2.2" stroke-linejoin="round"/>`;
   case 'radar': return `<line x1="60" y1="26" x2="60" y2="14" stroke="${p.d}" stroke-width="3" stroke-linecap="round"/>
    <path class="sig" d="M46 -2 q14 -10 28 0" fill="none" stroke="${p.c}" stroke-width="2" stroke-linecap="round"/>
@@ -87,9 +86,17 @@ export function mountBots(root = document){
  root.querySelectorAll('.bot[data-bot]').forEach(el => { if (el.firstElementChild) return; el.innerHTML = bot(el.dataset.bot, el.dataset.ghost === '1', { look: el.dataset.look, letter: el.dataset.letter }); });
 }
 /* they look at you: call once per page; works for characters added later too */
+let woken = false;
 export function wakeBots(){
+ if (woken) return; woken = true;
  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { document.querySelectorAll('.bot svg').forEach(s => s.pauseAnimations && s.pauseAnimations()); return; }
- let px = 0, py = 0, queued = false;
+ let px = 0, py = 0, queued = false, turn = 0;
+ const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; };
+ const big = () => { for (const b of document.querySelectorAll('.bot:not([data-w])')) { const w = b.getBoundingClientRect().width; if (w) { b.dataset.w = Math.round(w); b.classList.toggle('big', w >= 54 && !b.closest('svg')); } } }; big(); // a small one does not float: nobody sees it, and it would keep the page busy
+ const some = () => { const all = [...document.querySelectorAll('.bot.big')].filter(seen); return all[Math.floor(Math.random() * all.length)]; };
+ const go = (b, c, ms) => { if (!b) return; b.classList.remove(c); b.classList.add(c); if (c === 'act') b.querySelector('animateMotion')?.beginElement(); setTimeout(() => b.classList.remove(c), ms); };
+ const stages = () => { for (const s of document.querySelectorAll('svg.scene, svg.scope, .scope svg')) { const wake = () => { s.acwAt = Date.now(); s.classList.remove('rest'); s.unpauseAnimations(); }; if (!s.acwAt) { wake(); (s.parentElement || s).addEventListener('pointerenter', wake); } else if (Date.now() - s.acwAt > 12_000 && !s.classList.contains('rest')) { s.classList.add('rest'); s.pauseAnimations(); } } }; // a big drawing lives for a while, then rests until the mouse comes
+ setInterval(() => { if (document.hidden) return; stages(); big(); go(some(), 'blink', 260); if (++turn % 7 === 2) go(some(), 'act', 3000); }, 1500);
  const look = () => {
   queued = false;
   for (const p of document.querySelectorAll('.bot .pupils')){
@@ -98,7 +105,7 @@ export function wakeBots(){
    p.setAttribute('transform', `translate(${(dx/d*3.2*k).toFixed(2)} ${(dy/d*2.6*k).toFixed(2)})`);
   }
  };
- addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; px = e.clientX; py = e.clientY; if (!queued){ queued = true; requestAnimationFrame(look); } }, {passive:true});
+ addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; px = e.clientX; py = e.clientY; if (!queued){ queued = true; setTimeout(() => requestAnimationFrame(look), 50); } }, {passive:true});
  if (!matchMedia('(hover: hover)').matches) setInterval(() => { // phones have no mouse: they glance around
   const ps = document.querySelectorAll('.bot .pupils'); const p = ps[Math.floor(Math.random()*ps.length)];
   if (p && !document.hidden) p.setAttribute('transform', `translate(${(Math.random()*6-3).toFixed(1)} ${(Math.random()*4-2).toFixed(1)})`);

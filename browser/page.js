@@ -41,7 +41,17 @@
       if (n.shadowRoot) walk(n.shadowRoot); for (const c of n.childNodes) walk(c.tagName === 'SLOT' ? c : c);
     };
     walk(top || document.body); const s = document.scrollingElement || document.documentElement;
-    return { url: location.href, title: document.title, text: out.join('\n'), els, more: !top && s.scrollTop + innerHeight < s.scrollHeight - 80 };
+    return { url: location.href, title: document.title, posts: posts(), text: out.join('\n'), els, more: !top && s.scrollTop + innerHeight < s.scrollHeight - 80 };
+  }
+  /* the posts a search shows: where each one stands, and what it says. So thirty of them can be weighed at once, without opening any */
+  const KINDS = [[/(^|\.)instagram\.com$/, 'a[href*="/p/"],a[href*="/reel/"]'], [/(^|\.)(x|twitter)\.com$/, 'article a[href*="/status/"]:has(time)'], [/(^|\.)reddit\.com$/, 'a[href*="/comments/"]'], [/(^|\.)facebook\.com$/, 'a[href*="/posts/"],a[href*="/permalink"],a[href*="story_fbid"],a[href*="/reel/"]'], [/(^|\.)youtube\.com$/, 'a[href*="/watch?v="],a[href*="/shorts/"]'], [/(^|\.)threads\.(com|net)$/, 'a[href*="/post/"]'], [/(^|\.)linkedin\.com$/, 'a[href*="/feed/update/"],a[href*="/posts/"],[data-urn*="urn:li:activity"],[data-chameleon-result-urn*="urn:li:activity"]'], [/(^|\.)quora\.com$/, 'a[href*="quora.com/"]:not([href*="/profile/"]):not([href*="/topic/"])']];
+  function posts() {
+    const k = KINDS.find(([re]) => re.test(location.hostname)); if (!k) return []; const got = new Map();
+    for (const a of [...document.querySelectorAll(k[1])].slice(0, 240)) {
+      const urn = (a.getAttribute('data-urn') || a.getAttribute('data-chameleon-result-urn') || '').match(/urn:li:activity:\d+/)?.[0], href = urn ? `https://www.linkedin.com/feed/update/${urn}/` : a.href; if (!/^https:/.test(href || '')) continue; let u; try { u = new URL(href); } catch { continue; } for (const q of [...u.searchParams.keys()]) if (!['v', 'story_fbid', 'id', 'fbid', 'multi_permalinks'].includes(q)) u.searchParams.delete(q); u.hash = ''; if (/quora/.test(u.hostname) && !/^\/[^/]+-[^/]+$/.test(u.pathname)) continue;
+      const box = urn ? a : a.closest('article,[role=article],shreddit-post,search-telemetry-tracker,ytd-video-renderer,ytd-rich-item-renderer,[data-urn],[data-pressable-container],li') || a, alt = [...box.querySelectorAll('img[alt]')].map((i) => i.alt).filter((t) => t.length > 20).join(' '), text = squash(`${box.innerText || ''} ${alt}`).slice(0, 700), was = got.get(u.href); if (!was || was.text.length < text.length) got.set(u.href, { url: u.href, text, by: squash(box.querySelector('[data-testid="User-Name"],[slot=authorName],#channel-name,a[href^="/@"]')?.innerText || '').slice(0, 60), time: box.querySelector('time[datetime]')?.getAttribute('datetime') || '' });
+      if (got.size >= 60) break;
+    } return [...got.values()];
   }
   const at = (ref) => { const e = refs[ref]; return e && e.isConnected ? e : null; };
   const no = (why) => ({ ok: false, why });

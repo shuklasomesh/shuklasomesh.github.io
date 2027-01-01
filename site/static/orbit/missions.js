@@ -14,14 +14,28 @@ function ring(p, onSign, note) {
 }
 const lines = (label, v, rows, max) => { const id = 'ms-' + Math.random().toString(36).slice(2), t = el('textarea', { id, rows, maxLength: max, value: Array.isArray(v) ? v.join('\n') : v }); return [el('label', { htmlFor: id, textContent: label }), t]; };
 
+/* where it talks: chosen by pressing. None chosen means everywhere one is signed in */
+const WALKS = ['instagram', 'linkedin', 'x', 'facebook', 'reddit', 'threads', 'youtube', 'quora'];
+function where(had = []) {
+  const on = new Set(had), row = el('div', { className: 'ms-where', role: 'group', ariaLabel: 'Where' }, ...WALKS.map((id) => { const b = el('button', { type: 'button', title: SPOTS[id].name }, app({ id, name: SPOTS[id].name })); b.setAttribute('aria-label', SPOTS[id].name); const show = () => b.setAttribute('aria-pressed', on.has(id)); show(); b.onclick = () => { if (!on.delete(id)) on.add(id); show(); }; return b; })); return [row, () => [...on]];
+}
+const rowsOf = (t) => t.value.split('\n').map((x) => x.trim()).filter(Boolean), tagsIn = (t) => t.value.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+
 /* box: where it goes. api(path, body, method) answers with the whole home. onSign(place): open the sign-in. */
 export function makeMissions(box, { api, onSign, onHome }) {
-  let sig = '', opened = '';
+  let sig = '', opened = '', adding = null;
   const go = (b, err, path, body, method) => async () => { b.disabled = true; err.textContent = ''; try { const h = await api('/api/browse/missions/' + path, body, method); sig = ''; onHome(h); } catch (e) { err.textContent = e.message; b.disabled = false; } };
   const press = (text, cls, err, path, body, method = 'PUT') => { const b = el('button', { type: 'button', className: cls, textContent: text }); b.onclick = () => go(b, err, path, body, method)(); return b; };
   function find(m, x, err) {
     const n = NEXT[x.state]; return el('li', {}, el('div', { className: 'ms-find' }, el('b', {}, el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', textContent: x.name })), el('small', { textContent: [STATE[x.state], x.left, x.prize && !/^\D*0$/.test(x.prize) ? x.prize : ''].filter(Boolean).join(', ') }), el('p', {}, el('b', { textContent: x.project }), ' ', x.pitch), x.note ? el('small', { textContent: x.note }) : '',
       el('div', { className: 'row' }, x.app ? el('a', { className: 'btn', href: x.app, target: '_blank', rel: 'noopener', textContent: 'Open it' }) : '', n ? press(n[1], 'do', err, m.id, { find: x.id, act: n[0] }) : '', ['new', 'joined'].includes(x.state) ? press('Not this one', '', err, m.id, { find: x.id, act: 'drop' }) : '')));
+  }
+  /* a product of yours: what it is, what hurts the people who need it, which words find them, and where */
+  function add() {
+    if (adding) return adding; const err = el('p', { className: 'err' }), [l1, what] = lines('Website, or what it is', '', 2, 500), [l2, pains] = lines('What hurts these people? One in each line', '', 3, 1600), [l3, tags] = lines('Hashtags or words to look for', '', 2, 600), [row, places] = where(['instagram']), b = el('button', { type: 'button', className: 'do', textContent: 'Start' }); err.setAttribute('role', 'alert');
+    what.placeholder = 'yourshop.com'; pains.placeholder = 'I answer the same question all day'; tags.placeholder = '#aiagents, #aiautomation';
+    b.onclick = async () => { if (what.value.trim().length < 4) { err.textContent = 'Write its website, or what it is.'; what.focus(); return; } const was = b.textContent; b.textContent = 'Reading it'; b.setAttribute('aria-busy', 'true'); await go(b, err, '', { say: `Every day: start conversations with people who have this problem, and later tell them about ${what.value.trim()}`, kind: 'promote', problems: rowsOf(pains), topics: tagsIn(tags), places: places() }, 'POST')(); b.textContent = was; b.removeAttribute('aria-busy'); if (!err.textContent) { adding = null; sig = ''; } };
+    adding = el('details', { className: 'ms ms-add' }, el('summary', { textContent: 'Add a product' }), l1, what, l2, pains, l3, tags, el('p', { className: 'ms-l', textContent: 'Where' }), row, el('div', { className: 'row' }, b), err); return adding;
   }
   /* an offer for a project: the price and the days can be changed, the words are read before the yes */
   function offers(m, err) {
@@ -36,16 +50,17 @@ export function makeMissions(box, { api, onSign, onHome }) {
   function card(m) {
     const err = el('p', { className: 'err' }), b = m.brain, sw = press('', 'ms-sw', err, m.id, { on: !m.on }); err.setAttribute('role', 'alert'); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', m.on); sw.setAttribute('aria-label', `${b.name}, every day`); sw.append(el('i'));
     const finds = (m.finds || []).filter((x) => x.state !== 'dropped'), f = {}, field = (k, ...a) => { const [l, t] = lines(...a); f[k] = t; return [l, t]; }, keep = el('button', { type: 'button', className: 'do', textContent: 'Keep' });
-    keep.onclick = () => go(keep, err, m.id, { brain: { what: f.what.value, who: f.who.value, ...Object.fromEntries(['facts', 'help', 'avoid', 'topics'].map((k) => [k, f[k].value.split('\n').filter((x) => x.trim())])) } }, 'PUT')();
-    const more = el('details', { open: opened === m.id, ontoggle: (e) => { if (e.target === more) { if (more.open) opened = m.id; else if (opened === m.id) opened = ''; } } }, el('summary', { textContent: 'What it knows' }),
-      ...field('what', 'What it is', b.what, 2, 260), ...field('who', 'For whom', b.who, 1, 160), ...field('facts', 'True about it', b.facts, 5, 2600), ...field('help', 'Advice it gives', b.help, 4, 1600), ...field('avoid', 'Never', b.avoid, 2, 1300), ...field('topics', 'It looks for', b.topics.map((t) => t.t), 5, 640),
+    const talks = !['freelance', 'hackathons'].includes(b.kind), [spots, chosen] = where(m.own ? m.places.map((p) => p.id) : []), first = el('select', { id: 'ms-first-' + m.id }, el('option', { value: 'talk', textContent: 'Talk first, name it when they answer' }), el('option', { value: 'tell', textContent: 'Name it at once where it fits' })); first.value = b.first || 'talk';
+    keep.onclick = () => go(keep, err, m.id, { ...(talks ? { places: chosen() } : {}), brain: { ...(talks ? { first: first.value } : {}), what: f.what.value, who: f.who.value, ...Object.fromEntries(['facts', 'problems', 'help', 'avoid', 'topics'].map((k) => [k, f[k].value.split('\n').filter((x) => x.trim())])) } }, 'PUT')();
+    const more = el('details', { open: opened === m.id, ontoggle: (e) => { if (e.target === more) { if (more.open) opened = m.id; else if (opened === m.id) opened = ''; } } }, el('summary', { textContent: 'Set it up' }),
+      ...field('what', 'What it is', b.what, 2, 260), ...field('who', 'For whom', b.who, 1, 160), ...field('problems', 'What hurts them', b.problems || [], 5, 1900), ...field('topics', 'It looks for', b.topics.map((t) => t.t), 6, 1100), ...(talks ? [el('p', { className: 'ms-l', textContent: 'Where' }), spots, el('label', { htmlFor: first.id, textContent: 'How it begins' }), first] : []), ...field('facts', 'True about it', b.facts, 5, 2600), ...field('help', 'Advice it gives', b.help, 4, 1600), ...field('avoid', 'Never', b.avoid, 2, 1300),
       el('ul', { className: 'ms-tops' }, ...b.topics.filter((t) => t.runs).map((t) => el('li', { className: t.dry ? 'dry' : '' }, t.t, ' ', el('b', { textContent: t.out })))),
       el('div', { className: 'row' }, keep, m.url ? press('Read the website again', '', err, m.id, { again: true }) : '', press('Delete', 'bad', err, m.id, null, 'DELETE')));
     return el('article', { className: 'ms' + (m.on ? '' : ' off') }, el('header', {}, el('div', {}, el('h3', { textContent: b.name }), el('p', { textContent: m.on ? (m.today ? `${m.today} went out today` : m.places.length && !m.places.some((p) => p.open) ? 'Sign in once, then it starts' : 'On it, every day') : 'Paused' })), sw),
-      ...(b.kind === 'freelance' ? offers(m, err) : []), m.places.length ? el('div', { className: 'ms-rings' }, ...m.places.map((p) => ring(p, onSign))) : '', finds.length ? el('ul', { className: 'ms-finds' }, ...finds.slice(0, 4).map((x) => find(m, x, err))) : '',
+      ...(b.kind === 'freelance' ? offers(m, err) : []), m.places.length ? el('div', { className: 'ms-rings' }, ...m.places.map((p) => ring(p, onSign))) : '', (m.now || []).length ? el('ul', { className: 'ms-now' }, ...m.now.map((x) => el('li', {}, el('b', { textContent: [x.place ? SPOTS[x.place].name : '', x.topic].filter(Boolean).join(', ') || 'Now' }), el('span', { textContent: x.on ? x.say || 'Starting' : 'Waits for its turn' }), x.read || x.out ? el('small', { textContent: `${x.read} posts read, ${x.out}${x.each ? ' of ' + x.each : ''} answered` }) : ''))) : '', finds.length ? el('ul', { className: 'ms-finds' }, ...finds.slice(0, 4).map((x) => find(m, x, err))) : '',
       m.recent.length ? el('ul', { className: 'ms-said' }, ...m.recent.slice(0, 3).map((x) => el('li', {}, /^https:/.test(x.url || '') ? el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', textContent: x.words }) : x.words))) : '', more, err);
   }
   /* answers Radar found a place for: they leave as soon as the account is open */
   const lying = (l) => el('article', { className: 'ms ms-lie' }, el('header', {}, el('div', {}, el('h3', { textContent: `${l.reduce((n, x) => n + x.count, 0)} answers are ready` }), el('p', { textContent: 'Sign in once and they go out by themselves.' }))), el('div', { className: 'ms-rings' }, ...l.map((x) => ring({ ...x, open: false }, onSign, String(x.count)))));
-  return (list = [], ready = []) => { const s = JSON.stringify([list, ready]); if (s === sig) return; if (box.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName)) return; sig = s; box.hidden = !list.length && !ready.length; box.replaceChildren(...(ready.length ? [lying(ready)] : []), ...list.map(card)); };
+  return (list = [], ready = []) => { const s = JSON.stringify([list, ready]); if (s === sig) return; if (box.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName)) return; sig = s; box.hidden = false; box.replaceChildren(add(), ...(ready.length ? [lying(ready)] : []), ...list.map(card)); };
 }

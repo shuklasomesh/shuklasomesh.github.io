@@ -28,7 +28,7 @@ Rules: one draft for each place, in the order given. Every draft is its own text
 }
 
 /* "find people who ..." asks for people, not for something to be published. What comes first in the sentence decides */
-const FIND = /\b(find|search|look(ing)? (for|up)|discover|get me|who (is|are|wants?|needs?)|talk to|reach|answer|reply|respond|comment|join|dh?(oo|u)n?dh?\w*|khoj\w*|jawab|baat kar\w*)\b|ढू[ंँ]?ढ|खोज|तलाश|जवाब|कमेंट|कॉमेंट|बात कर/i, TELL = /\b(post|publish|share|tweet|announce|tell|say|write|launch|likh\w*|daa?l\w*|batao|bata d\w+)\b|पोस्ट|शेयर|लिख|डाल|बता|कह/i;
+const FIND = /\b(find|search|look(ing)? (for|up)|discover|get me|who (is|are|wants?|needs?)|talk (to|with)|conversations?|discussions?|pitch|reach|answer|reply|respond|comment|join|dh?(oo|u)n?dh?\w*|khoj\w*|jawab|baat kar\w*)\b|ढू[ंँ]?ढ|खोज|तलाश|जवाब|कमेंट|कॉमेंट|बात कर|बातचीत|कन्वर्[सज]ेशन|पिच/i, TELL = /\b(post|publish|share|tweet|announce|tell|say|write|launch|likh\w*|daa?l\w*|batao|bata d\w+)\b|पोस्ट|शेयर|लिख|डाल|बता|कह/i;
 export const seeks = (say) => { const f = FIND.exec(say), t = TELL.exec(say); return !!f && (!t || f.index < t.index); };
 const WHO = { type: 'object', additionalProperties: false, required: ['name', 'topic'], properties: { name: PLAN.properties.name, topic: PLAN.properties.topic } };
 

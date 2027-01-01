@@ -264,6 +264,26 @@ export default [
   "how": "- When a page does not sell, look at the offer before the words.\n- An offer is worth more when the result matters more and is easier to believe, and when it takes less waiting and less work from the buyer. Find the weakest of those four and repair only that one.\n- Name the result in the buyer's words, not the thing you make.\n- Easier to believe: a sample made for them, a case with a link, a first small step.\n- Less waiting: something finished in the first days.\n- Less work: you do the setting up, they answer three questions.\n- A complete offer says what they get, what happens if it does not work, why now, what it is called and how it is paid.\n- Only real reasons for \"now\": your free days, a season, a date. Never a made-up countdown.\n- Promise only what can be kept."
  },
  {
+  "id": "talk-like-a-person",
+  "title": "Comments people answer",
+  "when": [
+   "comment",
+   "comments",
+   "reply",
+   "replies",
+   "answer",
+   "conversation",
+   "talk",
+   "mingle",
+   "community",
+   "discussion",
+   "jawab",
+   "baat"
+  ],
+  "from": "written by aicoworkerr",
+  "how": "- Read what the post really says, and who says it: somebody who sells, learns, asks or shows off. Answer that person, not the topic.\n- Pick the one thing in it that only this post has: a number, a tool, a step, a doubt. Without such a thing there is nothing to answer.\n- Bring something: what usually breaks there, a smaller way to do it, or the question an experienced person would ask next.\n- One thought, then stop. Most good comments have between eight and thirty words.\n- A question is asked because the answer matters. It can be answered in ten seconds, and it is about their case, not about everybody.\n- Write the way one types: short forms, a sentence without its beginning, small letters now and then, the language mix of the post.\n- Do not sum up the post, do not praise it, do not agree first. Start in the middle.\n- Disagree kindly where it is true. That starts more talks than yes.\n- When somebody answers, take up their words first. What you offer comes only when it solves the thing they just told you."
+ },
+ {
   "id": "think-first",
   "title": "Working out what is really wanted",
   "when": [

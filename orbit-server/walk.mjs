@@ -11,12 +11,14 @@ export const cleanEach = (v) => (Number.isInteger(v) ? Math.min(MOST, Math.max(1
 const BEGIN = { instagram: 15 };
 export const eachOf = (s, place) => (Number.isInteger(s?.much?.[place]) ? cleanEach(s.much[place]) : Number.isInteger(s?.each) && s.each !== EACH ? cleanEach(s.each) : BEGIN[place] || EACH);
 export const cleanMuch = (v, was = {}) => Object.fromEntries(Object.entries({ ...was, ...(v && typeof v === 'object' ? v : {}) }).filter(([k, n]) => Object.hasOwn(PLACES, k) && Number.isInteger(n)).map(([k, n]) => [k, cleanEach(n)]));
+/* Instagram is searched by its tags: one word, and a common one. Of a longer search the first two words make the tag */
+export const tagOf = (t) => { const w = String(t).replace(/#/g, '').toLowerCase().split(/[^\p{L}\p{N}\p{M}_]+/u).filter(Boolean); return (w.length > 2 ? w.slice(0, 2) : w).join('').slice(0, 40) || 'aiagents'; };
 export const PLACES = {
   linkedin: { name: 'LinkedIn', site: 'linkedin.com', find: (t) => `https://www.linkedin.com/search/results/content/?keywords=${q(t)}&sortBy=%22date_posted%22` },
   x: { name: 'X', site: 'x.com', find: (t) => `https://x.com/search?q=${q(t)}&f=live` },
   reddit: { name: 'Reddit', site: 'reddit.com', find: (t) => `https://www.reddit.com/search/?q=${q(t)}&sort=new&t=week`, note: 'Read the rules of the group beside the post. Where they forbid promotion or AI, never name the product or leave the post out. ' },
   facebook: { name: 'Facebook', site: 'facebook.com', find: (t) => `https://www.facebook.com/search/posts/?q=${q(t)}`, note: 'Answer as the person, never as a page: when the box says it comments as something else, stop. ' },
-  instagram: { name: 'Instagram', site: 'instagram.com', find: (t) => `https://www.instagram.com/explore/search/keyword/?q=${q(t)}`, note: 'The pictures are the posts. Open one, look at it, read what stands beside it, answer, press Post, then press Next for the following post. ' },
+  instagram: { name: 'Instagram', site: 'instagram.com', find: (t) => `https://www.instagram.com/explore/tags/${q(tagOf(t))}/`, old: 'two months', note: 'The pictures are the posts. Open one, look at it, read what stands beside it, answer, press Post, then press Next for the following post. ' },
   youtube: { name: 'YouTube', site: 'youtube.com', proof: 'google.com', find: (t) => `https://www.youtube.com/results?search_query=${q(t)}&sp=CAI%253D`, note: 'The comments stand below the video: scroll down to them. ' },
   threads: { name: 'Threads', site: 'threads.com', find: (t) => `https://www.threads.com/search?q=${q(t)}&filter=recent` },
   quora: { name: 'Quora', site: 'quora.com', find: (t) => `https://www.quora.com/search?q=${q(t)}&type=question&time=week` },
@@ -28,11 +30,11 @@ export const isWalk = (p) => Object.hasOwn(PLACES, p || '');
 
 export function walkTask(place, topic, s, voice, n = EACH) {
   const p = PLACES[place], own = s.product;
-  return `Find people on ${p.name} who talk about "${topic}" and answer up to ${n} of them.
-The page that opens is the search. Open one post, read it whole, answer under it, go back, take the next. ${p.note || ''}The writer is ${String(s.about || 'the person').slice(0, 240)}. Answer only where that person can really add something: help, a sincere question, a view of their own.
+  return `Find people on ${p.name} who talk about "${topic}", or something near to it, and answer up to ${n} of them.
+The page that opens is the search. Open one post, read it whole, answer under it, go back, take the next. ${p.note || ''}The writer is ${String(s.about || 'the person').slice(0, 240)}. Answer only where that person can really add something.
 ${voice}
-${own ? `Their product: ${own.name}. ${String(own.what).slice(0, 200)} Name it only where the post asks for exactly this, and then with the words "${own.mine}".` : 'They have nothing to mention.'} No links.
-Leave out adverts, grief, politics, religion, medical trouble, posts older than two weeks and posts this person already answered. No likes, follows, messages or posts of your own. Done after ${n}, or after eight posts in a row where nothing fits.`;
+${s.talk ? 'The aim of this round is that people answer: show in one sentence that you know the matter, then ask one sincere question about how they do it themselves. ' : ''}${own ? `Their product: ${own.name}. ${String(own.what).slice(0, 200)} Name it only where the post asks for exactly this, and then with the words "${own.mine}".` : 'They have nothing to mention.'} No links.
+Leave out adverts, grief, politics, religion, medical trouble, posts older than ${p.old || 'two weeks'} and posts this person already answered. No likes, follows, messages or posts of your own. Done after ${n}, or after eight posts in a row where nothing fits.`;
 }
 
 const wrote = (log, ok, now, span) => log.filter((x) => ok(x) && x.walk && x.kind === 'comment' && x.seen !== 'failed' && now - Date.parse(x.at) < span);

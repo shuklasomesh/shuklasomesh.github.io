@@ -40,3 +40,16 @@ test('hackathons: picks from what is open, joins with the rules first, and hands
   await assert.rejects(act(c, 1, m, { find: m.finds[0].id, act: 'send' }), /Build it first/); await goOn(c, 1, m); assert.equal(m.finds[0].state, 'joining'); assert.match(jobs(c)[0].task, /rules/); assert.equal(await goOn(c, 1, m), null);
 });
 test('the owner\'s first four begin one after the other, once', async () => { const c = world(wise()); for (let i = 0; i < 6; i++) await seedMissions(c, 1); assert.equal((await missionsOf(c.repo, 1)).length, 4); });
+
+test('first a talk, then the product: who answered hears about it, and the named place belongs to this goal', async () => {
+  const c = world((a) => (props(a).includes('facts') ? { ...BRAIN, first: 'talk' } : wise()(a))); await api(c, '/say', { task: 'On Instagram start conversations with people who talk about tiffins, later tell them about tiffly.in' }); c.s.set('1|bw_pc', { open: ['instagram.com', 'x.com'] }); const m = c.s.get('1|missions')[0]; assert.equal(m.brain.first, 'talk'); assert.deepEqual(m.places, ['instagram']);
+  assert.match(await go(c), /w:instagram/); const j = jobs(c)[0]; assert.match(j.task, /sincere question about how they do it/); assert.match(j.task, /two months/); j.state = 'done'; c.s.set('1|bw:' + j.id, j);
+  assert.ok(!/^mission:a:/.test(await go(c)), 'nobody was spoken to yet'); c.s.set('1|bw_log', [{ id: 'l1', job: j.id, mission: m.id, walk: 'instagram', site: 'instagram.com', kind: 'comment', seen: 'seen', words: 'How do you count?', at: new Date(+T - 36e5).toISOString() }]);
+  for (const x of jobs(c)) c.s.get('1|bw:' + x.id).state = 'done'; const did = await go(c); assert.match(did, /mission:a:instagram/); const t = jobs(c).find((x) => /^Talks on/.test(x.name)); assert.match(t.task, /I work on Tiffly/); assert.match(t.task, /tiffly\.in/); assert.match(t.task, /Nothing to people who did not answer/);
+  const { walkNow } = await import('../mingle.mjs'); c.s.set('1|mingle', { topics: ['AI'], on: true, places: ['instagram'] }); assert.equal(await walkNow(c, 1, T), null);
+});
+test('after the sign-in it goes back to its search, and never types the same words a third time', async () => {
+  const c = world(() => ({ say: 'Search', act: 'type', ref: 1, text: 'AI mistakes', goes_out: false, then: [] })), id = 'cccccccccccc', url = 'https://www.instagram.com/explore/search/keyword/?q=AI'; c.s.set('1|bw:' + id, { id, at: T.toISOString(), steps: [{ say: 'x' }], state: 'signin', ask: { site: 'instagram.com' }, walk: 'instagram', url, task: 'Find people' });
+  const r = await take(c, 1, 'pc', T, [], ['instagram.com']); assert.deepEqual(r.move, { act: 'open', url }); const page = (n) => ({ url: 'https://www.instagram.com/explore/' + n, title: 'I', text: 'x'.repeat(600), els: [{ ref: 1, role: 'textbox', name: 'Search', value: '' }] });
+  assert.equal((await next(c, 1, id, { page: page(1) }, T)).move.act, 'type'); assert.equal((await next(c, 1, id, { page: page(2) }, T)).move.act, 'type'); assert.equal((await next(c, 1, id, { page: page(3) }, T)).move.act, 'wait'); assert.match(c.s.get('1|bw:' + id).steps.at(-1).note, /twice already/);
+});

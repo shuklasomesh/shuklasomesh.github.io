@@ -81,10 +81,11 @@ const freeWeb = async (repo, uid) => { const r = await repo.getSetting(uid, 'bw_
 export async function walkNow(ctx, uid, now = new Date(), was = {}) {
   const { repo } = ctx, s = await settingsOf(ctx, uid), all_ = placesOf(s, await openOf(repo, uid)); if (!all_.length || !s.topics.length) return null;
   const day = now.toISOString().slice(0, 10), n = Math.floor(+now / DAY), done = was.day === day ? was.done : [], jobs = (await repo.settingsLike(uid, 'bw:')).map((x) => x.value).filter((j) => j.walk && !['done', 'stuck', 'stopped'].includes(j.state));
+  const taken = (await repo.getSetting(uid, 'missions', [])).filter((m) => m.on && m.brain?.kind === 'promote').flatMap((m) => m.places || []); // a place the person gave to one goal by name is kept for it
   if (jobs.filter((j) => ['queued', 'running'].includes(j.state)).length >= 2) return null; const log = await repo.getSetting(uid, 'bw_log', []), went = (p) => done.filter((x) => x === p).length, left = (p) => eachOf(s, p) - todayOn(p, log, +now);
-  const at = all_.map((_, i) => all_[(i + n) % all_.length]).filter((p) => left(p) > 0 && went(p) < Math.ceil(eachOf(s, p) / WALK) + (done.length ? 1 : 0) && !jobs.some((j) => j.walk === p)).sort((a, b) => went(a) - went(b))[0]; if (!at) return null; // the one with the fewest walks first; one that waits for a sign-in is not started twice
+  const at = all_.map((_, i) => all_[(i + n) % all_.length]).filter((p) => !taken.includes(p) && left(p) > 0 && went(p) < Math.ceil(eachOf(s, p) / WALK) + (done.length ? 1 : 0) && !jobs.some((j) => j.walk === p)).sort((a, b) => went(a) - went(b))[0]; if (!at) return null; // the one with the fewest walks first; one that waits for a sign-in is not started twice
   const each = Math.min(WALK, left(at));
-  const topic = s.topics[(n + Object.keys(PLACES).indexOf(at) + went(at)) % s.topics.length], { queueJob } = await import('./browse.mjs'); await queueJob(ctx, uid, { name: 'Mingle on ' + PLACES[at].name, by: 'mingle', walk: at, each, url: PLACES[at].find(topic), task: walkTask(at, topic, s, VOICE, each) });
+  const topic = s.topics[(n + Object.keys(PLACES).indexOf(at) + went(at)) % s.topics.length], { queueJob } = await import('./browse.mjs'); await queueJob(ctx, uid, { name: 'Mingle on ' + PLACES[at].name, by: 'mingle', walk: at, each, more: s.topics.filter((t) => t !== topic).map((t) => PLACES[at].find(t)), url: PLACES[at].find(topic), task: walkTask(at, topic, s, VOICE, each) });
   return { day, done: [...done, at], at: now.toISOString(), place: PLACES[at].name };
 }
 async function noteWalks(ctx, uid, now) {
